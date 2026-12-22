@@ -5,7 +5,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { 
   User, Shield, Bell, Eye, Palette, Link as LinkIcon, 
   AlertTriangle, Settings as SettingsIcon, Check, Loader2, 
-  Camera, ImageIcon, Zap, ChevronRight, Fingerprint, Calendar,
+  Camera, ImageIcon, Zap, ChevronRight, Fingerprint, Calendar, Save,
   Moon, Sun, ShieldAlert, Sparkles, Volume2, VolumeX,
   MonitorSmartphone, BellRing, BellOff, BookOpen, PartyPopper, MessageCircle,
   ExternalLink, Trash2, Clock, KeyRound, AlertOctagon, RefreshCw, X, ShieldCheck,
@@ -72,7 +72,7 @@ export default function SettingsPage() {
   const [activeTab, setActiveTab] = useState('hesap');
   const [isSaving, setIsSaving] = useState(false);
   const [showToast, setShowToast] = useState(false);
-  const [toastMsg, setToastMsg] = useState('Ayarlar Güncellendi');
+  const [toastMsg, setToastMsg] = useState('Ayarlar Kaydedildi');
   const [browserPermission, setBrowserPermission] = useState(() => (typeof Notification !== 'undefined' ? Notification.permission : 'unsupported'));
   
   // Tehlikeli Bölge Modalı
@@ -114,9 +114,9 @@ export default function SettingsPage() {
       if (user.username) setUsernameInput(user.username);
       if (user.email) setEmailInput(user.email);
     }
-  }, [user]);
+  }, [user?.id]);
 
-  const handleSave = async (fields, customMsg = 'Ayarlar Güncellendi') => {
+  const handleSave = async (fields, customMsg = 'Ayarlar Kaydedildi') => {
     setIsSaving(true);
     try {
       await updateProfile(fields);
@@ -134,17 +134,35 @@ export default function SettingsPage() {
     }
   };
 
-  const updateNotifSetting = async (key, val, label = 'Bildirim Ayarı Güncellendi') => {
-    const updated = { ...notifSettings, [key]: val };
-    setNotifSettings(updated);
-    if (!await handleSave({ notification_settings: updated }, label)) setNotifSettings(notifSettings);
+  const updateNotifSetting = (key, val) => {
+    setNotifSettings(prev => ({ ...prev, [key]: val }));
   };
 
-  const updateQuietHours = async (field, val) => {
-    const updatedQuiet = { ...notifSettings.quietHours, [field]: val };
-    const updated = { ...notifSettings, quietHours: updatedQuiet };
-    setNotifSettings(updated);
-    if (!await handleSave({ notification_settings: updated }, 'Sessiz Saatler Güncellendi')) setNotifSettings(notifSettings);
+  const updateQuietHours = (field, val) => {
+    setNotifSettings(prev => ({
+      ...prev,
+      quietHours: { ...prev.quietHours, [field]: val },
+    }));
+  };
+
+  const saveCurrentSettings = async () => {
+    let updates;
+    if (activeTab === 'hesap') {
+      updates = { bio: bioText, username: usernameInput };
+      if (emailInput !== user?.email) updates.email = emailInput;
+    } else if (activeTab === 'bildirimler') {
+      updates = { notification_settings: notifSettings };
+    } else if (activeTab === 'gorunum') {
+      updates = { appearance_settings: appearanceSettings };
+    } else if (activeTab === 'gizlilik') {
+      updates = { privacy_settings: privacySettings };
+    } else if (activeTab === 'mal') {
+      updates = { mal_username: malUsername };
+    } else {
+      return;
+    }
+
+    await handleSave(updates, 'Ayarlar Kaydedildi');
   };
 
   const handleChangePassword = async () => {
@@ -460,7 +478,20 @@ export default function SettingsPage() {
             <div><div className="mp-settings-kicker"><Fingerprint size={14} /> MAHORA / KONTROL MERKEZİ</div>
               <h1>Ayarlar</h1><p>Hesap, bildirim ve görünüm tercihlerini yönet.</p></div>
           </div>
-          <div className="mp-settings-status" role="status">{isSaving ? <><Loader2 size={15} className="animate-spin" /> Kaydediliyor</> : <><ShieldCheck size={15} /> Ayar merkezi</>}</div>
+          <div className="flex items-center gap-2 shrink-0">
+            <div className="mp-settings-status" role="status">{isSaving ? <><Loader2 size={15} className="animate-spin" /> Kaydediliyor</> : <><ShieldCheck size={15} /> Ayar merkezi</>}</div>
+            {!['guvenlik', 'danger'].includes(activeTab) && (
+              <button
+                type="button"
+                onClick={saveCurrentSettings}
+                disabled={isSaving}
+                className="inline-flex items-center gap-2 rounded-xl border border-purple-300/40 bg-gradient-to-r from-purple-600 to-indigo-600 px-4 py-2.5 text-xs font-black text-white shadow-lg shadow-purple-950/40 transition hover:brightness-110 disabled:cursor-wait disabled:opacity-60"
+              >
+                {isSaving ? <Loader2 size={15} className="animate-spin" /> : <Save size={15} />}
+                {isSaving ? 'Kaydediliyor...' : 'Ayarları Kaydet'}
+              </button>
+            )}
+          </div>
         </header>
 
         {/* ANA DÜZEN: SOL SİDEBAR & SAĞ İÇERİK */}
@@ -643,7 +674,7 @@ export default function SettingsPage() {
                       />
                       <div className="flex justify-end">
                         <button
-                          onClick={() => handleSave({ bio: bioText }, 'Biyografi Güncellendi')}
+                          onClick={saveCurrentSettings}
                           disabled={isSaving}
                           className="px-5 py-2 rounded-xl bg-purple-600 hover:bg-purple-500 text-white font-bold text-xs transition shadow-md"
                         >
@@ -695,7 +726,7 @@ export default function SettingsPage() {
                           title="Yeni Bölüm Bildirimleri"
                           desc="Kütüphanenizdeki serilere yeni bölüm eklendiğinde anlık bildirim alın."
                           enabled={notifSettings.newChapter}
-                          onToggle={() => updateNotifSetting('newChapter', !notifSettings.newChapter, 'Bölüm Bildirimleri Güncellendi')}
+                          onToggle={() => updateNotifSetting('newChapter', !notifSettings.newChapter)}
                         />
 
                         <EpicToggle
@@ -703,7 +734,7 @@ export default function SettingsPage() {
                           title="Yalnızca Takip Ettiğim Seriler"
                           desc="Aktif edildiğinde, yalnızca okuma listenizde veya favorilerinizde olan seriler için bölüm bildirimi alırsınız."
                           enabled={notifSettings.onlyTracked}
-                          onToggle={() => updateNotifSetting('onlyTracked', !notifSettings.onlyTracked, 'Filtre Tercihi Güncellendi')}
+                          onToggle={() => updateNotifSetting('onlyTracked', !notifSettings.onlyTracked)}
                         />
 
                         <EpicToggle
@@ -711,7 +742,7 @@ export default function SettingsPage() {
                           title="Yeni Seri Eklemeleri"
                           desc="MahoraPeak kütüphanesine yepyeni bir manga veya manhwa eklendiğinde ilk sizin haberiniz olsun."
                           enabled={notifSettings.newSeries}
-                          onToggle={() => updateNotifSetting('newSeries', !notifSettings.newSeries, 'Seri Bildirimleri Güncellendi')}
+                          onToggle={() => updateNotifSetting('newSeries', !notifSettings.newSeries)}
                         />
 
                         <EpicToggle
@@ -719,7 +750,7 @@ export default function SettingsPage() {
                           title="Haftalık Yayın Takvimi Hatırlatıcıları"
                           desc="Takip ettiğiniz serilerin haftalık yayın günlerinde saat yaklaşınca sistem hatırlatması alın."
                           enabled={notifSettings.schedule}
-                          onToggle={() => updateNotifSetting('schedule', !notifSettings.schedule, 'Takvim Hatırlatıcıları Güncellendi')}
+                          onToggle={() => updateNotifSetting('schedule', !notifSettings.schedule)}
                         />
                       </div>
                     </div>
@@ -736,7 +767,7 @@ export default function SettingsPage() {
                           title="Yanıtlar, Beğeniler ve Etiketlenmeler"
                           desc="Yorumunuza biri yanıt verdiğinde, beğendiğinde veya sohbetlerde sizden bahsedildiğinde anında haber ver."
                           enabled={notifSettings.replies}
-                          onToggle={() => updateNotifSetting('replies', !notifSettings.replies, 'Sosyal Bildirimler Güncellendi')}
+                          onToggle={() => updateNotifSetting('replies', !notifSettings.replies)}
                         />
                       </div>
                     </div>
@@ -753,7 +784,7 @@ export default function SettingsPage() {
                           title="Sistem Güncellemeleri & Bakım"
                           desc="Sunucu bakımları, yeni site özellikleri ve altyapı güncellemelerinden haberdar olun."
                           enabled={notifSettings.system}
-                          onToggle={() => updateNotifSetting('system', !notifSettings.system, 'Sistem Bildirimleri Güncellendi')}
+                          onToggle={() => updateNotifSetting('system', !notifSettings.system)}
                         />
 
                         <EpicToggle
@@ -761,7 +792,7 @@ export default function SettingsPage() {
                           title="Özel Etkinlikler, XP & Kampanyalar"
                           desc="Hafta sonu çift XP etkinlikleri, Aura çekilişleri ve topluluk yarışmaları hakkında bildirimler."
                           enabled={notifSettings.events}
-                          onToggle={() => updateNotifSetting('events', !notifSettings.events, 'Etkinlik Bildirimleri Güncellendi')}
+                          onToggle={() => updateNotifSetting('events', !notifSettings.events)}
                         />
                       </div>
                     </div>
@@ -779,7 +810,7 @@ export default function SettingsPage() {
                           title="Ekran İçi Toast Balonları"
                           desc="Sitede gezinirken yeni bir bildirim geldiğinde sağ alt köşede akıcı bir bildirim kartı belirtsin."
                           enabled={notifSettings.toast}
-                          onToggle={() => updateNotifSetting('toast', !notifSettings.toast, 'Toast Bildirimleri Güncellendi')}
+                          onToggle={() => updateNotifSetting('toast', !notifSettings.toast)}
                         />
 
                         {/* Ses */}
@@ -992,7 +1023,7 @@ export default function SettingsPage() {
                         <label className="text-xs font-bold text-gray-300 uppercase tracking-wider block mb-3">Arayüz Teması</label>
                         <div className="grid sm:grid-cols-2 gap-4">
                           <button
-                            onClick={() => handleSave({ appearance_settings: { ...appearanceSettings, theme: 'dark' } }, 'Cyber Mor Tema Seçildi')}
+                            onClick={() => setAppearanceSettings(prev => ({ ...prev, theme: 'dark' }))}
                             className={`p-5 rounded-2xl border text-left transition flex items-center gap-4 ${
                               appearanceSettings.theme === 'dark'
                                 ? 'bg-purple-950/50 border-purple-500 text-white shadow-[0_0_20px_rgba(168,85,247,0.3)]'
@@ -1009,7 +1040,7 @@ export default function SettingsPage() {
                           </button>
 
                           <button
-                            onClick={() => handleSave({ appearance_settings: { ...appearanceSettings, theme: 'amoled' } }, 'AMOLED Siyah Tema Seçildi')}
+                            onClick={() => setAppearanceSettings(prev => ({ ...prev, theme: 'amoled' }))}
                             className={`p-5 rounded-2xl border text-left transition flex items-center gap-4 ${
                               appearanceSettings.theme === 'amoled'
                                 ? 'bg-black border-purple-500 text-white shadow-[0_0_20px_rgba(168,85,247,0.3)]'
@@ -1033,7 +1064,7 @@ export default function SettingsPage() {
                         title="Akıcı Animasyonlar & Efektler"
                         desc="Sayfa geçişleri, neon parlamaları ve etkileşim animasyonlarını etkinleştirin."
                         enabled={appearanceSettings.animations}
-                        onToggle={() => handleSave({ appearance_settings: { ...appearanceSettings, animations: !appearanceSettings.animations } }, 'Animasyon Tercihi Güncellendi')}
+                        onToggle={() => setAppearanceSettings(prev => ({ ...prev, animations: !prev.animations }))}
                       />
                     </div>
                   </div>
@@ -1055,14 +1086,14 @@ export default function SettingsPage() {
                         title="Profil Görünürlüğü"
                         desc="Profilinizin diğer kullanıcılar tarafından incelenmesine ve ziyaret edilmesine izin verin."
                         enabled={privacySettings.publicProfile}
-                        onToggle={() => handleSave({ privacy_settings: { ...privacySettings, publicProfile: !privacySettings.publicProfile } }, 'Profil Görünürlüğü Güncellendi')}
+                        onToggle={() => setPrivacySettings(prev => ({ ...prev, publicProfile: !prev.publicProfile }))}
                       />
                       <EpicToggle
                         icon={Zap}
                         title="Aktivite Radarı"
                         desc="Şu an okuduğunuz serilerin ve listelerinizin profilinizde görünmesini sağlayın."
                         enabled={privacySettings.showActivity}
-                        onToggle={() => handleSave({ privacy_settings: { ...privacySettings, showActivity: !privacySettings.showActivity } }, 'Aktivite Radarı Güncellendi')}
+                        onToggle={() => setPrivacySettings(prev => ({ ...prev, showActivity: !prev.showActivity }))}
                       />
                     </div>
                   </div>

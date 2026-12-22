@@ -77,6 +77,7 @@ export function AuthProvider({ children }) {
       const merged = {
         ...authUser,
         username:    data?.username  || authUser?.user_metadata?.full_name || authUser?.email?.split('@')[0] || 'Kullanıcı',
+        bio:         data?.bio || '',
         role:        userRole,
         avatar_url:  data?.avatar_url || authUser?.user_metadata?.avatar_url || null,
         avatar:      data?.avatar_url || authUser?.user_metadata?.avatar_url || null,
@@ -746,12 +747,15 @@ export function AuthProvider({ children }) {
       setUser(prev => ({ ...prev, ...updates }));
       return;
     }
-    const { error } = await supabase
+    const { data: savedProfile, error } = await supabase
       .from('profiles')
       .update(updates)
-      .eq('id', user.id);
+      .eq('id', user.id)
+      .select('id')
+      .maybeSingle();
     
     if (error) throw error;
+    if (!savedProfile) throw new Error('Profil ayarları kaydedilemedi. Oturumunu yenileyip tekrar dene.');
 
     setUser(prev => {
       const next = { ...prev, ...updates };
