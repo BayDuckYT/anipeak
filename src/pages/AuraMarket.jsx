@@ -414,6 +414,11 @@ export default function AuraMarket() {
       return;
     }
 
+    if (ownedEffects.includes(item.id)) {
+      showToast('Bu kozmetik zaten envanterinde.', 'error');
+      return;
+    }
+
     if (userAura < item.price) {
       showToast('Yetersiz Aura bakiyesi!', 'error');
       return;
@@ -422,7 +427,7 @@ export default function AuraMarket() {
     setIsPurchasing(true);
     try {
       const newAura = userAura - item.price;
-      const newUnlocked = [...(user.unlocked_effects || []), item.id];
+      const newUnlocked = [...new Set([...(user.unlocked_effects || []), item.id])];
 
       const newHistoryItem = {
         id: Date.now().toString(),
