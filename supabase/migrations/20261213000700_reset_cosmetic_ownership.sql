@@ -1,3 +1,4 @@
+-- Run this entire file together in Supabase SQL Editor.
 -- Reset all users' market cosmetics while keeping Aura balances, roles,
 -- membership plans, badges, reading data, and wallet history unchanged.
 -- The private archive lets a database administrator restore the old cosmetic
@@ -34,8 +35,7 @@ SELECT p.id,
 FROM public.profiles p
 ON CONFLICT (user_id) DO NOTHING;
 
-UPDATE public.profiles
-SET unlocked_effects = '{}'::text[],
+UPDATE public.profiles SET unlocked_effects = ARRAY[]::text[],
     active_mix = '{"avatar":"none","comment":"none","nametag":"none","aura":"none","nameplate":"none","profile_effect":"none","hue":0,"nameplateHue":0,"nametagHue":0,"commentColor":"none"}'::jsonb,
     active_decoration = 'none',
     avatar_effect = 'none',
