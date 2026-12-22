@@ -111,6 +111,202 @@
 
   <!-- Duplicate JSON-LD removed — SearchAction merged into primary @graph above -->
 
+  <style>
+.mp-loader {
+  position: fixed;
+  inset: 0;
+  z-index: 99999;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  padding: 24px;
+  color: #f6f1ff;
+  background:
+    radial-gradient(ellipse at 50% 44%, rgba(83, 45, 132, .28), transparent 34%),
+    radial-gradient(ellipse at 7% 8%, rgba(79, 35, 113, .2), transparent 34%),
+    radial-gradient(ellipse at 94% 92%, rgba(22, 76, 114, .13), transparent 32%),
+    #080711;
+  isolation: isolate;
+}
+.mp-loader::before {
+  position: absolute;
+  inset: 0;
+  z-index: -2;
+  content: "";
+  opacity: .17;
+  background-image: linear-gradient(rgba(211, 193, 255, .12) 1px, transparent 1px), linear-gradient(90deg, rgba(211, 193, 255, .12) 1px, transparent 1px);
+  background-size: 54px 54px;
+  mask-image: radial-gradient(ellipse at center, black 0%, transparent 74%);
+}
+.mp-loader::after {
+  position: absolute;
+  z-index: -1;
+  width: min(76vw, 760px);
+  aspect-ratio: 1;
+  border: 1px solid rgba(204, 176, 255, .11);
+  border-radius: 50%;
+  content: "";
+  box-shadow: 0 0 0 42px rgba(190, 145, 255, .025), 0 0 0 96px rgba(190, 145, 255, .018), inset 0 0 90px rgba(141, 88, 210, .07);
+  pointer-events: none;
+}
+.mp-loader__spark {
+  position: absolute;
+  top: 23%;
+  right: 19%;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: #e7d4ff;
+  box-shadow: 0 0 16px 5px rgba(185, 125, 255, .55);
+  animation: mp-loader-spark 2.8s ease-in-out infinite;
+}
+.mp-loader__card {
+  position: relative;
+  width: min(100%, 540px);
+  padding: 30px 34px 28px;
+  overflow: hidden;
+  border: 1px solid rgba(203, 177, 255, .19);
+  border-radius: 28px;
+  background: linear-gradient(148deg, rgba(29, 23, 45, .91), rgba(13, 11, 23, .92));
+  box-shadow: 0 30px 90px rgba(0, 0, 0, .4), 0 0 70px rgba(126, 72, 186, .12), inset 0 1px rgba(255, 255, 255, .055);
+  backdrop-filter: blur(18px);
+  text-align: center;
+}
+.mp-loader__card::before {
+  position: absolute;
+  top: 0;
+  left: 12%;
+  width: 76%;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, rgba(221, 196, 255, .65), transparent);
+  content: "";
+}
+.mp-loader__logo-window {
+  width: min(100%, 430px);
+  aspect-ratio: 1.9;
+  margin: 0 auto;
+  overflow: hidden;
+}
+.mp-loader__logo {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center;
+  filter: drop-shadow(0 8px 24px rgba(111, 75, 219, .22));
+}
+.mp-loader__fallback-logo {
+  display: none;
+  height: 100%;
+  align-items: center;
+  justify-content: center;
+  color: #f7f2ff;
+  font: 900 clamp(25px, 6vw, 43px)/1 system-ui, sans-serif;
+  letter-spacing: -.065em;
+}
+.mp-loader__fallback-logo span { color: #5dd7ff; }
+.mp-loader__eyebrow {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  margin: 7px 0 15px;
+  color: #c9b6e8;
+  font: 800 9px/1.4 system-ui, sans-serif;
+  letter-spacing: .24em;
+  text-transform: uppercase;
+}
+.mp-loader__eyebrow::before, .mp-loader__eyebrow::after {
+  width: 22px;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, rgba(191, 151, 255, .72));
+  content: "";
+}
+.mp-loader__eyebrow::after { transform: rotate(180deg); }
+.mp-loader__progress {
+  position: relative;
+  width: min(100%, 330px);
+  height: 3px;
+  margin: 0 auto 17px;
+  overflow: hidden;
+  border-radius: 99px;
+  background: rgba(255, 255, 255, .09);
+}
+.mp-loader__progress span {
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 42%;
+  border-radius: inherit;
+  background: linear-gradient(90deg, #8c4ee8, #e183ff 55%, #55d6f6);
+  box-shadow: 0 0 16px rgba(185, 117, 255, .48);
+  animation: mp-loader-progress 1.8s ease-in-out infinite;
+}
+.mp-loader__title {
+  margin: 0;
+  color: #f7f3ff;
+  font: 850 12px/1.5 system-ui, sans-serif;
+  letter-spacing: .21em;
+  text-transform: uppercase;
+}
+.mp-loader__subtitle {
+  margin: 7px 0 0;
+  color: #9b93aa;
+  font: 500 12px/1.5 system-ui, sans-serif;
+}
+.mp-loader__recovery { display: none; margin-top: 22px; padding-top: 20px; border-top: 1px solid rgba(208, 190, 238, .12); }
+.mp-loader.is-delayed .mp-loader__recovery { display: block; }
+.mp-loader.is-delayed .mp-loader__eyebrow { color: #e5caff; }
+.mp-loader.is-delayed .mp-loader__progress span { animation-duration: 1.25s; }
+.mp-loader__recovery-copy {
+  max-width: 370px;
+  margin: 0 auto 16px;
+  color: #b7afc6;
+  font: 500 13px/1.65 system-ui, sans-serif;
+}
+.mp-loader__status {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  margin: 0 0 18px;
+  color: #ddd0ee;
+  font: 650 11px/1.4 system-ui, sans-serif;
+}
+.mp-loader__status-dot { width: 7px; height: 7px; flex: 0 0 7px; border-radius: 50%; background: #efad6a; box-shadow: 0 0 12px rgba(239, 173, 106, .55); }
+.mp-loader__actions { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.mp-loader__button {
+  min-height: 46px;
+  border: 1px solid rgba(199, 171, 255, .25);
+  border-radius: 13px;
+  padding: 0 14px;
+  color: #f8f5ff;
+  background: rgba(255, 255, 255, .035);
+  font: 750 13px system-ui, sans-serif;
+  cursor: pointer;
+  transition: transform .18s ease, background .18s ease, border-color .18s ease;
+}
+.mp-loader__button:hover { transform: translateY(-1px); border-color: rgba(220, 199, 255, .5); background: rgba(255, 255, 255, .07); }
+.mp-loader__button:focus-visible { outline: 2px solid #d8b8ff; outline-offset: 3px; }
+.mp-loader__button--primary { border-color: transparent; background: linear-gradient(110deg, #9552e9, #654be1); box-shadow: 0 10px 28px rgba(111, 64, 204, .25); }
+.mp-loader__button--primary:hover { background: linear-gradient(110deg, #a665f2, #7655eb); }
+.mp-loader--inline { position: relative; inset: auto; min-height: 54vh; z-index: auto; padding: 32px 18px; background: transparent; }
+.mp-loader--inline::after { width: min(80vw, 560px); }
+.mp-loader--inline .mp-loader__card { width: min(100%, 480px); }
+@keyframes mp-loader-progress { 0% { transform: translateX(-115%); } 100% { transform: translateX(255%); } }
+@keyframes mp-loader-spark { 0%, 100% { opacity: .4; transform: scale(.75); } 50% { opacity: 1; transform: scale(1.25); } }
+@media (max-width: 520px) {
+  .mp-loader { padding: 16px; }
+  .mp-loader__card { padding: 25px 19px 22px; border-radius: 23px; }
+  .mp-loader__logo-window { width: min(100%, 340px); }
+  .mp-loader__actions { grid-template-columns: 1fr; }
+  .mp-loader__recovery-copy { font-size: 12px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .mp-loader__spark, .mp-loader__progress span { animation: none !important; }
+  .mp-loader__progress span { width: 72%; }
+  .mp-loader__button { transition: none; }
+}
+  </style>
 </head>
 
 <body>
@@ -127,83 +323,40 @@
     </div>
   </noscript>
   <div id="root">
-    <style>
-      .cinematic-loader { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; background: radial-gradient(ellipse at 50% 46%, #1b1030 0%, #0d0918 42%, #080711 78%); z-index: 99999; overflow: hidden; padding: 24px; }
-      .cinematic-loader::before, .cinematic-loader::after { content: ""; position: absolute; width: min(58vw, 720px); aspect-ratio: 1; border: 1px solid rgba(196, 158, 255, .08); border-radius: 50%; pointer-events: none; }
-      .cinematic-loader::before { transform: scale(.74); box-shadow: 0 0 0 72px rgba(196,158,255,.025), 0 0 0 144px rgba(196,158,255,.018); }
-      .cinematic-loader::after { width: 3px; aspect-ratio: 1; border: 0; background: #d8b8ff; box-shadow: 0 0 18px 5px rgba(184,126,255,.38); top: 28%; left: 69%; }
-      .cinematic-aura { position: absolute; width: 550px; height: 550px; border-radius: 50%; background: radial-gradient(circle, rgba(220,38,38,0.14) 0%, rgba(139,92,246,0.27) 45%, transparent 70%); filter: blur(90px); pointer-events: none; animation: aura-pulse 3s infinite ease-in-out; }
-      @keyframes aura-pulse { 0%, 100% { transform: scale(0.95); opacity: 0.7; } 50% { transform: scale(1.15); opacity: 1; } }
-      .cinematic-kanji { position: absolute; font-size: 12rem; font-weight: 900; color: rgba(255,255,255,0.035); letter-spacing: 0.3em; pointer-events: none; user-select: none; font-family: serif; }
-      .cinematic-logo-box { position: relative; z-index: 10; display: flex; flex-direction: column; align-items: center; }
-      .cinematic-logo { height: 8.5rem; width: auto; object-fit: contain; filter: drop-shadow(0 0 28px rgba(141,87,255,0.36)); }
-      .cinematic-line { position: relative; width: 22rem; height: 2.5px; background: rgba(255,255,255,0.1); border-radius: 9999px; overflow: hidden; margin-top: 1.5rem; }
-      .cinematic-line-glow { position: absolute; inset: 0; background: linear-gradient(to right, transparent, rgba(239,68,68,0.95), transparent); }
-      .cinematic-laser { position: absolute; top: 0; bottom: 0; width: 6rem; background: linear-gradient(to right, transparent, #ffffff, transparent); animation: laser-sweep 1.4s infinite ease-in-out; }
-      @keyframes laser-sweep { 0% { transform: translateX(-160px); } 100% { transform: translateX(360px); } }
-      .cinematic-text { color: #cbd5e1; font-family: system-ui, -apple-system, sans-serif; font-weight: 900; font-size: 13px; text-transform: uppercase; letter-spacing: 0.38em; text-align: center; margin-top: 1rem; animation: text-fade 1.8s infinite ease-in-out; }
-      @keyframes text-fade { 0%, 100% { opacity: 0.65; } 50% { opacity: 1; } }
-      .cinematic-sub { color: rgba(248,113,113,0.9); font-family: system-ui, -apple-system, sans-serif; font-weight: 700; font-size: 9.5px; text-transform: uppercase; letter-spacing: 0.45em; text-align: center; margin-top: 0.35rem; }
-      .cinematic-recovery { display: none; }
-      .cinematic-loader.is-delayed .cinematic-kanji, .cinematic-loader.is-delayed .cinematic-line { display: none; }
-      .cinematic-loader.is-delayed .cinematic-aura { width: min(90vw, 720px); height: min(90vw, 720px); background: radial-gradient(circle, rgba(107,66,180,.28), rgba(53,31,91,.1) 48%, transparent 70%); }
-      .cinematic-loader.is-delayed .cinematic-logo-box { width: min(100%, 460px); padding: 34px 30px 28px; border: 1px solid rgba(194,166,255,.19); border-radius: 28px; background: linear-gradient(145deg, rgba(27,20,45,.9), rgba(13,11,24,.9)); box-shadow: 0 30px 100px rgba(0,0,0,.42), 0 0 70px rgba(120,72,194,.12), inset 0 1px rgba(255,255,255,.045); backdrop-filter: blur(18px); }
-      .cinematic-loader.is-delayed .cinematic-logo { height: 76px; max-width: 100%; }
-      .cinematic-loader.is-delayed .cinematic-text { margin-top: 19px; font-size: 12px; letter-spacing: .2em; color: #f6f0ff; animation: none; }
-      .cinematic-loader.is-delayed .cinematic-sub { margin-top: 8px; font-size: 10px; letter-spacing: .23em; color: #c38cff; }
-      .cinematic-loader.is-delayed .cinematic-recovery { display: block; width: 100%; margin-top: 22px; }
-      .recovery-message { margin: 0 auto 19px; max-width: 340px; color: #aaa5b9; font: 14px/1.65 system-ui, -apple-system, sans-serif; text-align: center; }
-      .recovery-status { display: flex; align-items: center; justify-content: center; gap: 8px; margin: 0 auto 20px; color: #d9c9f2; font: 600 11px system-ui, -apple-system, sans-serif; }
-      .recovery-status-dot { width: 7px; height: 7px; border-radius: 50%; background: #f2ae67; box-shadow: 0 0 12px rgba(242,174,103,.6); }
-      .recovery-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
-      .recovery-button { min-height: 46px; border: 1px solid rgba(199,171,255,.25); border-radius: 13px; padding: 0 14px; color: #f8f5ff; font: 700 13px system-ui, -apple-system, sans-serif; cursor: pointer; transition: transform .18s ease, background .18s ease, border-color .18s ease; }
-      .recovery-button:hover { transform: translateY(-1px); border-color: rgba(220,199,255,.5); }
-      .recovery-button:focus-visible { outline: 2px solid #d8b8ff; outline-offset: 3px; }
-      .recovery-button-primary { background: linear-gradient(110deg, #8b48e6, #6845dc); box-shadow: 0 10px 28px rgba(111,64,204,.25); }
-      .recovery-button-primary:hover { background: linear-gradient(110deg, #9c5af1, #7654e9); }
-      .recovery-button-secondary { background: rgba(255,255,255,.035); }
-      @media (max-width: 520px) {
-        .cinematic-loader.is-delayed .cinematic-logo-box { padding: 30px 20px 22px; border-radius: 23px; }
-        .cinematic-loader.is-delayed .cinematic-logo { height: 64px; }
-        .recovery-message { font-size: 13px; }
-        .recovery-actions { grid-template-columns: 1fr; }
-      }
-      @media (prefers-reduced-motion: reduce) {
-        .cinematic-aura, .cinematic-text, .cinematic-laser { animation: none !important; }
-        .recovery-button { transition: none; }
-      }
-    </style>
-    <div class="cinematic-loader">
-      <div class="cinematic-aura"></div>
-      <div class="cinematic-kanji">頂点</div>
-      <div class="cinematic-logo-box">
-        <img class="cinematic-logo" src="/mahorapeaklogov2.webp" alt="MahoraPeak" />
-        <div class="cinematic-line">
-          <div class="cinematic-line-glow"></div>
-          <div class="cinematic-laser"></div>
+    <div class="mp-loader" data-initial-loader role="status" aria-live="polite" aria-busy="true">
+      <span class="mp-loader__spark" aria-hidden="true"></span>
+      <section class="mp-loader__card" aria-label="MahoraPeak yükleniyor">
+        <div class="mp-loader__logo-window">
+          <img class="mp-loader__logo" src="/mahorapeaklogov2.webp" alt="MahoraPeak" onerror="this.style.display='none';this.nextElementSibling.style.display='flex'" />
+          <div class="mp-loader__fallback-logo" aria-hidden="true">MAHORA<span>PEAK</span></div>
         </div>
-        <p class="cinematic-text">MAHORAPEAK YÜKLENİYOR</p>
-        <p class="cinematic-sub">PREMIUM MANHWA &amp; ANIME</p>
-      </div>
+        <p class="mp-loader__eyebrow">Manga · Anime · Keşif</p>
+        <div class="mp-loader__progress" role="progressbar" aria-label="MahoraPeak açılıyor"><span></span></div>
+        <p class="mp-loader__title">MahoraPeak açılıyor</p>
+        <p class="mp-loader__subtitle">Hikâyelerin dünyası hazırlanıyor</p>
+        <div class="mp-loader__recovery">
+          <p class="mp-loader__recovery-copy">Sayfa açılışı beklenenden uzun sürdü. Biraz daha bekleyebilir veya yeniden deneyebilirsin.</p>
+          <p class="mp-loader__status"><span class="mp-loader__status-dot"></span><span data-loader-status></span></p>
+          <div class="mp-loader__actions">
+            <button type="button" class="mp-loader__button mp-loader__button--primary" data-recovery-retry>Yeniden dene</button>
+            <button type="button" class="mp-loader__button" data-recovery-home>Ana sayfaya dön</button>
+          </div>
+        </div>
+      </section>
     </div>
   </div>
   <script>
-    // Offer recovery if the application bundle cannot start.
+    // Offer a retry early if the app bundle cannot start.
     window.setTimeout(function () {
-      var loader = document.querySelector('.cinematic-loader');
+      var loader = document.querySelector('[data-initial-loader]');
       if (!loader) return;
       loader.classList.add('is-delayed');
-      loader.setAttribute('role', 'alert');
-      loader.setAttribute('aria-live', 'assertive');
-      var message = loader.querySelector('.cinematic-text');
-      if (message) message.textContent = 'Yükleme biraz uzadı';
-      var recovery = document.createElement('div');
-      recovery.className = 'cinematic-recovery';
-      recovery.innerHTML = '<p class="recovery-message">Sayfa beklenenden uzun sürede açılıyor. Bağlantını kontrol edip tekrar deneyebilirsin.</p><p class="recovery-status"><span class="recovery-status-dot"></span>' + (navigator.onLine ? 'Bağlantı var · sayfa yanıtı bekleniyor' : 'İnternet bağlantısı görünmüyor') + '</p><div class="recovery-actions"><button type="button" class="recovery-button recovery-button-primary" data-recovery-retry>Yeniden dene</button><button type="button" class="recovery-button recovery-button-secondary" data-recovery-home>Ana sayfaya dön</button></div>';
-      recovery.querySelector('[data-recovery-retry]').addEventListener('click', function () { window.location.reload(); });
-      recovery.querySelector('[data-recovery-home]').addEventListener('click', function () { window.location.assign('/'); });
-      loader.querySelector('.cinematic-logo-box').appendChild(recovery);
-    }, 15000);
+      loader.setAttribute('aria-label', 'Yükleme uzadı, seçenekler hazır');
+      var status = loader.querySelector('[data-loader-status]');
+      if (status) status.textContent = navigator.onLine ? 'Bağlantı var · sayfa yanıtı bekleniyor' : 'İnternet bağlantısı görünmüyor';
+      loader.querySelector('[data-recovery-retry]')?.addEventListener('click', function () { window.location.reload(); }, { once: true });
+      loader.querySelector('[data-recovery-home]')?.addEventListener('click', function () { window.location.assign('/'); }, { once: true });
+    }, 7000);
   </script>
   <script type="module" src="/src/main.jsx"></script>
   <!-- Güvenlik kontrolleri React (App.jsx) tarafından yönetiliyor -->

@@ -139,7 +139,7 @@ function AppContent() {
 
   useEffect(() => {
     // The static splash is only a startup fallback; remove it once React is ready.
-    document.querySelector('.cinematic-loader')?.remove();
+    document.querySelector('[data-initial-loader]')?.remove();
   }, []);
 
   const handleAuthEvent = (mode) => {
