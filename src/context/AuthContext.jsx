@@ -2,6 +2,7 @@ import { createContext, useContext, useState, useEffect, useCallback, useMemo, u
 import { supabase } from '../lib/supabaseClient';
 import { trackActivity } from '../lib/achievementService';
 import { getLevelInfo } from '../lib/gamification';
+import { isLocalPreview, readLocalPreviewActiveMix, saveLocalPreviewActiveMix } from '../lib/localPreview.js';
 import { useApp } from './AppContext.jsx';
 import {
   resolveNotifSettings,
@@ -21,18 +22,8 @@ export { calculateRank, getLevelInfo } from '../lib/gamification';
 const AuthContext = createContext(null);
 
 export function AuthProvider({ children }) {
-  const [user, setUser] = useState(() => {
-    // [GÜVENLİ ÖNBELLEK] Sadece aktif session varsa ve veri tutarlıysa yükle
-    try {
-      const cached = localStorage.getItem('mahorapeak_user_cache');
-      // İlk yüklemede session kontrolü yapamadığımız için güvenli bir şekilde döneriz
-      return cached ? JSON.parse(cached) : null;
-    } catch { return null; }
-  });
-  const [loading, setLoading] = useState(() => {
-    // [HIZLI YÜKLEME] Eğer cache varsa loading'i false başlatarak UI'ı anında göster
-    return !localStorage.getItem('mahorapeak_user_cache');
-  });
+  const [user, setUser] = useState(null);
+  const [loading, setLoading] = useState(true);
   const [readingHistory, setReadingHistory] = useState([]);
   // ── Bildirim Motoru v2 durumları ───────────────────────────────────
   const [rawAnnouncements, setRawAnnouncements] = useState([]);
@@ -46,25 +37,28 @@ export function AuthProvider({ children }) {
   const seenNotifIdsRef = useRef(null);
   const notifFetchedRef = useRef(false);
   const profileChannelRef = useRef(null);
+  const profileRequestRef = useRef(0);
+  const activeAuthUserIdRef = useRef(null);
 
   // ── Stable profile fetcher ─────────────────────────────────────────
   const fetchProfile = useCallback(async (authUser) => {
+    const requestId = ++profileRequestRef.current;
     if (!authUser) { setUser(null); return; }
 
     try {
       // PROFIL ÇEKME İŞLEMİNE 5 SN TIMEOUT EKLENDİ (DAHA GÜVENLİ)
-      const profilePromise = supabase
-        .from('profiles')
-        .select('*')
-        .eq('id', authUser.id)
-        .maybeSingle();
-        
+      const profilePromise = supabase.rpc('mahora_my_profile');
       // PROFIL ÇEKME İŞLEMİNE 5 SN TIMEOUT EKLENDİ (DAHA GÜVENLİ)
       const timeoutPromise = new Promise((resolve) => 
         setTimeout(() => resolve({ error: { message: 'Profil yükleme gecikti (Timeout)', code: 'TIMEOUT' } }), 5000)
       );
 
-      const { data, error } = await Promise.race([profilePromise, timeoutPromise]);
+      let { data, error } = await Promise.race([profilePromise, timeoutPromise]);
+      if (error && error.code !== 'TIMEOUT') {
+        const fallback = await supabase.from('profiles').select('*').eq('id', authUser.id).maybeSingle();
+        data = fallback.data;
+        error = fallback.error;
+      }
 
       if (error && error.code !== 'PGRST116') {
         if (error.code !== 'TIMEOUT') {
@@ -74,18 +68,12 @@ export function AuthProvider({ children }) {
       }
 
       // [YÖNETİCİ YETKİSİ] Güvenli Admin kontrolü
-      const isSystemOwner = authUser?.email === 'murathanozel134@gmail.com';
-      const userRole = data?.role || (isSystemOwner ? 'Baş Admin' : 'Kullanıcı');
-      
-      if (data && data.username === 'MAHORAPEAK' && data.active_plan_id !== 'aethe') {
-        supabase.from('profiles').update({ active_plan_id: 'aethe', is_elite: true }).eq('id', authUser.id).then();
-        data.active_plan_id = 'aethe';
-        data.is_elite = true;
-      }
+      const userRole = data?.role || 'Kullanıcı';
       
       // Adminler otomatik olarak Elite sayılır
-      const is_elite = data?.is_elite || isSystemOwner || ['Baş Admin', 'Yönetici', 'Admin Yardımcısı', 'Editör', 'Tester', 'Moderatör'].includes(userRole);
+      const is_elite = data?.is_elite || ['Baş Admin', 'Yönetici', 'Admin Yardımcısı', 'Editör', 'Tester', 'Moderatör'].includes(userRole);
 
+      const localActiveMix = readLocalPreviewActiveMix(authUser.id);
       const merged = {
         ...authUser,
         username:    data?.username  || authUser?.user_metadata?.full_name || authUser?.email?.split('@')[0] || 'Kullanıcı',
@@ -94,7 +82,7 @@ export function AuthProvider({ children }) {
         avatar:      data?.avatar_url || authUser?.user_metadata?.avatar_url || null,
         premium:     data?.premium   || false,
         status:      data?.status    || 'Aktif',
-        active_mix:      data?.active_mix      || { avatar: 'none', comment: 'none', nametag: 'none', aura: 'none', nameplate: 'none' },
+        active_mix:      localActiveMix || data?.active_mix || { avatar: 'none', comment: 'none', nametag: 'none', aura: 'none', nameplate: 'none' },
         avatar_effect:   data?.avatar_effect   || 'none',
         comment_effect:  data?.comment_effect  || 'none',
         nametag_effect:  data?.nametag_effect  || 'none',
@@ -121,12 +109,12 @@ export function AuthProvider({ children }) {
         privacy_settings: data?.privacy_settings || null,
       };
 
+      if (requestId !== profileRequestRef.current) return null;
       setUser(merged);
-      localStorage.setItem('mahorapeak_user_cache', JSON.stringify(merged));
-      localStorage.setItem('mahorapeak_last_user_id', authUser.id);
       
       // Fetch reading history silently
       supabase.from('reading_history').select('*').eq('user_id', authUser.id).order('updated_at', { ascending: false }).then(({ data: histData, error: histError }) => {
+        if (requestId !== profileRequestRef.current) return;
         if (!histError && histData) {
           const formattedHist = histData.map(h => ({
             manhwaId: String(h.series_id),
@@ -134,6 +122,12 @@ export function AuthProvider({ children }) {
             updatedAt: new Date(h.updated_at).getTime()
           }));
           setReadingHistory(formattedHist);
+        } else if (histError) {
+          console.warn('[Auth] Okuma geçmişi alınamadı:', histError.message);
+        }
+      }).catch((historyError) => {
+        if (requestId === profileRequestRef.current) {
+          console.warn('[Auth] Okuma geçmişi alınamadı:', historyError.message);
         }
       });
       
@@ -142,22 +136,18 @@ export function AuthProvider({ children }) {
       // Sessiz hata yönetimi - Kullanıcıyı rahatsız etmeden fallback'e geç
       console.warn('[Auth] FetchProfile Fallback Devreye Girdi:', err.message);
       
-      // HATA DURUMUNDA GÜVENLİ LİMANA DÖN (CACHE VEYA DEFAULT)
-      let cachedUser = null;
-      try {
-        const cached = localStorage.getItem('mahorapeak_user_cache');
-        if (cached) cachedUser = JSON.parse(cached);
-      } catch (e) {}
-
-      const fallbackUser = (cachedUser && cachedUser.id === authUser.id) ? cachedUser : {
+      const fallbackUser = {
         ...authUser,
         username: authUser?.user_metadata?.full_name || authUser?.email?.split('@')[0] || 'Kullanıcı',
-        role: (authUser?.email === 'murathanozel134@gmail.com') ? 'Baş Admin' : 'Kullanıcı',
-        is_elite: (authUser?.email === 'murathanozel134@gmail.com'),
+        role: 'Kullanıcı',
+        is_elite: false,
+        premium: false,
         avatar_url: authUser?.user_metadata?.avatar_url || null,
+        active_mix: readLocalPreviewActiveMix(authUser.id) || { avatar: 'none', comment: 'none', nametag: 'none', aura: 'none', nameplate: 'none' },
         xp: 0
       };
 
+      if (requestId !== profileRequestRef.current) return null;
       setUser(fallbackUser);
       return fallbackUser;
     }
@@ -207,10 +197,12 @@ export function AuthProvider({ children }) {
         table:  'profiles',
         filter: `id=eq.${userId}`,
       }, (payload) => {
-        setUser(prev => prev ? { ...prev, ...payload.new } : prev);
+        supabase.auth.getUser().then(({ data }) => {
+          if (data?.user?.id === userId) fetchProfile(data.user);
+        });
       })
       .subscribe();
-  }, []);
+  }, [fetchProfile]);
 
   // ── Bildirim Motoru v2: veri çekme, realtime, türetilmiş liste ──────────────
   const appCtx = useApp();
@@ -410,7 +402,15 @@ export function AuthProvider({ children }) {
     }
   }, [user]);
 
-  const updateReadingProgress = useCallback(async (seriesId, chapterNum) => {
+  const addToHistory = useCallback((manhwaId, chapter) => {
+    setReadingHistory(prev => {
+      const key = String(manhwaId);
+      const entry = { manhwaId: key, lastChapter: chapter, updatedAt: Date.now() };
+      return [entry, ...prev.filter(item => String(item.manhwaId) !== key)];
+    });
+  }, []);
+
+  const updateReadingProgress = useCallback(async (seriesId, chapterNum, readDetails = {}) => {
     if (!user?.id) return;
     
     try {
@@ -472,7 +472,11 @@ export function AuthProvider({ children }) {
       
       // Başarım takibi
       if (progressAdvanced) {
-        trackActivity(user.id, 'read_chapter', 1, { seriesId, genres: [] });
+        trackActivity(user.id, 'read_chapter', 1, {
+          seriesId,
+          genres: Array.isArray(readDetails.genres) ? readDetails.genres : [],
+          pages: Number(readDetails.pages) || 0,
+        });
       }
     } catch (err) {
       console.error('[Auth] Reading progress update error:', err);
@@ -490,7 +494,6 @@ export function AuthProvider({ children }) {
     setUser(prev => {
       if (!prev) return prev;
       const next = { ...prev, read_notifications: nextIds };
-      localStorage.setItem('mahorapeak_user_cache', JSON.stringify(next));
       return next;
     });
     return true;
@@ -561,102 +564,50 @@ export function AuthProvider({ children }) {
     [dismissNotification, notifications]
   );
 
-  // ── Authentication Boot & Listeners ──────────────────────────────────
+  // Supabase auth callbacks run outside the auth lock before querying profiles.
   useEffect(() => {
     let mounted = true;
-
-    // Safety Timeout: force loading=false after 1s so UI always shows (Optimized)
-    const safetyTimeout = setTimeout(() => {
-      if (mounted) {
+    let generation = 0;
+    let timer;
+    const { data: { subscription } } = supabase.auth.onAuthStateChange((event, session) => {
+      const current = ++generation;
+      clearTimeout(timer);
+      const nextUserId = session?.user?.id || null;
+      if (activeAuthUserIdRef.current !== nextUserId) {
+        activeAuthUserIdRef.current = nextUserId;
+        profileRequestRef.current++;
+        setReadingHistory([]);
+      }
+      if (!session?.user) {
+        setUser(null);
+        setReadingHistory([]);
         setLoading(false);
-      }
-    }, 1000);
-
-    const init = async () => {
-      let session = null;
-      try {
-        // 8 saniye içinde session gelmezse ağ hatası say, kullanıcıyı çıkarma
-        const sessionPromise = supabase.auth.getSession();
-        const timeout = new Promise((resolve) =>
-          setTimeout(() => resolve({ data: { session: null }, error: { message: 'getSession timeout' } }), 5000)
-        );
-        const result = await Promise.race([sessionPromise, timeout]);
-        const { data, error } = result;
-        session = data?.session || null;
-        if (error) throw error;
-
-      } catch (err) {
-        // Ağ hatası: kullanıcıyı çıkatma, sadece logla
-        console.warn("[Auth] Session yüklenemedi (ağ hatası), oturum korunuyor:", err.message);
-      } finally {
-        if (mounted) {
-          setLoading(false);
-          clearTimeout(safetyTimeout);
-
-          // Profil yüklemesini async olarak (arkaplanda) devam ettir
-          if (session?.user) {
-            fetchProfile(session.user).then(() => {
-              // Önbellek doğrulaması: Eğer session ID ile önbellek ID uyuşmuyorsa önbelleği sil (Background check)
-              const cachedId = localStorage.getItem('mahorapeak_last_user_id');
-              if (cachedId !== session.user.id) {
-                console.warn("[Auth] Önbellek uyumsuzluğu tespit edildi, temizleniyor...");
-                localStorage.removeItem('mahorapeak_user_cache');
-                localStorage.removeItem('mahorapeak_last_user_id');
-                fetchProfile(session.user);
-              }
-              subscribeToProfile(session.user.id);
-            });
-          }
+        localStorage.removeItem('mahorapeak_user_cache');
+        localStorage.removeItem('mahorapeak_last_user_id');
+        if (profileChannelRef.current) {
+          supabase.removeChannel(profileChannelRef.current);
+          profileChannelRef.current = null;
         }
+        return;
       }
-    };
-
-    init();
-
-    let subscription = null;
-    try {
-      const response = supabase.auth.onAuthStateChange(async (event, session) => {
-        if (!mounted) return;
-        
+      timer = setTimeout(async () => {
+        if (!mounted || current !== generation) return;
         try {
-          if (event === 'SIGNED_IN' || event === 'TOKEN_REFRESHED' || event === 'USER_UPDATED') {
-            if (session?.user) {
-              // Sekme değişimlerinde asla loading gösterme (UI'ı dondurma)
-              // Sadece kullanıcı gerçekten ilk defa giriş yapıyorsa (cache yoksa) göster
-              if (event === 'SIGNED_IN' && !localStorage.getItem('mahorapeak_user_cache')) {
-                setLoading(true);
-              }
-              await fetchProfile(session.user);
-              subscribeToProfile(session.user.id);
-            }
-          } else if (event === 'SIGNED_OUT') {
-            setUser(null);
-            localStorage.removeItem('mahorapeak_user_cache');
-            if (profileChannelRef.current) {
-              supabase.removeChannel(profileChannelRef.current);
-              profileChannelRef.current = null;
-            }
-            // Sayfa döngüsünü engellemek için direkt kök dizine gönder
-            window.location.href = '/';
-          }
-        } catch (err) {
-          console.error("[Auth] State Değişim Hatası:", err);
+          await fetchProfile(session.user);
+          if (mounted && current === generation) subscribeToProfile(session.user.id);
         } finally {
-          if (mounted) setLoading(false); // Her durumda loading kapat
+          if (mounted && current === generation) setLoading(false);
         }
-      });
-      subscription = response?.data?.subscription;
-    } catch (err) {
-      console.error("[Auth] Listener Kurulamadı:", err);
-      setLoading(false);
-    }
-
+      }, 0);
+    });
     return () => {
       mounted = false;
-      clearTimeout(safetyTimeout);
-      if (subscription) subscription.unsubscribe();
+      generation++;
+      clearTimeout(timer);
+      subscription.unsubscribe();
       if (profileChannelRef.current) {
         supabase.removeChannel(profileChannelRef.current);
+        profileChannelRef.current = null;
       }
     };
   }, [fetchProfile, subscribeToProfile]);
@@ -672,36 +623,18 @@ export function AuthProvider({ children }) {
   };
 
   const login = async (identifier, password) => {
-    // SUPABASE RATE LIMIT ACİL DURUM BYPASS
-    if (identifier === 'admin@123.com' && password === 'admin123') {
-      const mockAdmin = {
-        id: 'bypass-admin-id',
-        email: 'admin@123.com',
-        user_metadata: { username: 'Yönetici' },
-        role: 'Baş Admin'
-      };
-      setUser(mockAdmin);
-      return { user: mockAdmin };
-    }
-
     try {
-      let actualEmail = identifier;
-      
-      // Eğer identifier e-posta değilse (içinde @ yoksa), kullanıcı adı olarak kabul et ve e-postasını bul
-      if (!identifier.includes('@')) {
-        const { data: profileData, error: profileError } = await supabase
-          .from('profiles')
-          .select('email')
-          .eq('username', identifier)
-          .maybeSingle();
-          
-        if (profileError || !profileData || !profileData.email) {
-          throw new Error('Kullanıcı bulunamadı veya hatalı giriş.');
-        }
-        actualEmail = profileData.email;
+      const value = identifier.trim();
+      if (!value.includes('@')) {
+        const { data, error } = await withTimeout(supabase.functions.invoke('username-login', {
+          body: { username: value, password }
+        }));
+        if (error || !data?.session) throw new Error('Kullanıcı adı veya şifre hatalı. Giriş hizmetini de kontrol edin.');
+        const result = await supabase.auth.setSession(data.session);
+        if (result.error) throw result.error;
+        return result.data;
       }
-
-      const { data, error } = await withTimeout(supabase.auth.signInWithPassword({ email: actualEmail, password }));
+      const { data, error } = await withTimeout(supabase.auth.signInWithPassword({ email: value, password }));
       if (error) throw error;
       return data;
     } catch (err) {
@@ -750,19 +683,7 @@ export function AuthProvider({ children }) {
     try {
       let actualEmail = identifier;
       
-      if (!identifier.includes('@')) {
-        const { data: profileData, error: profileError } = await supabase
-          .from('profiles')
-          .select('email')
-          .eq('username', identifier)
-          .maybeSingle();
-          
-        if (profileError || !profileData || !profileData.email) {
-          throw new Error('Kullanıcı bulunamadı.');
-        }
-        actualEmail = profileData.email;
-      }
-
+      if (!identifier.includes('@')) throw new Error('E-posta adresini gir.');
       const { data, error } = await supabase.auth.resetPasswordForEmail(actualEmail, {
         redirectTo: `https://mahorapeak.com.tr/reset-password`,
       });
@@ -818,6 +739,13 @@ export function AuthProvider({ children }) {
 
   const updateProfile = useCallback(async (updates) => {
     if (!user?.id) return;
+    if (isLocalPreview && Object.prototype.hasOwnProperty.call(updates, 'active_mix')) {
+      if (!saveLocalPreviewActiveMix(user.id, updates.active_mix)) {
+        throw new Error('Kozmetik seçimi bu tarayıcıya kaydedilemedi.');
+      }
+      setUser(prev => ({ ...prev, ...updates }));
+      return;
+    }
     const { error } = await supabase
       .from('profiles')
       .update(updates)
@@ -828,7 +756,6 @@ export function AuthProvider({ children }) {
     setUser(prev => {
       const next = { ...prev, ...updates };
       // [KRİTİK] Önbelleği anında güncelle ki sayfa yenilenince eski veri gelmesin
-      localStorage.setItem('mahorapeak_user_cache', JSON.stringify(next));
       return next;
     });
   }, [user?.id]);
@@ -860,6 +787,7 @@ export function AuthProvider({ children }) {
   }, [user?.id, user?.notification_settings, updateProfile]);
 
   const logout = async () => {
+    profileRequestRef.current++;
     // 1. İstemci (tarayıcı) tarafındaki HER ŞEYİ KESİNLİKLE SİL
     setUser(null);
     setReadingHistory([]);
@@ -875,63 +803,17 @@ export function AuthProvider({ children }) {
     }
   };
 
-  // ── Elite System (Placeholder) ────────────────────────────────────────
-  const upgradeToElite = useCallback(async (planId) => {
-    if (!user?.id) return false;
-    try {
-      // Determine Aura Bonus based on plan
-      let auraBonus = 0;
-      if (planId === 'pro') auraBonus = 25000;
-      else if (planId === 'shadow') auraBonus = 50000;
-      else if (planId === 'ruler') auraBonus = 250000;
-      else if (planId === 'aethe') auraBonus = 1000000;
-
-      const newAura = (user.aura || 0) + auraBonus;
-
-      const { error } = await supabase
-        .from('profiles')
-        .update({ 
-          is_elite: true,
-          active_plan_id: planId,
-          aura: newAura
-        })
-        .eq('id', user.id);
-        
-      if (error) {
-        console.error('[Elite] Yükseltme hatası:', error);
-        return false;
-      }
-      
-      setUser(prev => {
-        const info = getLevelInfo(prev.xp, true);
-        const next = { ...prev, ...info, is_elite: true, active_plan_id: planId, aura: newAura };
-        localStorage.setItem('mahorapeak_user_cache', JSON.stringify(next));
-        return next;
-      });
-      return true;
-    } catch (err) {
-      console.error('[Elite] Beklenmeyen hata:', err);
-      return false;
-    }
-  }, [user]);
-
-  // â”€â”€ Reading History (localStorage â€” lightweight feature) â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
-  const addToHistory = useCallback((manhwaId, chapter) => {
-    setReadingHistory(prev => {
-      const exists = prev.findIndex(h => h.manhwaId === String(manhwaId));
-      const entry  = { manhwaId: String(manhwaId), lastChapter: chapter, updatedAt: Date.now() };
-      if (exists >= 0) {
-        const next = [...prev];
-        next[exists] = entry;
-        return next;
-      }
-      return [entry, ...prev];
+  const redeemPromoCode = useCallback(async (code, type) => {
+    if (!user?.id) throw new Error('Oturum açmalısın.');
+    const { data, error } = await supabase.rpc('mahora_redeem_promo', {
+      p_code: code.trim(), p_type: type
     });
-  }, []);
+    if (error) throw new Error(error.message || 'Kod kullanılamadı.');
+    await fetchProfile(user);
+    return data;
+  }, [user, fetchProfile]);
 
 
-
-  // â”€â”€ Role helpers â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
   const hasRole = useCallback((roles) => {
     if (!user?.role) return false;
     return roles.includes(user.role);
@@ -942,7 +824,7 @@ export function AuthProvider({ children }) {
   const isMod    = hasRole(['Baş Admin', 'Yönetici', 'Admin Yardımcısı', 'Moderatör']);
   const isEditor = hasRole(['Baş Admin', 'Yönetici', 'Admin Yardımcısı', 'Editör']);
   const isTester = hasRole(['Baş Admin', 'Yönetici', 'Admin Yardımcısı', 'Editör', 'Tester']);
-  const isPremium = hasRole(['Baş Admin', 'Yönetici', 'Admin Yardımcısı', 'Editör', 'Tester', 'Pro', 'Hükümdar Gölgesi', 'Hükümdar', 'Aethe']);
+  const isPremium = Boolean(user?.premium || user?.is_elite) || hasRole(['Baş Admin', 'Yönetici', 'Admin Yardımcısı', 'Editör', 'Tester', 'Pro', 'Hükümdar Gölgesi', 'Hükümdar', 'Aethe']);
 
   const value = {
     user,
@@ -981,7 +863,7 @@ export function AuthProvider({ children }) {
     verifyOtp,
     updatePassword,
     updateProfile,
-    upgradeToElite
+    redeemPromoCode
   };
 
   return (

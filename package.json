@@ -4,10 +4,12 @@
   "version": "0.0.1",
   "type": "module",
   "scripts": {
-    "dev": "vite",
+    "dev": "concurrently -k -n API,VITE \"npm:server\" \"vite --mode local-preview\"",
+    "test": "node --test tests/*.test.js",
     "server": "node server/adminServer.js",
     "sitemap": "node scripts/generate-sitemap.js",
-    "build": "npm run sitemap && node -e \"fs.rmSync('public/_redirects', {force:true}); fs.rmSync('dist/_redirects', {force:true})\" && vite build",
+    "build": "vite build",
+    "build:with-sitemap": "npm run sitemap && vite build",
     "preview": "vite preview",
     "start:bots": "concurrently \"node discord-bots/Infinity-Guard/index.js\" \"node discord-bots/Support/index.js\" \"node discord-bots/Haber/index.js\" \"node discord-bots/XP/index.js\""
   },

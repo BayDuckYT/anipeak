@@ -681,7 +681,7 @@ body {
 @keyframes portal-open {
   0% {
     opacity: 0;
-    transform: translateY(16px);
+    transform: none;
   }
   100% {
     opacity: 1;
@@ -1382,3 +1382,27 @@ body {
   color: #e2e8f0;
 }
 
+
+/* Shared surface and motion defaults */
+.mp-ambient-background {
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background: radial-gradient(ellipse at 85% 0%, #24143b 0%, transparent 48%), #090710;
+}
+.amoled-mode .mp-ambient-background { background: #000; }
+:focus-visible { outline: 2px solid #c4b5fd; outline-offset: 3px; }
+.no-animations *, .no-animations *::before, .no-animations *::after {
+  animation-duration: 0.01ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0.01ms !important;
+  scroll-behavior: auto !important;
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    scroll-behavior: auto !important;
+  }
+}

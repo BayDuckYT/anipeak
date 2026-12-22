@@ -1,3 +1,6 @@
+import '../styles/reading-experience.css';
+import '../styles/reader-page.css';
+import { isLocalPreview } from '../lib/localPreview.js';
 import { useState, useEffect, useRef, useMemo, useCallback } from 'react';
 import { useParams, Link, useNavigate } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
@@ -16,89 +19,67 @@ import LiveChatPanel from '../components/LiveChatPanel.jsx';
 import { useSEO } from '../hooks/useSEO';
 import Loader from '../components/Loader.jsx';
 import { useImagePreloader } from '../hooks/useImagePreloader';
+import { getChapterNeighbors, parseChapterSlug } from '../lib/readerUtils.js';
 
-function ReaderImage({ src, alt, idx, chapter }) {
-  const [error, setError] = useState(false);
-  const [retryCount, setRetryCount] = useState(0);
-  const [imgSrc, setImgSrc] = useState(src);
-  const [retrying, setRetrying] = useState(false);
+function ReaderImage({ src, idx, readingMode = 'scroll', direction = 'rtl', onNavigate }) {
+  const [attempt, setAttempt] = useState(0);
+  const [failed, setFailed] = useState(false);
+  const [loaded, setLoaded] = useState(false);
+  const timer = useRef(null);
+  const touchStart = useRef(null);
 
   useEffect(() => {
-    setImgSrc(src);
-    setError(false);
-    setRetryCount(0);
-    setRetrying(false);
+    setAttempt(0);
+    setFailed(false);
+    setLoaded(false);
+    return () => clearTimeout(timer.current);
   }, [src]);
 
   const handleError = () => {
-    if (retryCount < 4) {
-      // Exponential backoff: 500ms, 1s, 2s, 4s
-      const delay = Math.min(500 * Math.pow(2, retryCount), 4000);
-      setRetrying(true);
-      setTimeout(() => {
-        const separator = src.includes('?') ? '&' : '?';
-        const buster = `cb=${Date.now()}_${idx}_r${retryCount}`;
-        setImgSrc(`${src}${separator}${buster}`);
-        setRetryCount(prev => prev + 1);
-        setRetrying(false);
-        setError(false);
-      }, delay);
-    } else {
-      setRetrying(false);
-      setError(true);
+    clearTimeout(timer.current);
+    if (attempt >= 3) {
+      setFailed(true);
+      return;
     }
+    timer.current = setTimeout(() => setAttempt(n => n + 1), 500 * 2 ** attempt);
   };
 
-  if (error) {
-    return (
-      <div className="w-full aspect-[2/3] bg-white/5 border border-white/10 flex flex-col items-center justify-center p-10 text-center group">
-        <div className="relative mb-4">
-          <Sun size={48} className="text-red-500/50 animate-pulse" />
-          <Bug size={20} className="absolute -bottom-1 -right-1 text-red-400" />
-        </div>
-        <p className="text-slate-400 font-black uppercase tracking-widest text-xs mb-1">Görsel Yüklenemedi</p>
-        <p className="text-slate-400 text-[10px] mb-2 font-mono">Sayfa {idx + 1} | 4 deneme başarısız</p>
-        <p className="text-slate-500 text-[9px] mb-6 max-w-xs leading-relaxed">Sunucu geçici olarak yanıt vermiyor olabilir. İnternetini kontrol edip tekrar dene.</p>
-        <div className="flex flex-col gap-2 w-full max-w-xs">
-          <button 
-            onClick={() => {
-              setError(false);
-              setRetryCount(0);
-              setImgSrc(`${src}${src.includes('?') ? '&' : '?' }retry=${Date.now()}`);
-            }}
-            className="px-6 py-2.5 bg-purple-600/20 border border-purple-500/30 rounded-xl text-[10px] font-black text-purple-300 hover:bg-purple-600/30 hover:border-purple-500/50 transition-all uppercase tracking-widest"
-          >
-            Resmi Yeniden Yükle
-          </button>
-          <button 
-            onClick={() => window.location.reload()}
-            className="px-6 py-2 bg-white/5 border border-white/10 rounded-xl text-[10px] font-black text-slate-400 hover:bg-white/10 transition-all uppercase tracking-widest"
-          >
-            Tüm Sayfayı Yenile
-          </button>
-        </div>
-      </div>
-    );
-  }
+  const handleTouchStart = event => { touchStart.current = event.touches[0]?.clientX ?? null; };
+  const handleTouchEnd = event => {
+    if (readingMode !== 'page' || touchStart.current == null) return;
+    const distance = event.changedTouches[0]?.clientX - touchStart.current;
+    touchStart.current = null;
+    if (Math.abs(distance) < 48) return;
+    onNavigate?.((distance < 0) === (direction === 'ltr') ? 1 : -1);
+  };
 
   return (
-    <div className="relative w-full">
-      <img
-        src={imgSrc}
-        alt={alt}
-        onError={handleError}
-        loading={idx < 3 ? 'eager' : 'lazy'}
-        fetchpriority={idx < 2 ? 'high' : 'auto'}
-        referrerPolicy="no-referrer"
-        className="w-full block select-none pointer-events-none bg-[#070511]"
-        onContextMenu={(e) => e.preventDefault()}
-        onDragStart={(e) => e.preventDefault()}
-        style={{ display: 'block', minHeight: '300px' }}
-      />
-      {/* Loading Placeholder (Skeleton) */}
-      <div className="absolute inset-0 bg-white/[0.03] -z-10 animate-pulse flex items-center justify-center">
-         <BookOpen size={24} className="text-white/5" />
-      </div>
+    <div data-reader-page={idx} className={`reader-page-shell relative w-full bg-[#070511] ${loaded ? 'is-loaded' : ''}`} onTouchStart={handleTouchStart} onTouchEnd={handleTouchEnd}
+      onClick={event => {
+        if (event.target.closest('button')) return;
+        onNavigate?.(1);
+      }}>
+      {!failed && !loaded && <div className="reader-image-loading" aria-label={`${idx + 1}. sayfa yükleniyor`}><span /><small>Sayfa {idx + 1} hazırlanıyor</small></div>}
+      {failed ? (
+        <div className="reader-image-failed min-h-64 flex flex-col items-center justify-center gap-3 p-6 text-slate-300">
+          <p>{idx + 1}. sayfa yüklenemedi.</p>
+          <button className="rounded-xl border border-white/20 px-5 py-2 hover:bg-white/10"
+            onClick={() => { setAttempt(0); setFailed(false); }}>Tekrar dene</button>
+        </div>
+      ) : (
+        <>
+          <img key={attempt} src={src} alt={`Sayfa ${idx + 1}`} draggable="false" onDragStart={event => event.preventDefault()} onContextMenu={event => event.preventDefault()}
+            onError={handleError} onLoad={() => setLoaded(true)}
+            loading={idx < 2 ? 'eager' : 'lazy'} fetchPriority={idx < 2 ? 'high' : 'auto'}
+            decoding="async" referrerPolicy="no-referrer" className={`reader-page-image w-full block ${loaded ? 'is-loaded' : ''}`} />
+          <div className="reader-tap-zones" aria-label="Sayfa çevirme alanları">
+            <button onClick={() => onNavigate?.(readingMode === 'page' && direction === 'rtl' ? 1 : -1)}
+              aria-label={readingMode === 'page' && direction === 'rtl' ? 'Sonraki sayfa' : 'Önceki sayfa'}><ChevronLeft size={26} /></button>
+            <button onClick={() => onNavigate?.(readingMode === 'page' && direction === 'rtl' ? -1 : 1)}
+              aria-label={readingMode === 'page' && direction === 'rtl' ? 'Önceki sayfa' : 'Sonraki sayfa'}><ChevronRight size={26} /></button>
+          </div>
+        </>
+      )}
     </div>
   );
 }
@@ -107,23 +88,18 @@ export default function Reader() {
   const { slug, chapterSlug } = useParams();
   const chapterParam = chapterSlug?.replace('bolum-', '');
   const navigate = useNavigate();
-  const { user, addToHistory, updateXP, updateReadingProgress } = useAuth();
-  const { series, getChapters, loading: appLoading } = useApp();
-  const imageRefs = useRef([]);
+  const { user, isPremium, addToHistory, updateReadingProgress } = useAuth();
+  const { series, getChapters, loadSeriesChapters, loading: appLoading } = useApp();
+  const readerRef = useRef(null);
+  const progressRef = useRef(null);
   const commentsRef = useRef(null);
   
-  const handleFullscreen = () => {
-    try {
-      if (!document.fullscreenElement) {
-        document.documentElement.requestFullscreen().catch(() => {});
-      } else if (document.exitFullscreen) {
-        document.exitFullscreen();
-      }
-    } catch(e) {}
+  const exitZenMode = () => {
+    setZenMode(false);
+    if (document.fullscreenElement && document.exitFullscreen) document.exitFullscreen().catch(() => {});
   };
   
   const manhwa = useMemo(() => series.find((m) => m.slug === slug), [series, slug]);
-  const initialChapter = Number(chapterParam) || 1;
 
   useSEO({
     title: manhwa ? `${manhwa.title} - Bölüm ${chapterParam}` : 'Okuyucu',
@@ -131,99 +107,164 @@ export default function Reader() {
     url: manhwa ? `https://mahorapeak.com.tr/manga/${manhwa.slug}/bolum-${chapterParam}` : 'https://mahorapeak.com.tr'
   });
 
-  const [chapter, setChapter] = useState(initialChapter);
+  const chapter = parseChapterSlug(chapterSlug);
   const [zenMode, setZenMode] = useState(false);
   const [brightness, setBrightness] = useState(100);
+  const [readingMode, setReadingMode] = useState(() => {
+    try { return localStorage.getItem('mahora_reader_mode') === 'page' ? 'page' : 'scroll'; }
+    catch { return 'scroll'; }
+  });
+  const [direction, setDirection] = useState(() => {
+    try { return localStorage.getItem('mahora_reader_direction') === 'ltr' ? 'ltr' : 'rtl'; }
+    catch { return 'rtl'; }
+  });
+  const [pageIndex, setPageIndex] = useState(0);
+  const [currentScrollPage, setCurrentScrollPage] = useState(0);
+  const [isFullscreen, setIsFullscreen] = useState(false);
+  useEffect(() => {
+    try {
+      localStorage.setItem('mahora_reader_mode', readingMode);
+      localStorage.setItem('mahora_reader_direction', direction);
+    } catch {}
+  }, [readingMode, direction]);
+  useEffect(() => { setPageIndex(0); }, [slug, chapterParam]);
+  useEffect(() => {
+    const update = () => {
+      const active = Boolean(document.fullscreenElement);
+      setIsFullscreen(active);
+      if (!active) setZenMode(false);
+    };
+    document.addEventListener('fullscreenchange', update);
+    return () => document.removeEventListener('fullscreenchange', update);
+  }, []);
   const [showPanel, setShowPanel] = useState(false);
   const [showHeader, setShowHeader] = useState(true);
   const [isChatOpen, setIsChatOpen] = useState(false);
   const [liked, setLiked] = useState(false);
   const [isReportOpen, setIsReportOpen] = useState(false);
-  const [xpUpdated, setXpUpdated] = useState(false);
   const endRef = useRef(null);
-
   const panelRef = useRef(null);
   const lastScrollY = useRef(0);
-
-  // All chapters for this manhwa
+  const recorded = useRef(new Set());
   const contextChapters = useMemo(() => getChapters(manhwa?.id), [getChapters, manhwa?.id]);
-
   const [chapterData, setChapterData] = useState(null);
+  const [pageError, setPageError] = useState('');
+  const [retry, setRetry] = useState(0);
   const [loadingPages, setLoadingPages] = useState(true);
 
-  // Aggressively preload images in the background once chapterData is loaded
-  useImagePreloader(chapterData?.pages || []);
-
-  // Update history & stats when chapter changes
   useEffect(() => {
-    if (manhwa?.id) {
-      setLoadingPages(true);
-      
-      const syncChapter = async () => {
-        try {
-          // Önce AppContext'ten hızlıca bak (Eğer önceden tam yüklendiyse)
-          const local = contextChapters.find(c => Number(c.number) === Number(chapter));
-          
-          if (local && local.pages && local.pages.length > 0) {
-            setChapterData(local);
-            setLoadingPages(false);
-          } else {
-            // Eğer sayfalar yoksa (AppContext sadece liste verisini çektiyse), tam veriyi çek
-            const { data, error } = await supabase
-              .from('chapters')
-              .select('*')
-              .eq('series_id', manhwa.id)
-              .eq('number', chapter)
-              .maybeSingle();
-            
-            if (!error && data) {
-              setChapterData(data);
-            }
-          }
-        } catch (err) {
-          console.error("[READER] Bölüm senkronizasyon hatası:", err);
-        } finally {
-          setLoadingPages(false);
-        }
-      };
+    if (manhwa?.id) loadSeriesChapters(manhwa.id);
+  }, [manhwa?.id, loadSeriesChapters]);
 
-      syncChapter();
+  useImagePreloader(loadingPages ? null : chapterData?.pages, readerRef, `${readingMode}:${pageIndex}`);
 
-      if (user) {
-        addToHistory(manhwa.id, chapter);
-        updateReadingProgress(manhwa.id, chapter);
-      }
-      
-      // Increment reads_num
-      const incrementReads = async () => {
-        try {
-          await supabase.rpc('increment_reads', { row_id: manhwa.id }).catch(() => {
-             supabase.from('series').update({ reads_num: (manhwa.reads_num || 0) + 1 }).eq('id', manhwa.id);
-          });
-        } catch (err) {}
-      };
-      incrementReads();
+  useEffect(() => {
+    let active = true;
+    setChapterData(null);
+    setPageError('');
+    if (!manhwa?.id) return () => { active = false; };
+    if (chapter === null) {
+      setPageError('Geçersiz bölüm adresi.');
+      setLoadingPages(false);
+      return () => { active = false; };
     }
-  }, [chapter, manhwa?.id, user, addToHistory, updateReadingProgress, contextChapters]);
-
-  // Sync state if URL changes externally
-  useEffect(() => {
-    setChapter(Number(chapterParam));
-    setXpUpdated(false); // Reset XP trigger for new chapter
-  }, [chapterParam]);
-
-  // ── Anti-Steal Security (F12, Right-Click, etc) ──────────────────────
-  useEffect(() => {
-    const handleContext = (e) => e.preventDefault();
-    const handleKey = (e) => {
-      if (e.ctrlKey && (e.key === 'u' || e.key === 's' || e.key === 'i' || e.key === 'j')) e.preventDefault();
-      if (e.key === 'F12') e.preventDefault();
+    setLoadingPages(true);
+    const load = async () => {
+      const { data, error } = await supabase.from('chapters')
+        .select('id, series_id, number, title, pages, is_premium')
+        .eq('series_id', manhwa.id).eq('number', chapter).maybeSingle();
+      if (!active) return;
+      if (error) setPageError('Bölüm yüklenemedi. Lütfen tekrar dene.');
+      else if (!data) setPageError('Bölüm bulunamadı veya bu bölüme erişim iznin yok.');
+      else if (data.is_premium && !(isPremium || user?.premium || user?.is_elite)) {
+        setPageError('Bu bölüm için Premium erişim gerekiyor.');
+      } else setChapterData(data);
     };
-    document.addEventListener('contextmenu', handleContext);
-    document.addEventListener('keydown', handleKey);
+    load().catch(() => { if (active) setPageError('Bölüm yüklenemedi. Lütfen tekrar dene.'); })
+      .finally(() => { if (active) setLoadingPages(false); });
+    return () => { active = false; };
+  }, [manhwa?.id, chapter, chapterSlug, isPremium, user?.premium, user?.is_elite, retry]);
+
+  useEffect(() => {
+    if (!chapterData || !manhwa?.id || String(chapterData.series_id) !== String(manhwa.id) || Number(chapterData.number) !== chapter) return;
+    const key = `${manhwa.id}:${chapter}`;
+    if (!recorded.current.has(key)) {
+      recorded.current.add(key);
+      if (!isLocalPreview) supabase.rpc('increment_reads', { row_id: manhwa.id }).then(({ error }) => {
+        if (error) console.warn('[Reader] Okunma sayısı güncellenemedi:', error.message);
+      });
+    }
+    const historyKey = `${key}:${user?.id || 'guest'}`;
+    if (user?.id && !recorded.current.has(historyKey)) {
+      recorded.current.add(historyKey);
+      addToHistory(manhwa.id, chapter);
+      updateReadingProgress(manhwa.id, chapter, {
+        genres: Array.isArray(manhwa.genre) ? manhwa.genre : (manhwa.genre ? [manhwa.genre] : []),
+        pages: chapterData?.pages?.length || 0,
+      });
+    }
+  }, [chapterData, manhwa?.id, chapter, user?.id, addToHistory, updateReadingProgress]);
+
+  const pageCount = chapterData?.pages?.length || 0;
+  const changePage = useCallback((delta) => {
+    setPageIndex(index => Math.max(0, Math.min(pageCount - 1, index + delta)));
+  }, [pageCount]);
+  const navigateReader = useCallback((delta) => {
+    if (readingMode === 'page') {
+      changePage(delta);
+      return;
+    }
+    const nextPage = readerRef.current?.querySelector(`[data-reader-page="${Math.max(0, Math.min(pageCount - 1, currentScrollPage + delta))}"]`);
+    nextPage?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }, [readingMode, changePage, currentScrollPage, pageCount]);
+  useEffect(() => {
+    if (readingMode !== 'scroll' || !readerRef.current || !('IntersectionObserver' in window)) return;
+    const observer = new IntersectionObserver(entries => {
+      const visible = entries.filter(entry => entry.isIntersecting).sort((a, b) => b.intersectionRatio - a.intersectionRatio)[0];
+      if (visible) setCurrentScrollPage(Number(visible.target.dataset.readerPage) || 0);
+    }, { rootMargin: '-18% 0px -55% 0px', threshold: [0, .2, .5, .8] });
+    readerRef.current.querySelectorAll('[data-reader-page]').forEach(page => observer.observe(page));
+    return () => observer.disconnect();
+  }, [readingMode, pageCount, chapter, loadingPages]);
+  useEffect(() => {
+    if (readingMode !== 'page') return;
+    const onKey = event => {
+      if (event.target instanceof HTMLElement && (event.target.matches('input, textarea, select, button') || event.target.isContentEditable)) return;
+      if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
+      event.preventDefault();
+      changePage((event.key === 'ArrowRight') === (direction === 'ltr') ? 1 : -1);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [readingMode, direction, changePage]);
+
+  const jumpToComments = () => {
+    if (zenMode) setZenMode(false);
+    requestAnimationFrame(() => requestAnimationFrame(() => {
+      const target = commentsRef.current;
+      if (!target) return;
+      setShowHeader(true);
+      target.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }));
+  };
+
+  const { previous: previousChapter, next: nextChapter } = getChapterNeighbors(contextChapters, chapter);
+
+  useEffect(() => {
+    let frame = 0;
+    const update = () => {
+      frame = 0;
+      const total = document.documentElement.scrollHeight - window.innerHeight;
+      if (progressRef.current) progressRef.current.style.transform = `scaleX(${total > 0 ? Math.min(1, window.scrollY / total) : 0})`;
+    };
+    const onScroll = () => { if (!frame) frame = requestAnimationFrame(update); };
+    window.addEventListener('scroll', onScroll, { passive: true });
+    window.addEventListener('resize', onScroll);
+    onScroll();
     return () => {
-      document.removeEventListener('contextmenu', handleContext);
-      document.removeEventListener('keydown', handleKey);
+      window.removeEventListener('scroll', onScroll);
+      window.removeEventListener('resize', onScroll);
+      cancelAnimationFrame(frame);
     };
   }, []);
 
@@ -254,13 +295,12 @@ export default function Reader() {
   }, []);
 
   const handleChapterTab = (newCh) => {
-    setChapter(newCh);
     navigate(`/manga/${manhwa.slug}/bolum-${newCh}`);
     window.scrollTo(0,0);
     setShowPanel(false);
   };
 
-  if (appLoading || series.length === 0) {
+  if (appLoading) {
     return (
       <div className="min-h-screen bg-[#070511] pt-24 pb-12 flex flex-col items-center justify-center text-white">
         <Loader fullScreen={false} text="Bölüm Hazırlanıyor..." />
@@ -293,10 +333,11 @@ export default function Reader() {
       </AnimatePresence>
 
       <div 
-        className="min-h-screen bg-[#070511] pt-24 pb-12 overflow-x-hidden relative"
-        style={{ filter: `brightness(${brightness}%)` }}
+        className="mp-reader min-h-screen bg-[#070511] pt-24 pb-12 overflow-x-hidden relative"
+        style={{}}
       >
 
+      <div ref={progressRef} aria-hidden="true" className="fixed top-0 left-0 right-0 h-0.5 bg-violet-400 z-[1100] origin-left" style={{ transform: 'scaleX(0)' }} />
       {/* ── TOP BAR ── */}
       <AnimatePresence>
         {!zenMode && (
@@ -305,7 +346,7 @@ export default function Reader() {
             initial={{ y: 0 }}
             animate={{ y: showHeader ? 0 : -100 }}
             transition={{ duration: 0.3 }}
-            className="fixed top-16 left-0 right-0 z-[500] glass border-b border-white/10 px-4 py-3 flex items-center justify-between shadow-lg shadow-black/50"
+            className="reader-topbar fixed top-16 left-0 right-0 z-[500] glass border-b border-white/10 px-4 py-3 flex items-center justify-between shadow-lg shadow-black/50"
           >
             {/* Left */}
             <div className="flex items-center gap-2 sm:gap-3">
@@ -326,10 +367,10 @@ export default function Reader() {
             </div>
 
             {/* Chapter selector */}
-            <div className="hidden sm:flex items-center gap-2">
+            <div className="reader-chapter-nav flex items-center gap-2">
               <button
-                disabled={chapter <= (contextChapters[contextChapters.length - 1]?.number || 1)}
-                onClick={() => handleChapterTab(chapter - 1)}
+                disabled={!previousChapter}
+                onClick={() => previousChapter && handleChapterTab(previousChapter.number)}
                 className="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-white/10 disabled:opacity-30 transition-all"
                 aria-label="Önceki bölüm"
               >
@@ -342,8 +383,8 @@ export default function Reader() {
                 Bölüm {chapter} <ChevronDown size={12} className={showPanel ? 'rotate-180' : ''} />
               </button>
               <button
-                disabled={chapter >= (contextChapters[0]?.number || 1)}
-                onClick={() => handleChapterTab(chapter + 1)}
+                disabled={!nextChapter}
+                onClick={() => nextChapter && handleChapterTab(nextChapter.number)}
                 className="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-white/10 disabled:opacity-30 transition-all"
                 aria-label="Sonraki bölüm"
               >
@@ -366,7 +407,11 @@ export default function Reader() {
                 <Bug size={18} />
               </button>
               <button
-                onClick={() => { setZenMode(true); handleFullscreen(); }}
+                onClick={async () => {
+                  setZenMode(true);
+                  try { if (!document.fullscreenElement) await document.documentElement.requestFullscreen(); }
+                  catch { setZenMode(false); }
+                }}
                 className="p-2 rounded-lg text-slate-400 hover:text-purple-400 hover:bg-purple-500/10 transition-all pointer-events-auto"
                 title="Tam Ekran & Zen Modu"
                 aria-label="Tam ekran ve zen modu"
@@ -374,7 +419,7 @@ export default function Reader() {
                 <Maximize2 size={16} />
               </button>
               <button
-                onClick={() => commentsRef.current?.scrollIntoView({ behavior: 'smooth' })}
+                onClick={jumpToComments}
                 className="p-2 rounded-lg text-slate-400 hover:text-blue-400 hover:bg-blue-500/10 transition-all"
                 title="Yorumlara Git"
                 aria-label="Yorumlara git"
@@ -402,7 +447,7 @@ export default function Reader() {
                 >
                   <div className="space-y-6">
                     <div>
-                      <p className="text-xs font-black text-slate-500 uppercase tracking-widest mb-3">Parlaklık</p>
+                      <p className="text-xs font-black text-slate-500 uppercase tracking-widest mb-3">Parlaklık <span className="reader-brightness-value">{brightness}%</span></p>
                       <input 
                         type="range" min="30" max="100" value={brightness} 
                         onChange={(e) => setBrightness(e.target.value)}
@@ -410,6 +455,19 @@ export default function Reader() {
                       />
                     </div>
                     
+                    <div className="border-t border-white/10 pt-4 space-y-3">
+                      <p className="text-xs font-semibold text-slate-300">Okuma biçimi</p>
+                      <div className="flex gap-2">
+                        {[['scroll', 'Dikey'], ['page', 'Tek sayfa']].map(([mode, label]) => (
+                          <button key={mode} aria-pressed={readingMode === mode} onClick={() => setReadingMode(mode)}
+                            className={`rounded-lg px-3 py-2 text-xs ${readingMode === mode ? 'bg-violet-600 text-white' : 'bg-white/5 text-slate-300'}`}>{label}</button>
+                        ))}
+                      </div>
+                      {readingMode === 'page' && (
+                        <button onClick={() => setDirection(value => value === 'rtl' ? 'ltr' : 'rtl')}
+                          className="text-xs text-violet-300">Yön {direction === 'rtl' ? 'Sağdan sola' : 'Soldan sağa'}</button>
+                      )}
+                    </div>
                     <div className="border-t border-white/5 pt-4">
                       <p className="text-xs font-black text-slate-500 uppercase tracking-widest mb-3">Hızlı Bölüm Seç</p>
                       <div className="grid grid-cols-4 gap-2 max-h-48 overflow-y-auto pr-2 no-scrollbar">
@@ -432,13 +490,24 @@ export default function Reader() {
         )}
       </AnimatePresence>
 
+      {!zenMode && <div className="mp-reader-intro reader-intro">
+        <div><span>MAHORA / OKUMA ALANI</span><h1>{manhwa.title}</h1></div>
+        <p><BookOpen size={15} /> Bölüm {chapter} {pageCount > 0 && <small> · Sayfa {readingMode === 'page' ? pageIndex + 1 : currentScrollPage + 1}/{pageCount}</small>}</p>
+      </div>}
+
       {/* ── READER CONTENT ── */}
       <div
-        className={`w-full mx-auto shadow-[0_0_100px_rgba(0,0,0,0.5)] transition-all duration-300 ${isChatOpen ? 'max-w-2xl sm:mr-96' : 'max-w-3xl'}`}
+        className={`mp-reader-stage reader-stage w-full mx-auto shadow-[0_0_100px_rgba(0,0,0,0.5)] transition-all duration-300 ${isChatOpen ? 'max-w-2xl sm:mr-96' : 'max-w-3xl'}`}
       >
-        <div className="flex flex-col">
+        <div ref={readerRef} className="flex flex-col" style={{ filter: `brightness(${brightness}%)` }}>
           {loadingPages ? (
             <Loader fullScreen={false} text="Sayfalar Mühürleniyor..." />
+          ) : pageError ? (
+            <div className="py-32 text-center px-6 text-slate-300">
+              <p className="text-lg font-semibold">{pageError}</p>
+              <button onClick={() => setRetry(n => n + 1)} className="mt-4 px-5 py-2 rounded-xl border border-white/20">Tekrar dene</button>
+              <Link to={`/manga/${manhwa.slug}`} className="block mt-4 text-violet-300">Seriye dön</Link>
+            </div>
           ) : !chapterData || !chapterData.pages || chapterData.pages.length === 0 ? (
             <div className="py-40 text-center px-6">
               <Sun size={64} className="text-slate-800 mx-auto mb-6 opacity-20" />
@@ -450,11 +519,21 @@ export default function Reader() {
             </div>
           ) : (
             chapterData.pages.map((p, idx) => (
-              <ReaderImage key={`${chapter}-${idx}`} src={p} alt={`Page ${idx + 1}`} idx={idx} chapter={chapter} />
+              (readingMode === 'scroll' || idx === Math.min(pageIndex, pageCount - 1)) &&
+              <ReaderImage key={`${chapter}-${idx}`} src={p} idx={idx} readingMode={readingMode} direction={direction} onNavigate={navigateReader} />
             ))
           )}
         </div>
 
+        {readingMode === 'page' && pageCount > 0 && (
+          <nav aria-label="Sayfa gezinmesi" className="reader-page-controls">
+            <button disabled={pageIndex === 0} onClick={() => changePage(-1)} aria-label="Önceki sayfa"><ChevronLeft size={18} /><span>Önceki</span></button>
+            <div className="reader-page-range"><span aria-live="polite">{Math.min(pageIndex + 1, pageCount)} <i>/</i> {pageCount}</span>
+              <input type="range" min="0" max={Math.max(0, pageCount - 1)} value={pageIndex} onChange={event => setPageIndex(Number(event.target.value))} aria-label="Sayfaya git" />
+            </div>
+            <button disabled={pageIndex >= pageCount - 1} onClick={() => changePage(1)} aria-label="Sonraki sayfa"><span>Sonraki</span><ChevronRight size={18} /></button>
+          </nav>
+        )}
         {/* Visibility Pivot for XP reward */}
         <div ref={endRef} className="h-10 w-full" />
 
@@ -463,7 +542,7 @@ export default function Reader() {
 
         {/* ── CHAPTER NAV BOTTOM ── */}
         <div className="w-full max-w-2xl mx-auto pt-10 pb-6 px-4">
-          <div className="glass border border-white/10 rounded-2xl p-6 text-center">
+          <div className="mp-reader-end glass border border-white/10 rounded-2xl p-6 text-center">
             <p className="text-slate-400 text-sm mb-4">
               Bölüm {chapter} tamamlandı. Devam etmek ister misin?
             </p>
@@ -509,7 +588,7 @@ export default function Reader() {
 
         {/* ── REAL-TIME COMMENTS SECTION ── */}
         {!zenMode && (
-          <div ref={commentsRef} className="w-full max-w-2xl mx-auto pb-20 px-4">
+          <div ref={commentsRef} className="reader-comments w-full max-w-5xl mx-auto pb-20 px-4">
              <CommentSystem seriesId={manhwa.id} chapterNum={chapter} />
           </div>
         )}
@@ -517,6 +596,12 @@ export default function Reader() {
 
       {/* ── LIVE CHAT PANEL ── */}
       <LiveChatPanel isOpen={isChatOpen} onClose={() => setIsChatOpen(false)} />
+      {zenMode && (
+        <div className="reader-zen-exit">
+          <span>{isFullscreen ? 'Tam ekranda okuma' : 'Zen okuma modu'}</span>
+          <button onClick={exitZenMode}><Minimize2 size={16} /> Görünümü geri getir</button>
+        </div>
+      )}
       </div>
     </>
   );

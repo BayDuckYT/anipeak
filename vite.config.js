@@ -12,8 +12,7 @@ function adminApiPlugin() {
     const { data: authData, error: authError } = await sbAdmin.auth.getUser(accessToken);
     if (authError || !authData?.user) return 401;
     const { data: profile } = await sbAdmin.from('profiles').select('role').eq('id', authData.user.id).maybeSingle();
-    const isOwner = authData.user.email?.toLowerCase() === 'murathanozel134@gmail.com';
-    return isOwner || ['Baş Admin', 'Yönetici'].includes(profile?.role) ? 200 : 403;
+    return ['Baş Admin', 'Yönetici'].includes(profile?.role) ? 200 : 403;
   }
 
   return {
@@ -120,11 +119,25 @@ function adminApiPlugin() {
   };
 }
 
+// The production policy upgrades HTTP requests. Vite needs local HTTP/WebSockets.
+function localDevCsp() {
+  return {
+    name: 'mahora-local-dev-csp',
+    apply: 'serve',
+    transformIndexHtml(html) {
+      return html.replace(/<meta http-equiv="Content-Security-Policy"[^>]*>/, tag =>
+        tag.replace('upgrade-insecure-requests; block-all-mixed-content;', '')
+          .replace("connect-src 'self'", "connect-src 'self' ws://localhost:* ws://127.0.0.1:*")
+      );
+    }
+  };
+}
+
 export default defineConfig({
-  plugins: [react(), adminApiPlugin()],
+  plugins: [react(), adminApiPlugin(), localDevCsp()],
 
   esbuild: {
-    drop: ['console', 'debugger'],
+    drop: ['debugger'],
   },
 
   server: {
@@ -142,7 +155,7 @@ export default defineConfig({
     minify: 'terser',
     terserOptions: {
       compress: {
-        drop_console: true,
+        drop_console: false,
         drop_debugger: true,
         pure_funcs: ['console.log', 'console.info'],
         passes: 2
@@ -180,6 +193,7 @@ export default defineConfig({
 
   // Bagimlilik on-paketleme optimizasyonu
   optimizeDeps: {
+    entries: ['index.html'],
     include: [
       'react',
       'react-dom',

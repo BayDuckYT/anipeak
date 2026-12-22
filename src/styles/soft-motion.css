@@ -1,0 +1,25 @@
+/* Lightweight decorative motion. Only transform and opacity animate. */
+.mp-lively { position: relative; isolation: isolate; }
+.mp-soft-lights { position: absolute; top: 0; right: 0; width: min(36vw, 420px); height: 170px; overflow: hidden; pointer-events: none; z-index: 2; contain: paint; }
+.mp-soft-lights i { position: absolute; width: 4px; height: 4px; border-radius: 50%; background: #cbb6ff; box-shadow: 0 0 9px #b79aff80; opacity: .3; animation: mp-soft-drift 9s ease-in-out infinite; }
+.mp-soft-lights i:nth-child(1) { top: 24%; left: 32%; }
+.mp-soft-lights i:nth-child(2) { top: 53%; left: 66%; animation-delay: -3s; width: 3px; height: 3px; background: #a6d9f5; }
+.mp-soft-lights i:nth-child(3) { top: 18%; left: 87%; animation-delay: -6s; width: 3px; height: 3px; }
+@keyframes mp-soft-drift {
+  0%, 100% { transform: translate3d(0, 3px, 0); opacity: .2; }
+  50% { transform: translate3d(-5px, -6px, 0); opacity: .65; }
+}
+@media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
+  body:not(.no-animations) .mp-lively :is(.mp-catalog-card,.mp-rank-leader,.mp-chapter-link,.mp-guide-card,.mp-agenda-entry) {
+    transition: transform .2s ease, border-color .2s ease, box-shadow .2s ease;
+  }
+  body:not(.no-animations) .mp-lively :is(.mp-catalog-card,.mp-rank-leader,.mp-chapter-link,.mp-guide-card,.mp-agenda-entry):hover {
+    transform: translateY(-2px);
+    border-color: #bda6f477;
+    box-shadow: 0 6px 18px #a384ff14;
+  }
+  body:not(.no-animations) .mp-lively :is(.mp-elite-primary,.mp-elite-secondary,.mp-guide-action):active { transform: scale(.98); }
+}
+@media (max-width: 600px) { .mp-soft-lights { width: 35vw; height: 90px; } }
+body.no-animations .mp-soft-lights { display: none; }
+@media (prefers-reduced-motion: reduce) { .mp-soft-lights { display: none; } }

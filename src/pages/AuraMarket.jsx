@@ -21,6 +21,7 @@ import {
 import AnimeAvatar from '../components/AnimeAvatar.jsx';
 import { getOptimizedImage } from '../utils/imageOpt.js';
 import { StaticImageFallback } from '../components/StaticImageFallback.jsx';
+import './aura-market.css';
 
 // ── Fiyat formatı ──────────────────────────────────────────────
 function formatPrice(price) {
@@ -460,10 +461,10 @@ export default function AuraMarket() {
   }, [allItems, ownedEffects]);
 
   return (
-    <div className="min-h-screen bg-[#070511] pb-20 relative overflow-x-hidden">
+    <div className="aura-market-page min-h-screen bg-[#070511] pb-20 relative overflow-x-hidden">
 
       {/* ── CINEMATIC HERO ── */}
-      <div className="relative w-full h-[55vh] min-h-[450px] overflow-hidden flex items-end mb-8">
+      <div className="aura-market-hero relative w-full h-[55vh] min-h-[450px] overflow-hidden flex items-end mb-8">
         {/* Background with multiple gradient layers */}
         <div className="absolute inset-0 bg-gradient-to-br from-purple-900/20 via-[#070511] to-rose-900/20" />
         <div className="absolute top-0 left-1/2 -translate-x-1/2 w-[800px] h-[600px] bg-gradient-radial from-purple-500/15 via-transparent to-transparent rounded-full blur-3xl" />
@@ -490,8 +491,8 @@ export default function AuraMarket() {
         <div className="absolute bottom-0 left-0 right-0 h-40 bg-gradient-to-t from-[#070511] to-transparent z-10" />
 
         {/* Content */}
-        <div className="relative z-20 w-full max-w-[1400px] mx-auto px-4 sm:px-12 pb-10 flex flex-col md:flex-row items-end justify-between gap-8">
-          <div className="text-center md:text-left">
+        <div className="market-hero-layout relative z-20 w-full max-w-[1440px] mx-auto px-4 sm:px-12 py-12 flex flex-col md:flex-row items-center justify-between gap-7">
+          <div className="market-headline text-center md:text-left">
             <div className="flex items-center gap-2 justify-center md:justify-start mb-4 px-3 py-1 bg-white/5 backdrop-blur-md rounded-full w-fit border border-white/10">
               <ShoppingCart size={14} className="text-purple-400" />
               <span className="text-xs font-bold text-white tracking-widest uppercase">Aura Market</span>
@@ -512,8 +513,21 @@ export default function AuraMarket() {
             </div>
           </div>
 
+          <div className="market-featured" aria-label="Öne çıkan kozmetikler">
+            <span className="market-featured-label"><Sparkles size={13} /> BU HAFTANIN SEÇKİSİ</span>
+            <div className="market-featured-items">
+              {allItems.filter(item => ['profile_effects', 'nameplates', 'decorations'].includes(item.category)).slice(0, 3).map((item, index) => (
+                <button type="button" key={item.id} className={`market-featured-card featured-${index + 1}`} onClick={() => setPurchaseItem(item)}>
+                  <img src={getOptimizedImage(item.url, 220)} alt="" loading="lazy" />
+                  <span>{item.label}</span>
+                </button>
+              ))}
+            </div>
+            <span className="market-featured-caption">Profiline kendi imzanı bırak.</span>
+          </div>
+
           {/* Balance Card */}
-          <div className="flex-shrink-0 bg-[#141414]/80 backdrop-blur-xl border border-white/10 p-6 sm:p-8 rounded-3xl shadow-[0_0_50px_rgba(168,85,247,0.15)] text-center min-w-[200px]">
+          <div className="market-balance flex-shrink-0 bg-[#141414]/80 backdrop-blur-xl border border-white/10 p-6 sm:p-8 rounded-3xl shadow-[0_0_50px_rgba(168,85,247,0.15)] text-center min-w-[200px]">
             <div className="text-xs font-black text-slate-500 uppercase tracking-widest mb-2">Aura Bakiyen</div>
             <div className="flex items-center justify-center gap-2">
               <Sparkles size={24} className="text-pink-500" />
@@ -533,7 +547,12 @@ export default function AuraMarket() {
       </div>
 
       {/* ── FILTERS & CONTENT ── */}
-      <div className="max-w-[1400px] mx-auto px-4 sm:px-12 relative z-30">
+      <div className="market-catalog max-w-[1400px] mx-auto px-4 sm:px-12 relative z-30">
+
+        <div className="market-catalog-heading">
+          <div><span>MAHORAPEAK / KOZMETİK ATÖLYESİ</span><h2>Tarzını seç.</h2></div>
+          <p>{filteredItems.length} eşsiz tasarım keşfedilmeyi bekliyor</p>
+        </div>
 
         {/* Owned Counter */}
         {ownedEffects.length > 0 && (
@@ -546,7 +565,7 @@ export default function AuraMarket() {
         )}
 
         {/* Search Bar */}
-        <div className="relative mb-6">
+        <div className="market-search relative mb-6">
           <Search size={16} className="absolute left-4 top-1/2 -translate-y-1/2 text-zinc-500" />
           <input
             type="text"
@@ -619,7 +638,7 @@ export default function AuraMarket() {
         {/* ── ITEM GRID ── */}
         {filteredItems.length > 0 ? (
           <div className="flex flex-col items-center pb-20">
-            <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-3 sm:gap-4 w-full">
+            <div className="market-grid grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-3 sm:gap-4 w-full">
               {filteredItems.slice(0, visibleCount).map((item) => (
                 <EffectCard
                   key={item.id}

@@ -43,8 +43,6 @@ function safeChunkReload() {
 }
 
 window.addEventListener('unhandledrejection', (event) => {
-  // Tüm unhandled rejection'ları yakala — tarayıcı konsolunda kırmızı hata göstermesin
-  event.preventDefault();
   
   // Güvenli mesaj çıkarma: event.reason null/undefined olabilir (özellikle mobilde)
   let msg = '';
@@ -58,7 +56,6 @@ window.addEventListener('unhandledrejection', (event) => {
   
   const isChunkError = msg.includes('failed to fetch dynamically imported module') || 
                        msg.includes('importing a module script failed') || 
-                       msg.includes('load failed') ||
                        msg.includes('loading chunk') ||
                        msg.includes('loading css chunk');
                        
@@ -81,15 +78,6 @@ window.addEventListener('error', (event) => {
     safeChunkReload();
   }
 });
-
-// [KOZMİK TEMİZLİK] Takılan Auth verilerini temizle
-try {
-  const authKey = 'sb-nkvxavrhsoazpeucscso-auth-token'; // Specific to this project
-  const currentAuth = localStorage.getItem(authKey);
-  if (currentAuth && currentAuth.includes('error')) {
-    localStorage.removeItem(authKey);
-  }
-} catch (e) {}
 
 ReactDOM.createRoot(document.getElementById('root')).render(
   <React.StrictMode>

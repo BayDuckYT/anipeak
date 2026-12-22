@@ -1,6 +1,9 @@
 import React, { useState, useEffect, useRef, memo } from 'react';
 import { supabase } from '../lib/supabaseClient';
+import { trackActivity } from '../lib/achievementService';
 import { useAuth } from '../context/AuthContext';
+import { isLocalPreview } from '../lib/localPreview';
+import { readLocalPreviewComments, readLocalPreviewLikes, removeLocalPreviewComment, saveLocalPreviewComment, toggleLocalPreviewLike } from '../lib/localPreviewComments';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useNavigate } from 'react-router-dom';
 import { Send, MessageSquare, Heart, Trash2, Clock, AlertTriangle, ChevronDown, ChevronUp, AtSign, Reply, Loader2 } from 'lucide-react';
@@ -53,11 +56,57 @@ function CommentSkeleton() {
   );
 }
 
+function CommentNameplateBackdrop({ src, hue = 0, isReply = false }) {
+  const containerRef = useRef(null);
+  const videoRef = useRef(null);
+  const [isNearViewport, setIsNearViewport] = useState(false);
+
+  useEffect(() => {
+    const node = containerRef.current;
+    if (!node) return undefined;
+    if (typeof IntersectionObserver === 'undefined') {
+      setIsNearViewport(true);
+      return undefined;
+    }
+    const observer = new IntersectionObserver(([entry]) => setIsNearViewport(entry.isIntersecting), { rootMargin: '120px 0px' });
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, []);
+
+  useEffect(() => {
+    const video = videoRef.current;
+    if (!video) return;
+    if (isNearViewport) video.play().catch(() => {});
+    else video.pause();
+  }, [isNearViewport, src]);
+
+  return (
+    <div ref={containerRef} aria-hidden="true" className={`absolute inset-0 z-0 pointer-events-none overflow-hidden ${isReply ? 'rounded-2xl' : 'rounded-[2.5rem]'}`}>
+      <video
+        ref={videoRef}
+        src={isNearViewport ? src : undefined}
+        autoPlay={isNearViewport}
+        muted
+        loop
+        playsInline
+        preload="none"
+        className="absolute inset-0 h-full w-full object-cover opacity-80"
+        style={{
+          filter: `hue-rotate(${Number(hue) || 0}deg)`,
+          objectPosition: '100% center'
+        }}
+      />
+      <div className="absolute inset-0 bg-gradient-to-r from-[#090812]/45 via-[#090812]/28 to-[#090812]/45" />
+    </div>
+  );
+}
+
 export default function CommentSystem({ seriesId, chapterNum }) {
   const { user } = useAuth();
   const navigate = useNavigate();
 
   const [comments, setComments] = useState([]);
+  const [sortMode, setSortMode] = useState('new');
   const [text, setText] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [initialLoading, setInitialLoading] = useState(true);
@@ -81,27 +130,40 @@ export default function CommentSystem({ seriesId, chapterNum }) {
       if (chapterNum) q = q.eq('chapter_num', parseInt(chapterNum));
 
       const { data: raw, error } = await q;
-      if (error) { console.error('[C] fetch:', error); return; }
-      if (!raw?.length) { setComments([]); return; }
+      if (error && !isLocalPreview) { console.error('[C] fetch:', error); return; }
 
       // Profiles
-      const uids = [...new Set(raw.map(c => c.user_id).filter(Boolean))];
+      const remoteComments = raw || [];
+      const localComments = isLocalPreview ? readLocalPreviewComments(sid, chapterNum) : [];
+      const uids = [...new Set(remoteComments.map(c => c.user_id).filter(Boolean))];
       let pMap = {};
       if (uids.length) {
-        const { data: profiles } = await supabase.from('profiles').select('*').in('id', uids);
+        const { data: profiles } = await supabase.from('mahora_public_profiles').select('*').in('id', uids);
         pMap = (profiles || []).reduce((a, p) => ({ ...a, [p.id]: p }), {});
       }
 
       // Likes (safe)
       try {
-        const { data: likes } = await supabase.from('comment_likes').select('comment_id, user_id').in('comment_id', raw.map(c => c.id));
+        const { data: likes } = remoteComments.length
+          ? await supabase.from('comment_likes').select('comment_id, user_id').in('comment_id', remoteComments.map(c => c.id))
+          : { data: [] };
         const cnt = {}, my = new Set();
-        (likes || []).forEach(l => { cnt[l.comment_id] = (cnt[l.comment_id] || 0) + 1; if (user?.id === l.user_id) my.add(l.comment_id); });
+        (likes || []).forEach(l => {
+          cnt[l.comment_id] = (cnt[l.comment_id] || 0) + 1;
+          if (!isLocalPreview && user?.id === l.user_id) my.add(l.comment_id);
+        });
+        if (isLocalPreview) {
+          const localLikeIds = readLocalPreviewLikes(sid, chapterNum, user?.id);
+          localLikeIds.forEach(id => { cnt[id] = (cnt[id] || 0) + 1; my.add(id); });
+        }
         setLikeCounts(cnt);
         setLikedByMe(my);
       } catch(e) { /* table may not exist yet */ }
 
-      setComments(raw.map(c => ({ ...c, _profile: pMap[c.user_id] || null })));
+      setComments([
+        ...remoteComments.map(c => ({ ...c, _profile: pMap[c.user_id] || null })),
+        ...localComments.map(c => ({ ...c, _profile: c._profile || { username: c.username, avatar_url: c.avatar_url } }))
+      ]);
     } catch (err) { console.error('[C]:', err); }
     finally { setInitialLoading(false); }
   };
@@ -116,8 +178,16 @@ export default function CommentSystem({ seriesId, chapterNum }) {
     try {
       const p = { user_id: user.id, username: user.username || 'Gezgin', avatar_url: user.avatar_url || '', text: text.trim(), series_id: parseInt(seriesId), is_spoiler: isSpoiler };
       if (chapterNum) p.chapter_num = parseInt(chapterNum);
+      if (isLocalPreview) {
+        const comment = { ...p, id: `preview-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`, created_at: new Date().toISOString(), _profile: user };
+        saveLocalPreviewComment(seriesId, chapterNum, comment);
+        setComments(current => [comment, ...current]);
+        setText(''); setIsSpoiler(false);
+        return;
+      }
       const { data: ins, error } = await supabase.from('comments').insert([p]).select();
       if (error) throw error;
+      trackActivity(user.id, 'comment');
       if (ins?.[0]) processMentions(ins[0]);
       setText(''); setIsSpoiler(false);
       setTimeout(() => fetchComments(), 300);
@@ -139,8 +209,17 @@ export default function CommentSystem({ seriesId, chapterNum }) {
       const rootId = getRootParentId(targetComment);
       const p = { user_id: user.id, username: user.username || 'Gezgin', avatar_url: user.avatar_url || '', text: replyText.trim(), series_id: parseInt(seriesId), parent_id: rootId, is_spoiler: false };
       if (chapterNum) p.chapter_num = parseInt(chapterNum);
+      if (isLocalPreview) {
+        const reply = { ...p, id: `preview-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`, created_at: new Date().toISOString(), _profile: user };
+        saveLocalPreviewComment(seriesId, chapterNum, reply);
+        setComments(current => [reply, ...current]);
+        setReplyText(''); setReplyingTo(null);
+        setExpandedReplies(prev => new Set([...prev, rootId]));
+        return;
+      }
       const { data: ins, error } = await supabase.from('comments').insert([p]).select();
       if (error) throw error;
+      trackActivity(user.id, 'comment');
       // Notify the person being replied to
       if (targetComment.user_id && targetComment.user_id !== user.id) {
         await supabase.from('notifications').insert([{ user_id: targetComment.user_id, from_user_id: user.id, from_username: user.username, type: 'reply', comment_id: targetComment.id, series_id: parseInt(seriesId), message: `${user.username} yorumuna yanıt verdi` }]).catch(() => {});
@@ -170,17 +249,38 @@ export default function CommentSystem({ seriesId, chapterNum }) {
   const toggleLike = async (cid) => {
     if (!user) return;
     const liked = likedByMe.has(cid);
+    if (isLocalPreview) {
+      try {
+        const nowLiked = toggleLocalPreviewLike(seriesId, chapterNum, user.id, cid);
+        setLikedByMe(p => { const n = new Set(p); nowLiked ? n.add(cid) : n.delete(cid); return n; });
+        setLikeCounts(p => ({ ...p, [cid]: Math.max(0, (p[cid] || 0) + (nowLiked ? 1 : -1)) }));
+      } catch (err) { console.error('[PREVIEW LIKE]', err); }
+      return;
+    }
     setLikedByMe(p => { const n = new Set(p); liked ? n.delete(cid) : n.add(cid); return n; });
     setLikeCounts(p => ({ ...p, [cid]: (p[cid] || 0) + (liked ? -1 : 1) }));
     try {
-      if (liked) await supabase.from('comment_likes').delete().eq('user_id', user.id).eq('comment_id', cid);
-      else await supabase.from('comment_likes').insert([{ user_id: user.id, comment_id: cid }]);
+      if (liked) {
+        const { error } = await supabase.from('comment_likes').delete().eq('user_id', user.id).eq('comment_id', cid);
+        if (error) throw error;
+      } else {
+        const { error } = await supabase.from('comment_likes').insert([{ user_id: user.id, comment_id: cid }]);
+        if (error) throw error;
+        trackActivity(user.id, 'like');
+      }
     } catch(e) { /* revert */ setLikedByMe(p => { const n = new Set(p); liked ? n.add(cid) : n.delete(cid); return n; }); }
   };
 
   const handleDelete = async (id) => {
     if (!window.confirm('Bu yorumu silmek istiyor musun?')) return;
     try {
+      if (isLocalPreview) {
+        const removed = removeLocalPreviewComment(seriesId, chapterNum, id);
+        setComments(current => current.filter(comment => !removed.has(comment.id)));
+        setLikeCounts(current => Object.fromEntries(Object.entries(current).filter(([commentId]) => !removed.has(commentId))));
+        setLikedByMe(current => new Set([...current].filter(commentId => !removed.has(commentId))));
+        return;
+      }
       const { error } = await supabase.from('comments').delete().eq('id', id);
       if (error) throw error;
       fetchComments();
@@ -191,6 +291,10 @@ export default function CommentSystem({ seriesId, chapterNum }) {
   };
 
   const handleMuteUser = async (targetUserId, targetUsername) => {
+    if (isLocalPreview) {
+      alert('Susturma işlemi yalnızca canlı sitede kullanılabilir.');
+      return;
+    }
     if (!window.confirm(`${targetUsername} kullanıcısını 24 saat susturmak istediğinize emin misiniz?`)) return;
     try {
       const { error } = await supabase.from('profiles').update({
@@ -206,7 +310,9 @@ export default function CommentSystem({ seriesId, chapterNum }) {
   };
 
   // ─── DERIVED DATA ─────────────────────────────────
-  const topLevel = comments.filter(c => !c.parent_id);
+  const topLevel = comments.filter(c => !c.parent_id).sort((a, b) =>
+    (sortMode === 'liked' ? (likeCounts[b.id] || 0) - (likeCounts[a.id] || 0) : 0)
+    || new Date(b.created_at) - new Date(a.created_at));
   const repliesOf = {};
   comments.filter(c => c.parent_id).forEach(c => { (repliesOf[c.parent_id] = repliesOf[c.parent_id] || []).push(c); });
   Object.values(repliesOf).forEach(a => a.sort((x, y) => new Date(x.created_at) - new Date(y.created_at)));
@@ -223,6 +329,9 @@ export default function CommentSystem({ seriesId, chapterNum }) {
     const lc = likeCounts[comment.id] || 0;
     const isAethe = prof?.active_plan_id === 'aethe' || prof?.role === 'Baş Admin';
     const hasCustomColor = mix.commentColor && mix.commentColor !== 'none';
+    const nameplateFile = typeof mix.nameplate === 'string' && mix.nameplate !== 'none'
+      ? mix.nameplate.replace(/^nameplate_/, '')
+      : '';
 
     // Aethe users get a glowing red border and shadow directly on the card
     const aetheStyle = isAethe ? {
@@ -243,14 +352,13 @@ export default function CommentSystem({ seriesId, chapterNum }) {
 
     return (
       <div key={comment.id} style={combinedStyle} className={`relative transition-all duration-300 mt-2 ${isReply ? 'rounded-2xl' : 'rounded-[2.5rem] shadow-2xl'} w-full group ${isReply ? 'bg-white/[0.02] border border-white/5' : (!mix.commentColor || mix.commentColor === 'none' ? s.card : '')}`}>
-        {/* Nameplate */}
-        {!isReply && mix.nameplate && mix.nameplate !== 'none' && (
-          <div className="absolute top-[12px] bottom-[12px] left-[8px] right-[8px] z-0 pointer-events-none opacity-40 group-hover:opacity-70 transition-opacity duration-700 overflow-hidden" style={{ borderRadius: '1.5rem', clipPath: 'inset(0 round 1.5rem)' }}>
-            <video autoPlay muted loop playsInline className="w-full h-full object-cover mix-blend-screen mix-blend-lighten" style={{ filter: `hue-rotate(${mix.hue || 0}deg)`, objectPosition: 'right center' }}>
-              <source src={`/nameplates/${mix.nameplate}`} type="video/webm" />
-              <track kind="captions" srcLang="tr" label="Efekt" />
-            </video>
-          </div>
+        {/* Equipped nameplates fill the comment card while preserving text contrast. */}
+        {nameplateFile && (
+          <CommentNameplateBackdrop
+            src={`/nameplates/${nameplateFile}`}
+            hue={mix.nameplateHue}
+            isReply={isReply}
+          />
         )}
 
         {/* INLINE BLOOD EMOJIS - falling from the top inside the card */}
@@ -391,19 +499,18 @@ export default function CommentSystem({ seriesId, chapterNum }) {
       </div>
     );
 
-    return cardContent;
   };
 
   // ─── MAIN ─────────────────────────────────────────
   return (
-    <div className="w-full space-y-10 py-12">
+    <div className="mp-comments w-full space-y-6 py-8">
       {/* Header */}
       <div className="flex items-center gap-5">
         <div className="w-14 h-14 rounded-[1.5rem] bg-gradient-to-br from-purple-600 to-blue-600 flex items-center justify-center text-white shadow-2xl shadow-purple-500/20">
           <MessageSquare size={28} />
         </div>
         <div>
-          <h2 className="text-2xl font-black text-white italic uppercase tracking-tighter">Topluluk Tartışması</h2>
+          <h2 className="mp-comments-title">Topluluk yorumları</h2>
           <div className="flex items-center gap-2 mt-0.5">
             <div className="w-2 h-2 rounded-full bg-green-500 animate-pulse" />
             <p className="text-[10px] text-slate-500 font-black uppercase tracking-[0.2em]">{topLevel.length} YORUM</p>
@@ -421,17 +528,18 @@ export default function CommentSystem({ seriesId, chapterNum }) {
           </div>
         ) : (
           <form onSubmit={handleSubmit} className="relative group">
+            {isLocalPreview && <p className="mb-3 px-1 text-xs font-medium text-purple-200/80">Yerel önizleme: yorum, yanıt ve beğeniler yalnızca bu tarayıcıda saklanır.</p>}
             <div className="absolute -inset-0.5 bg-gradient-to-r from-purple-600/50 to-blue-600/50 rounded-[2.5rem] blur opacity-20 group-hover:opacity-40 transition-opacity duration-500" />
             <div className="relative glass p-6 md:p-8 rounded-[2.5rem] border border-white/5 space-y-5">
               <div className="flex gap-5 items-start">
                 <div className="shrink-0">
                   <AnimeAvatar src={user.avatar_url} effect={user.active_mix?.avatar ? effectsData.find(e => e.id === user.active_mix.avatar) : null} size="w-12 h-12" />
                 </div>
-                <textarea value={text} onChange={e => setText(e.target.value)} placeholder="Düşüncelerini paylaş... (@kullanıcı ile etiketle)" className="flex-1 bg-white/5 border border-white/5 rounded-2xl p-4 text-white text-sm font-medium focus:outline-none focus:border-purple-500/50 min-h-[100px] transition-all resize-none" />
+                <textarea value={text} onChange={e => setText(e.target.value)} maxLength={3000} aria-label="Yorumun" placeholder="Düşüncelerini paylaş... (@kullanıcı ile etiketle)" className="flex-1 bg-white/5 border border-white/5 rounded-2xl p-4 text-white text-sm font-medium focus:outline-none focus:border-purple-500/50 min-h-[100px] transition-all resize-none" />
               </div>
               <div className="flex items-center justify-between pt-3 border-t border-white/5">
                 <div className="flex items-center gap-3">
-                  <button type="button" onClick={() => setIsSpoiler(!isSpoiler)} className={`flex items-center gap-2 px-4 py-2 rounded-xl text-[9px] font-black uppercase tracking-widest transition-all ${isSpoiler ? 'bg-red-500 text-white' : 'bg-white/5 text-slate-500 hover:text-white border border-white/5'}`}>
+                  <button type="button" aria-pressed={isSpoiler} onClick={() => setIsSpoiler(!isSpoiler)} className={`flex items-center gap-2 px-4 py-2 rounded-xl text-[9px] font-black uppercase tracking-widest transition-all ${isSpoiler ? 'bg-red-500 text-white' : 'bg-white/5 text-slate-500 hover:text-white border border-white/5'}`}>
                     <AlertTriangle size={13} /> {isSpoiler ? 'SPOILER AKTİF' : 'SPOILER'}
                   </button>
                   <span className="text-slate-400 text-[9px] font-bold flex items-center gap-1"><AtSign size={12} />etiketle</span>
@@ -450,6 +558,11 @@ export default function CommentSystem({ seriesId, chapterNum }) {
       )}
 
       {/* Comments */}
+      <div className="mp-comments-sort"><label htmlFor="comment-sort">Sıralama</label>
+        <select id="comment-sort" value={sortMode} onChange={e => setSortMode(e.target.value)}>
+          <option value="new">En yeni</option><option value="liked">En çok beğenilen</option>
+        </select>
+      </div>
       <div className="flex flex-col gap-5">
         {initialLoading ? (
           <CommentSkeleton />

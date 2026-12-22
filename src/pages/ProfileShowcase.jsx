@@ -1,3 +1,5 @@
+import ProfileHero from './ProfileHero';
+import './profile-vitrine.css';
 import React, { useState, useEffect, useRef, useMemo, useCallback } from 'react';
 import { createPortal } from 'react-dom';
 import { useParams, Navigate, useLocation, Link, useNavigate } from 'react-router-dom';
@@ -209,7 +211,7 @@ export default function ProfileShowcase() {
       setLoadingProfile(true);
       try {
         const profilePromise = supabase
-          .from('profiles')
+          .from('mahora_public_profiles')
           .select('*')
           .ilike('username', username)
           .limit(1)
@@ -441,7 +443,7 @@ export default function ProfileShowcase() {
   const rawUser = (isOwnProfile ? currentUser : profileData) || {
     username: username,
     role: 'Üye',
-    bio: 'Profil yükleniyor...',
+    bio: 'Henüz bir biyografi eklenmemiş.',
     avatar_url: null,
     xp: 0,
     joinDate: '...',
@@ -468,6 +470,12 @@ export default function ProfileShowcase() {
   const [showPremiumModal, setShowPremiumModal] = useState(false);
   const [premiumToast, setPremiumToast] = useState(false);
 
+  useEffect(() => {
+    if (!isOwnProfile || !currentUser?.active_mix) return;
+    setMixState(currentUser.active_mix);
+    setActiveDecoration(currentUser.active_mix.avatar || currentUser.active_decoration || 'none');
+  }, [isOwnProfile, currentUser?.id, currentUser?.active_mix, currentUser?.active_decoration]);
+
   const [selectedBundle, setSelectedBundle] = useState(() => {
     const mix = currentUser?.active_mix;
     if (mix && mix.avatar !== 'none' && mix.avatar === mix.comment && mix.avatar === mix.nametag) {
@@ -482,10 +490,6 @@ export default function ProfileShowcase() {
 
   const displayUser = useMemo(() => {
     let innerUser = { ...rawUser };
-
-    if (innerUser.username === 'MAHORAPEAK') {
-      innerUser = { ...innerUser, active_plan_id: 'aethe', is_elite: true };
-    }
 
     const innerLevelInfo = getLevelInfo(innerUser.xp || 0, innerUser.active_plan_id);
     const base = { ...innerUser, ...innerLevelInfo };
@@ -665,29 +669,39 @@ export default function ProfileShowcase() {
     return effectsData.find(d => d.id === activeId) || null;
   }, [isOwnProfile, mixState.avatar, displayUser.active_mix?.avatar]);
 
-  // Canvas Effect Logic
+  // Animate equipped auras only while the vitrine is visible.
   useEffect(() => {
     const canvas = canvasRef.current;
-    if (!canvas) return;
+    const aura = isOwnProfile ? mixState.aura : displayUser.active_mix?.aura;
+    if (!canvas || !aura || aura === 'none') return;
     const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+    const reduced = window.matchMedia('(prefers-reduced-motion: reduce)');
+    let frame = 0, last = 0, visible = true;
     const resize = () => {
-      canvas.width = canvas.offsetWidth;
-      canvas.height = canvas.offsetHeight;
+      canvas.width = Math.min(canvas.clientWidth, 1600);
+      canvas.height = Math.min(canvas.clientHeight, 600);
     };
-    window.addEventListener('resize', resize);
+    const observer = new ResizeObserver(resize);
+    observer.observe(canvas);
     resize();
-    let animationFrameId;
-    const render = () => {
-      const auraId = isOwnProfile ? mixState.aura : (displayUser.active_mix?.aura || 'none');
-      renderCanvasEffect(ctx, canvas, auraId, particlesRef);
-      animationFrameId = requestAnimationFrame(render);
+    const visibility = new IntersectionObserver(([entry]) => { visible = entry.isIntersecting; });
+    visibility.observe(canvas);
+    const render = (time) => {
+      if (visible && !document.hidden && !reduced.matches && !isLowPerformanceMode && time - last >= 33) {
+        renderCanvasEffect(ctx, canvas, aura, particlesRef);
+        last = time;
+      }
+      frame = requestAnimationFrame(render);
     };
-    render();
+    frame = requestAnimationFrame(render);
     return () => {
-      window.removeEventListener('resize', resize);
-      cancelAnimationFrame(animationFrameId);
+      cancelAnimationFrame(frame);
+      observer.disconnect();
+      visibility.disconnect();
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
     };
-  }, [isOwnProfile, mixState.aura, displayUser.active_mix?.aura]);
+  }, [loadingProfile, isOwnProfile, mixState.aura, displayUser.active_mix?.aura, isLowPerformanceMode]);
 
   // Navigation Tabs
   const tabs = isOwnProfile ? [
@@ -779,7 +793,7 @@ export default function ProfileShowcase() {
   }
 
   return (
-    <div className="min-h-screen text-zinc-100 font-sans selection:bg-purple-500/30 pt-24 pb-12 bg-[#020203]">
+    <div className="profile-page min-h-screen text-zinc-100 font-sans selection:bg-purple-500/30 pt-24 pb-12 bg-[#020203]">
       
       {/* ── MODALS ── */}
       {createPortal(
@@ -915,90 +929,18 @@ export default function ProfileShowcase() {
         document.body
       )}
 
-               <div className="flex flex-col lg:flex-row gap-6 lg:gap-8 items-start max-w-[1700px] mx-auto px-4 sm:px-6">
+               <div className="profile-layout flex flex-col lg:flex-row gap-6 lg:gap-8 items-start max-w-[1700px] mx-auto px-4 sm:px-6">
           
           {/* ── LEFT SIDEBAR (SCREENSHOT 1 STYLE) ── */}
           <aside className="w-full lg:w-[320px] shrink-0 space-y-6">
             <div className="bg-[#070511]/80 border border-white/20 rounded-[2.5rem] overflow-hidden p-6 sm:p-8 flex flex-col items-center relative backdrop-blur-3xl shadow-[0_0_50px_rgba(0,0,0,0.8)]">
-               {/* Background Effect */}
-                   <div className="absolute inset-0 z-[-1] opacity-100 overflow-hidden rounded-[2.5rem]">
-                     {effectsData.find(e => e.id === displayUser.active_mix.profile_effect)?.url && (
-                       <img 
-                         src={effectsData.find(e => e.id === displayUser.active_mix.profile_effect)?.url} 
-                         className="w-full h-full object-cover mix-blend-screen" 
-                         width={320} height={500}
-                         loading="eager" fetchpriority="high" decoding="async"
-                         style={{ filter: `hue-rotate(${displayUser.active_mix?.hue || 0}deg)` }}
-                         alt="Profile Effect"
-                       />
-                     )}
-                     <canvas ref={canvasRef} className="absolute inset-0 w-full h-full pointer-events-none mix-blend-screen" />
-                     <div className="absolute inset-0 bg-gradient-to-b from-[#070511]/40 via-[#070511]/80 to-[#070511]" />
-                   </div>
-
-               <div className="relative mb-8">
-                  <div className="w-40 h-40 relative">
-                     <AnimeAvatar 
-                        src={displayUser.avatar_url} 
-                        effect={
-                          (displayUser.active_mix?.avatar && displayUser.active_mix.avatar !== 'none')
-                            ? effectsData.find(e => e.id === displayUser.active_mix.avatar)
-                            : selectedDecoration
-                        }
-                        size="w-40 h-40"
-                        className="rounded-full shadow-[0_0_30px_rgba(0,0,0,0.8)] border border-white/10"
-                        style={{}}
-                        eager={true}
-                     />
-                  </div>
-               </div>
-
+               {effectsData.find(e => e.id === displayUser.active_mix?.profile_effect)?.url && (
+                 <img className="profile-sidebar-effect" alt="" aria-hidden="true"
+                   src={effectsData.find(e => e.id === displayUser.active_mix.profile_effect).url}
+                   style={{ filter: 'hue-rotate(' + (Number(displayUser.active_mix?.hue) || 0) + 'deg)' }} />
+               )}
                {/* SCREENSHOT 3 STYLE NAME AREA */}
                <div className="w-full text-center space-y-4 relative z-10">
-                  <div className="relative inline-flex items-center justify-center w-full max-w-[320px] min-h-[60px] px-10 py-4">
-                    {/* Nameplate Background */}
-                    {displayUser.active_mix?.nameplate && displayUser.active_mix?.nameplate !== 'none' && (
-                      <div className="absolute inset-0 z-[-1] rounded-xl overflow-hidden shadow-2xl border border-white/20 shadow-[0_0_20px_rgba(255,255,255,0.1)]">
-                        <video 
-                          src={`/nameplates/${displayUser.active_mix.nameplate.replace('nameplate_', '')}`} 
-                          autoPlay 
-                          muted 
-                          loop 
-                          playsInline 
-                          className="w-full h-full object-fill opacity-80"
-                          style={{ filter: `hue-rotate(${displayUser.active_mix?.nameplateHue || 0}deg)` }}
-                        />
-                      </div>
-                    )}
-                    <h1 
-                      className={`text-4xl font-black text-white tracking-tighter leading-none z-10 flex flex-row items-center gap-2 flex-nowrap whitespace-nowrap ${!(displayUser.active_mix?.nametag && displayUser.active_mix.nametag !== 'none') ? 'drop-shadow-[0_2px_15px_rgba(0,0,0,0.8)]' : ''}`}
-                    >
-                      <div className="flex flex-row items-center gap-1 shrink-0">
-                        {['Baş Admin', 'Yönetici', 'Admin Yardımcısı', 'Editör', 'Tester'].includes(displayUser.role) && !displayUser.is_elite && (
-                          <Gem size={28} className="text-cyan-400 animate-pulse drop-shadow-[0_0_10px_rgba(34,211,238,0.5)] shrink-0" />
-                        )}
-                        {['Baş Admin', 'Kurucu'].includes(displayUser.role) || displayUser.username === 'MAHORA' || displayUser.username === 'MAHORAPEAK' ? (
-                           <div className="flex items-center justify-center shrink-0 w-10 h-10 md:w-14 md:h-14 mr-1">
-                              <img src="/basadminicon.png" alt="Kurucu" className="w-full h-full object-contain drop-shadow-[0_0_15px_rgba(220,38,38,0.9)] mix-blend-screen" />
-                           </div>
-                        ) : displayUser.is_elite ? (
-                          <>
-                            {displayUser.active_plan_id === 'shadow' ? <Ghost size={28} className="text-purple-400 drop-shadow-[0_0_10px_rgba(168,85,247,0.5)] shrink-0" /> :
-                             displayUser.active_plan_id === 'shadow' ? <Ghost size={28} className="text-purple-400 drop-shadow-[0_0_10px_rgba(168,85,247,0.5)] shrink-0" /> :
-                             displayUser.active_plan_id === 'pro' ? <Trophy size={28} className="text-cyan-400 drop-shadow-[0_0_10px_rgba(34,211,238,0.5)] shrink-0" /> :
-                             <Crown size={28} className="text-amber-400 drop-shadow-[0_0_10px_rgba(245,158,11,0.5)] shrink-0" />}
-                          </>
-                        ) : null}
-                      </div>
-                      <span
-                        className={displayUser.active_mix?.nametag && displayUser.active_mix.nametag !== 'none' ? 'name-effect-text drop-shadow-[0_0_10px_rgba(255,255,255,0.3)]' : 'drop-shadow-[0_2px_15px_rgba(0,0,0,0.8)]'}
-                        style={displayUser.active_mix?.nametag && displayUser.active_mix.nametag !== 'none' ? { backgroundImage: `url(${effectsData.find(e => e.id === displayUser.active_mix.nametag)?.url})`, filter: `hue-rotate(${displayUser.active_mix?.nametagHue || 0}deg)` } : {}}
-                      >
-                        {displayUser.username}
-                      </span>
-                    </h1>
-                  </div>
-
                   <div className="flex flex-col items-center gap-2 mt-2">
                     <div className="inline-flex px-4 py-1.5 rounded-xl bg-white/5 border border-white/20 backdrop-blur-md shadow-lg">
                        <span className={`text-[9px] font-black uppercase tracking-widest flex items-center gap-1 ${displayUser.rankStyle === 'elite-gold-glow' ? 'text-amber-300 drop-shadow-[0_0_8px_rgba(245,158,11,0.8)]' : 'text-blue-300 drop-shadow-[0_0_8px_rgba(96,165,250,0.8)]'}`}>
@@ -1131,6 +1073,7 @@ export default function ProfileShowcase() {
                <div className="w-full space-y-3">
                   {isOwnProfile ? (
                     <>
+                      <button onClick={() => { setDecorationCategory('Tümü'); setVisibleDecorationCount(20); setIsDrawerOpen(true); }} className="profile-sidebar-customize">Kozmetikleri düzenle</button>
                       <button onClick={() => navigate('/settings')} className="w-full py-4 rounded-2xl bg-white/5 border border-white/20 hover:bg-white/10 text-white text-[10px] font-black uppercase tracking-widest transition-all backdrop-blur-md shadow-lg">PROFİLİ DÜZENLE</button>
                       <button onClick={() => navigate('/elite-upgrade')} className={`w-full py-4 rounded-2xl text-[10px] font-black uppercase tracking-widest shadow-xl transition-all flex items-center justify-center gap-2 border hover:scale-[1.02] active:scale-[0.98] ${
                         displayUser.active_plan_id === 'aethe' ? 'bg-gradient-to-r from-rose-600 to-pink-500 shadow-rose-500/50 border-rose-400 text-white' :
@@ -1242,90 +1185,20 @@ export default function ProfileShowcase() {
           {/* ── MAIN CONTENT AREA (ELITE REDESIGN) ── */}
           <main className="flex-1 min-w-0 flex flex-col w-full relative space-y-6 sm:space-y-8">
             
-            {/* NEW PREMIUM BANNER */}
-            <div className="relative w-full h-[200px] sm:h-[300px] md:h-[400px] rounded-[2rem] sm:rounded-[3rem] overflow-hidden bg-[#070511] border border-white/10 shadow-2xl group flex flex-col justify-end">
-               <div className="absolute inset-0 z-0">
-                  <img 
-                    src={displayUser.appearance_settings?.custom_banner_url || "https://images.unsplash.com/photo-1550684848-fac1c5b4e853?q=80&w=1200&auto=format&fit=crop"} 
-                    alt="Profil arkaplanı"
-                    loading="eager"
-                    className="w-full h-full object-cover opacity-60" 
-                  />
-                  <div className="absolute inset-0 bg-gradient-to-t from-[#070511] via-[#070511]/40 to-transparent z-10" />
-               </div>
-               
-               <div className="relative z-20 p-6 sm:p-10 flex flex-col sm:flex-row justify-between items-end gap-6 w-full">
-                  <div>
-                    <h2 className="text-4xl sm:text-6xl font-black text-white uppercase tracking-tighter drop-shadow-[0_0_30px_rgba(255,255,255,0.2)]">PROFIL</h2>
-                    <div className="flex items-center gap-3 mt-2 sm:mt-4">
-                       <div className={`px-4 py-1.5 rounded-full backdrop-blur-md border ${displayUser.rankStyle === 'elite-gold-glow' ? 'bg-amber-500/20 border-amber-500/50 shadow-[0_0_20px_rgba(245,158,11,0.3)]' : 'bg-white/10 border-white/20'}`}>
-                          <span className={`text-[10px] font-black uppercase tracking-widest flex items-center gap-1.5 ${displayUser.rankStyle === 'elite-gold-glow' ? 'text-amber-300' : 'text-white'}`}>
-                             {displayUser.is_elite && (
-                                displayUser.active_plan_id === 'aethe' ? (
-                                   <div className="w-12 h-12 md:w-16 md:h-16 flex items-center justify-center shrink-0 mr-1">
-                                      <img src={aetheIconV2} alt="Aethe" className="object-contain w-full h-full drop-shadow-[0_0_10px_rgba(244,63,94,0.8)] animate-pulse" />
-                                   </div>
-                                ) :
-                                displayUser.active_plan_id === 'shadow' ? <Ghost size={12} className="inline" /> :
-                                displayUser.active_plan_id === 'pro' ? <Trophy size={12} className="inline" /> :
-                                <Crown size={12} className="inline" />
-                             )}
-                             <span>{displayUser.rank}</span>
-                          </span>
-                       </div>
-                       {displayUser.role === 'Moderatör' && (
-                         <div className="px-4 py-1.5 rounded-full backdrop-blur-md border bg-orange-500/10 border-orange-500/30 shadow-[0_0_20px_rgba(249,115,22,0.2)]">
-                            <span className="text-[10px] font-black uppercase tracking-widest flex items-center gap-1.5 text-orange-400">
-                               <span className="text-[14px] drop-shadow-[0_0_8px_rgba(249,115,22,0.8)]">🛡️</span> MODERATÖR
-                            </span>
-                         </div>
-                       )}
-                       {displayUser.is_elite && (
-                          <div className={`px-3 py-1.5 rounded-full border flex items-center gap-2 ${
-                            displayUser.active_plan_id === 'aethe' ? 'bg-rose-500/20 border-rose-500/40 shadow-[0_0_15px_rgba(225,29,72,0.3)]' :
-                            displayUser.active_plan_id === 'shadow' ? 'bg-purple-500/20 border-purple-500/40 shadow-[0_0_15px_rgba(168,85,247,0.3)]' :
-                            displayUser.active_plan_id === 'pro' ? 'bg-cyan-500/20 border-cyan-500/40 shadow-[0_0_15px_rgba(34,211,238,0.3)]' :
-                            'bg-amber-500/20 border-amber-500/40 shadow-[0_0_15px_rgba(245,158,11,0.3)]'
-                          }`}>
-                            {displayUser.active_plan_id === 'aethe' ? (
-                               <div className="w-12 h-12 md:w-16 md:h-16 flex items-center justify-center shrink-0 mr-1">
-                                  <img src={aetheIconV2} alt="Aethe" className="object-contain w-full h-full drop-shadow-[0_0_10px_rgba(244,63,94,0.8)] animate-pulse" />
-                               </div>
-                            ) :
-                             displayUser.active_plan_id === 'shadow' ? <Ghost size={12} className="text-purple-400 animate-pulse" /> :
-                             displayUser.active_plan_id === 'pro' ? <Trophy size={12} className="text-cyan-400 animate-pulse" /> :
-                             <Crown size={12} className="text-amber-400 animate-pulse" />}
-                            <span className={`text-[9px] font-black uppercase tracking-widest ${
-                              displayUser.active_plan_id === 'aethe' ? 'text-rose-300' :
-                              displayUser.active_plan_id === 'shadow' ? 'text-purple-300' :
-                              displayUser.active_plan_id === 'pro' ? 'text-cyan-300' :
-                              'text-amber-300'
-                            }`}>
-                              {displayUser.active_plan_id === 'pro' ? 'PRO AKTİF' :
-                               displayUser.active_plan_id === 'shadow' ? 'HÜKÜMDAR GÖLGESİ AKTİF' :
-                               displayUser.active_plan_id === 'ruler' ? 'HÜKÜMDAR AKTİF' :
-                               displayUser.active_plan_id === 'aethe' ? 'AETHE MÜHRÜ AKTİF' : 'PREMIUM AKTİF'}
-                            </span>
-                          </div>
-                       )}
-                    </div>
-                  </div>
-
-                  <div className="flex flex-wrap gap-2 sm:gap-4 w-full sm:w-auto pb-2 sm:pb-0">
-                     {[
-                        { label: 'SERİ', value: readHistory.length, icon: BookOpen },
-                        { label: 'FAVORİ', value: favoritesCount, icon: Star },
-                        { label: 'TAKİPÇİ', value: followersCount, icon: UserPlus },
-                     ].map((stat, i) => (
-                        <div key={i} className="flex flex-col items-center justify-center p-3 sm:px-6 sm:py-4 rounded-2xl bg-white/5 border border-white/10 backdrop-blur-md min-w-[80px] sm:min-w-[100px] shrink-0">
-                           <span className="block text-xl sm:text-2xl font-black text-white tracking-tighter drop-shadow-md leading-none mb-1">{stat.value}</span>
-                           <span className="text-[8px] sm:text-[9px] font-bold text-zinc-400 uppercase tracking-widest flex items-center gap-1"><stat.icon size={10} /> {stat.label}</span>
-                        </div>
-                     ))}
-                  </div>
-               </div>
-            </div>
-
+      <div className="profile-vitrine-wrap">
+        <ProfileHero user={displayUser} canvasRef={canvasRef} avatarEffect={selectedDecoration}
+          own={isOwnProfile} lowPerformance={isLowPerformanceMode}
+          following={isFollowing}
+          onFollow={() => currentUser ? handleFollow() : navigate('/auth?mode=login')}
+          onMessage={() => currentUser ? handleStartChat() : navigate('/auth?mode=login')}
+          onCustomize={(category) => {
+            setDecorationCategory(typeof category === 'string' ? category : 'Tümü');
+            setVisibleDecorationCount(20);
+            setIsDrawerOpen(true);
+          }}
+          onSettings={() => navigate('/settings')}
+          stats={[readHistory.length, favoritesCount, followersCount]} />
+      </div>
             {/* ACTION BAR & TABS */}
             <div className="flex flex-col sm:flex-row items-center justify-between gap-4 sticky top-4 z-40 bg-[#070511]/80 backdrop-blur-xl border border-white/10 rounded-[2rem] p-2 shadow-2xl">
               <div className="flex flex-wrap w-full sm:w-auto items-center justify-center rounded-[1.5rem] bg-white/5 p-1 border border-white/5">

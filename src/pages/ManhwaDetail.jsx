@@ -1,3 +1,5 @@
+import '../styles/reading-experience.css';
+import '../styles/series-detail-page.css';
 import { useState, useMemo, useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { useParams, Link, useNavigate } from 'react-router-dom';
@@ -34,6 +36,11 @@ export default function ManhwaDetail({ onAuthOpen }) {
     () => sortedSeries.find((m) => m.slug === slug),
     [sortedSeries, slug]
   );
+  const genres = useMemo(() => {
+    if (!manhwa) return [];
+    const values = Array.isArray(manhwa.genre) ? manhwa.genre : manhwa.genre ? [manhwa.genre] : [];
+    return [...new Set(values.filter(Boolean))];
+  }, [manhwa]);
 
   useSEO({
     title: manhwa ? `${manhwa.title} Oku` : 'Yükleniyor...',
@@ -65,8 +72,12 @@ export default function ManhwaDetail({ onAuthOpen }) {
   const [newListIsPublic, setNewListIsPublic] = useState(true);
   const [showCreateInput, setShowCreateInput] = useState(false);
 
-  const history         = readingHistory?.find((h) => h.manhwaId === manhwa?.id);
+  const history         = readingHistory?.find((h) => String(h.manhwaId) === String(manhwa?.id));
   const continueChapter = history?.lastChapter;
+  const firstChapter = useMemo(() => allChapters.reduce((first, chapter) => {
+    if (chapter.number == null || !Number.isFinite(Number(chapter.number))) return first;
+    return first == null || Number(chapter.number) < Number(first.number) ? chapter : first;
+  }, null), [allChapters]);
 
   // Filter + sort
   const [ratingsMap, setRatingsMap]  = useState({});
@@ -117,6 +128,7 @@ export default function ManhwaDetail({ onAuthOpen }) {
   }, [manhwa?.id]);
 
   const handleReadChapter = (chNum) => {
+    if (chNum == null) return;
     navigate(`/manga/${manhwa.slug}/bolum-${chNum}`);
   };
 
@@ -213,14 +225,19 @@ export default function ManhwaDetail({ onAuthOpen }) {
       animate={{ opacity: 1 }}
       exit={{ opacity: 0 }}
       transition={{ duration: 0.3 }}
-      className="min-h-screen bg-[#070511]"
+      className="mp-detail series-detail-page min-h-screen bg-[#070511]"
     >
       {/* ── HERO ── */}
-      <div className="relative w-full overflow-hidden min-h-[60vh] lg:min-h-[80vh] flex items-end">
+      <div className="mp-detail-hero series-detail-hero relative w-full overflow-hidden min-h-[60vh] lg:min-h-[80vh] flex items-end">
         {/* Full width edge-to-edge background */}
         <div
           className={`absolute inset-0 bg-cover bg-center transition-all duration-1000 ${manhwa.hero_bg ? 'opacity-60 lg:opacity-80 object-top' : 'blur-xl opacity-30 scale-110'}`}
-          style={{ backgroundImage: `url(${manhwa.hero_bg || manhwa.cover})` }}
+          style={{ backgroundImage: `url(${({
+            'one-piece': '/featured/one-piece.webp',
+            'jujutsu-kaisen': '/featured/jujutsu-kaisen.webp',
+            'solo-leveling': '/featured/solo-leveling.webp',
+            'coffee-thief': '/featured/coffee-thief.webp',
+          })[manhwa.slug] || manhwa.hero_bg || manhwa.cover})` }}
         />
         <div className="absolute inset-0 bg-gradient-to-t from-[#070511] via-[#070511]/80 to-transparent" />
         <div className="absolute inset-0 bg-gradient-to-r from-[#070511] via-[#070511]/80 to-transparent lg:w-[75%]" />
@@ -228,14 +245,14 @@ export default function ManhwaDetail({ onAuthOpen }) {
 
         <div className="relative z-20 w-full max-w-[1400px] mx-auto px-4 sm:px-6 lg:px-12 pt-28 pb-12 flex flex-col lg:flex-row gap-8 lg:gap-16 items-center lg:items-end">
           
-          <Link to="/" className="absolute top-6 left-4 sm:left-6 lg:left-8 inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-black/40 backdrop-blur-md text-slate-300 hover:text-white border border-white/10 hover:border-white/30 text-sm transition-all group">
-            <ArrowLeft size={16} className="group-hover:-translate-x-1 transition-transform" /> Geri Dön
+          <Link to="/kutuphane" className="series-back-link absolute top-6 left-4 sm:left-6 lg:left-8 inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-black/40 backdrop-blur-md text-slate-300 hover:text-white border border-white/10 hover:border-white/30 text-sm transition-all group">
+            <ArrowLeft size={16} className="group-hover:-translate-x-1 transition-transform" /> Kütüphaneye dön
           </Link>
 
           {/* Left Poster */}
           <motion.div
             initial={{ opacity: 0, y: 30 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.6, ease: 'easeOut' }}
-            className="flex-shrink-0 w-48 sm:w-64 lg:w-72 relative group mt-12 lg:mt-0"
+            className="series-detail-poster flex-shrink-0 w-48 sm:w-64 lg:w-72 relative group mt-12 lg:mt-0"
           >
             <div className="absolute -inset-4 bg-gradient-to-t from-purple-600/30 to-blue-600/30 blur-2xl opacity-50 group-hover:opacity-80 transition-opacity rounded-3xl" />
             <img
@@ -246,10 +263,10 @@ export default function ManhwaDetail({ onAuthOpen }) {
               height={432}
               fetchpriority="high"
               decoding="async"
-              className="w-full aspect-[2/3] rounded-2xl object-cover shadow-[0_20px_50px_rgba(0,0,0,0.8)] border border-white/10 relative z-10"
+              className="series-detail-cover w-full aspect-[2/3] rounded-2xl object-cover shadow-[0_20px_50px_rgba(0,0,0,0.8)] border border-white/10 relative z-10"
             />
             {/* Hover Play Button */}
-            <div className="absolute inset-0 z-20 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-all bg-black/40 backdrop-blur-sm rounded-2xl cursor-pointer" onClick={() => handleReadChapter(continueChapter || (filteredChapters[filteredChapters.length - 1]?.number))}>
+            <div className="absolute inset-0 z-20 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-all bg-black/40 backdrop-blur-sm rounded-2xl cursor-pointer" onClick={() => handleReadChapter(continueChapter ?? firstChapter?.number)}>
               <div className="w-16 h-16 rounded-full bg-purple-600 flex items-center justify-center shadow-[0_0_30px_rgba(168,85,247,0.6)] hover:scale-110 transition-transform">
                 <Play size={24} className="text-white ml-1 fill-white" />
               </div>
@@ -259,10 +276,11 @@ export default function ManhwaDetail({ onAuthOpen }) {
           {/* Right Info */}
           <motion.div
             initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.6, delay: 0.2 }}
-            className="flex-1 min-w-0 w-full text-center lg:text-left"
+            className="series-detail-info flex-1 min-w-0 w-full text-center lg:text-left"
           >
+            <div className="series-detail-overline"><Sparkles size={14} /> MAHORAPEAK / SERİ DETAYI</div>
             {/* Tags */}
-            <div className="flex flex-wrap items-center justify-center lg:justify-start gap-2 mb-4">
+            <div className="series-detail-tags flex flex-wrap items-center justify-center lg:justify-start gap-2 mb-4">
               <span className="px-3 py-1 rounded-full text-[10px] font-black uppercase tracking-widest text-amber-400 bg-amber-400/10 border border-amber-400/20 flex items-center gap-1">
                 <Star size={12} className="fill-amber-400" /> {manhwa.rating || '0.0'}
               </span>
@@ -276,16 +294,16 @@ export default function ManhwaDetail({ onAuthOpen }) {
                   {manhwa.year}
                 </span>
               )}
-              {manhwa.genre?.slice(0, 3).map(g => (
+              {genres.slice(0, 3).map(g => (
                 <span key={g} className="px-3 py-1 rounded-sm text-[10px] font-bold text-slate-300 border border-slate-600 uppercase tracking-wider">{g}</span>
               ))}
             </div>
 
-            <h1 className="text-4xl sm:text-6xl lg:text-7xl font-black text-white mb-4 tracking-tighter leading-none drop-shadow-2xl" style={{ textShadow: '2px 4px 10px rgba(0,0,0,0.8)' }}>
+            <h1 className="mp-detail-title series-detail-title text-4xl sm:text-6xl lg:text-7xl font-black text-white mb-4 tracking-tighter leading-none drop-shadow-2xl" style={{ textShadow: '2px 4px 10px rgba(0,0,0,0.8)' }}>
               {manhwa.title}
             </h1>
             
-            <p className="text-slate-300 text-sm sm:text-base leading-relaxed mb-6 max-w-3xl mx-auto lg:mx-0 drop-shadow-md">
+            <p className={`series-detail-description ${showFullDesc ? 'is-expanded' : ''} text-slate-300 text-sm sm:text-base leading-relaxed mb-6 max-w-3xl mx-auto lg:mx-0 drop-shadow-md`}>
               {showFullDesc ? manhwa.description : `${manhwa.description?.substring(0, 200) || ''}... `}
               {manhwa.description?.length > 200 && (
                 <button onClick={() => setShowFullDesc(!showFullDesc)} className="text-purple-400 hover:text-purple-300 font-bold ml-1 transition-colors">
@@ -294,12 +312,15 @@ export default function ManhwaDetail({ onAuthOpen }) {
               )}
             </p>
 
-            <div className="flex flex-wrap items-center justify-center lg:justify-start gap-4 mt-8">
+            <div className="series-detail-actions flex flex-wrap items-center justify-center lg:justify-start gap-4 mt-8">
               <button
-                onClick={() => handleReadChapter(continueChapter || (filteredChapters[filteredChapters.length - 1]?.number))}
-                className="w-full sm:w-auto px-10 py-4 bg-white text-black font-black text-lg rounded-md hover:bg-white/80 transition-all flex items-center justify-center gap-3 active:scale-95 shadow-[0_0_30px_rgba(255,255,255,0.2)]"
+                onClick={() => handleReadChapter(continueChapter ?? firstChapter?.number)}
+                className="series-read-button w-full sm:w-auto px-10 py-4 bg-white text-black font-black text-lg rounded-md hover:bg-white/80 transition-all flex items-center justify-center gap-3 active:scale-95 shadow-[0_0_30px_rgba(255,255,255,0.2)]"
               >
-                <BookOpen size={20} className="text-black" /> {continueChapter ? 'KALDIĞIN YERDEN' : 'OKUMAYA BAŞLA'}
+                <BookOpen size={20} className="text-black" />
+                {continueChapter ? (
+                  <span className="series-read-label"><strong>KALDIĞIN YERDEN DEVAM ET</strong><small>Bölüm {continueChapter}</small></span>
+                ) : 'OKUMAYA BAŞLA'}
               </button>
 
               <button
@@ -339,8 +360,13 @@ export default function ManhwaDetail({ onAuthOpen }) {
         </div>
       </div>
 
+      <nav className="mp-detail-nav series-detail-nav" aria-label="Seri bölümleri">
+        <a href="#seri-bilgileri">Seri bilgileri</a>
+        <a href="#bolumler">Bölümler</a>
+        <a href="#comments-section">Yorumlar</a>
+      </nav>
       {/* ── STATS ROW ── */}
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 -mt-6 relative z-20">
+      <div id="seri-bilgileri" className="mp-detail-facts series-detail-facts max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 relative z-20">
         <div className="grid grid-cols-2 md:grid-cols-5 gap-3 sm:gap-4">
           {/* Puan Kutusu (StarRating ile) */}
           <motion.div 
@@ -380,9 +406,22 @@ export default function ManhwaDetail({ onAuthOpen }) {
       </div>
 
       {/* ── CHAPTERS GRID & COMMENTS ── */}
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-16">
-        <div className="mb-16">
-          <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 mb-8 pb-4 border-b border-white/5">
+      <div className="mp-detail-content series-detail-content max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-16">
+        {continueChapter != null && (
+          <section className="series-resume-card" aria-label="Okumaya devam et">
+            <span className="series-resume-icon"><BookOpen size={20} /></span>
+            <div className="series-resume-copy">
+              <small>OKUMA GEÇMİŞİN</small>
+              <strong>Kaldığın yerden devam et</strong>
+              <span>{manhwa.title} <i>·</i> Bölüm {continueChapter}</span>
+            </div>
+            <button onClick={() => handleReadChapter(continueChapter)}>
+              Devam et <ChevronRight size={17} />
+            </button>
+          </section>
+        )}
+        <div id="bolumler" className="mp-chapter-section series-chapter-section mb-16">
+          <div className="series-chapter-heading flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 mb-8 pb-4 border-b border-white/5">
             <h2 className="text-2xl font-black text-white flex items-center gap-3 tracking-tight">
               Bölümler <span className="text-sm font-bold text-slate-500 bg-white/5 px-3 py-1 rounded-full">{filteredChapters.length} Bölüm</span>
             </h2>
@@ -409,27 +448,27 @@ export default function ManhwaDetail({ onAuthOpen }) {
           </div>
 
           {/* Grid View for Chapters */}
-          <div className="grid grid-cols-4 sm:grid-cols-5 md:grid-cols-6 lg:grid-cols-7 xl:grid-cols-8 gap-3">
+          <div className="mp-chapter-grid">
             <AnimatePresence mode="popLayout">
               {filteredChapters.slice(0, visibleChapters).map((ch) => (
-                <motion.div
-                  key={ch.id}
-                  layout
-                  initial={{ opacity: 0, scale: 0.9 }}
-                  animate={{ opacity: 1, scale: 1 }}
-                  exit={{ opacity: 0, scale: 0.9 }}
-                  transition={{ duration: 0.2 }}
-                  onClick={() => handleReadChapter(ch.number)}
-                  className="relative group cursor-pointer"
-                  title={ch.title ? `Bölüm ${ch.number} - ${ch.title}` : `Bölüm ${ch.number}`}
-                >
-                  <div className="flex items-center justify-center p-4 bg-[#0f111a] border border-[#1f2233] rounded-xl group-hover:bg-purple-600/10 group-hover:border-purple-500/40 transition-all text-slate-300 group-hover:text-purple-400 font-bold text-sm shadow-sm hover:shadow-[0_0_15px_rgba(168,85,247,0.2)]">
-                    {ch.number}
-                  </div>
+                <motion.div key={ch.id} layout initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
+                  <Link className="mp-chapter-link" to={`/manga/${manhwa.slug}/bolum-${ch.number}`}>
+                    <span className="mp-chapter-icon"><BookOpen size={17} /></span>
+                    <span className="min-w-0"><strong>Bölüm {ch.number}</strong>{ch.title && <small>{ch.title}</small>}</span>
+                    <ChevronRight size={16} className="ml-auto shrink-0" />
+                  </Link>
                 </motion.div>
               ))}
             </AnimatePresence>
           </div>
+
+          {filteredChapters.length === 0 && (
+            <div className="series-chapter-empty">
+              <BookOpen size={25} />
+              <strong>{search ? 'Bu aramayla bölüm bulunamadı' : 'Bölümler henüz eklenmedi'}</strong>
+              <span>{search ? 'Bölüm numarasını ya da başlığını değiştirebilirsin.' : 'Yeni bölümler eklendiğinde burada görünecek.'}</span>
+            </div>
+          )}
 
           {/* Show More / Show Less Buttons */}
           <div className="mt-8 flex flex-wrap justify-center gap-4">

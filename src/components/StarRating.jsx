@@ -3,6 +3,7 @@ import { Star } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useApp } from '../context/AppContext';
 import { supabase } from '../lib/supabaseClient';
+import { trackActivity } from '../lib/achievementService';
 
 export default function StarRating({ seriesId, initialRating }) {
   const { user, updateXP } = useAuth();
@@ -51,6 +52,7 @@ export default function StarRating({ seriesId, initialRating }) {
     if (!existingRating && updateXP) {
       updateXP(5);
     }
+    if (!existingRating) trackActivity(user.id, 'rating');
   };
 
   return (

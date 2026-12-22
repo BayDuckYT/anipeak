@@ -36,7 +36,7 @@ export default function AetheSanctuary() {
 
   const fetchProfile = async () => {
     try {
-      const { data, error } = await supabase.from('profiles').select('*').eq('id', user.id).single();
+      const { data, error } = await supabase.rpc('mahora_my_profile');
       if (error) throw error;
       setProfile(data);
       if (data.house_id) {

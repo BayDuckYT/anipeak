@@ -10,9 +10,7 @@ import {
 import { useAuth } from '../context/AuthContext';
 import { useNavigate } from 'react-router-dom';
 import { supabase } from '../lib/supabaseClient';
-import AnimeAvatar from '../components/AnimeAvatar';
-import effectsData from '../data/effects.json';
-import nameplatesData from '../data/nameplates.json';
+import { EliteHero, CosmeticShowcase } from './elite-showcase';
 import { useSEO } from '../hooks/useSEO';
 
 // ─── PLAN DATA ───────────────────────────────────────────────────────────────
@@ -136,7 +134,7 @@ const getColorClasses = (color) => ({
 });
 
 export default function EliteUpgrade() {
-  const { user, upgradeToElite } = useAuth();
+  const { user, redeemPromoCode } = useAuth();
   const navigate = useNavigate();
   const [selectedPlan, setSelectedPlan] = useState(null);
   
@@ -176,19 +174,11 @@ export default function EliteUpgrade() {
     setSelectedPlan(plan);
   };
 
-  const handlePurchase = async () => {
+  const handlePurchase = () => {
     if (!selectedPlan) return;
-    if (selectedPlan.id === 'aethe' || isGift) {
-      window.open('https://discord.gg/mahorapeak', '_blank');
-      setSelectedPlan(null);
-      setIsGift(false);
-      return;
-    }
-    const success = await upgradeToElite(selectedPlan.id);
-    if (success) {
-      setSelectedPlan(null);
-      navigate('/profile');
-    }
+    window.open('https://discord.gg/mahorapeak', '_blank', 'noopener,noreferrer');
+    setSelectedPlan(null);
+    setIsGift(false);
   };
 
   const handleUsePromo = async () => {
@@ -202,32 +192,10 @@ export default function EliteUpgrade() {
     setPromoMsg(null);
     try {
       // Kodu veritabanından bul
-      const { data: codeData, error } = await supabase
-        .from('promo_codes')
-        .select('*')
-        .eq('code', promoCode.trim().toUpperCase())
-        .eq('is_active', true)
-        .single();
-        
-      if (error || !codeData) throw new Error("Kod geçersiz veya bulunamadı.");
-      if (codeData.expires_at && new Date(codeData.expires_at) < new Date()) throw new Error("Bu kodun süresi dolmuş.");
-      if (codeData.used_count >= codeData.max_uses) throw new Error("Bu kodun kullanım limiti dolmuş.");
-      if (codeData.type !== 'elite') throw new Error("Bu kod Elite paketleri için geçerli değil.");
-      
-      // Kullanıcıya paketi tanımla
-      const success = await upgradeToElite(codeData.value);
-      if (success) {
-        // Kodun kullanım sayısını artır
-        await supabase.from('promo_codes')
-          .update({ used_count: codeData.used_count + 1 })
-          .eq('id', codeData.id);
-          
-        setPromoMsg({ type: 'success', text: 'Kod başarıyla kullanıldı! Paketiniz aktif edildi.' });
-        setPromoCode('');
-        setTimeout(() => navigate('/profile'), 2000);
-      } else {
-        throw new Error("Paket tanımlanırken bir hata oluştu.");
-      }
+      await redeemPromoCode(promoCode, 'elite');
+      setPromoMsg({ type: 'success', text: 'Kod başarıyla kullanıldı. Paketiniz aktif edildi.' });
+      setPromoCode('');
+      setTimeout(() => navigate('/profile'), 2000);
     } catch (err) {
       setPromoMsg({ type: 'error', text: err.message });
     } finally {
@@ -237,11 +205,9 @@ export default function EliteUpgrade() {
 
   const calcDiscount = (oldPrice, newPrice) => Math.round(((oldPrice - newPrice) / oldPrice) * 100);
 
-  const allDecorations = effectsData.filter(e => e.category === 'decorations');
-  const marqueeList = [...allDecorations, ...allDecorations];
 
   return (
-    <div className="min-h-screen bg-[#070511] pt-20 pb-32 relative overflow-hidden font-sans selection:bg-purple-500/30">
+    <div className="mp-elite-page min-h-screen bg-[#070511] pt-20 pb-32 relative overflow-hidden font-sans selection:bg-purple-500/30">
       
       {/* ── BACKGROUND DECOR ── */}
       <div className="absolute inset-0 pointer-events-none z-0">
@@ -252,143 +218,17 @@ export default function EliteUpgrade() {
 
       <div className="max-w-7xl mx-auto px-4 relative z-10">
         
-        {/* ── 1. MODERN HERO SECTION ── */}
-        <section className="relative flex flex-col items-center justify-center py-20 md:py-32 text-center">
-          <motion.div 
-            initial={{ opacity: 0, y: -20 }}
-            animate={{ opacity: 1, y: 0 }}
-            className="inline-flex items-center gap-2 px-5 py-2 rounded-full bg-white/5 border border-white/10 text-slate-300 font-bold text-xs uppercase tracking-widest backdrop-blur-md mb-8"
-          >
-             <Crown size={14} className="text-purple-400" /> MAHORAPEAK PREMIUM DENEYİMİ
-          </motion.div>
-          
-          <motion.h1 
-            initial={{ opacity: 0, scale: 0.95 }}
-            animate={{ opacity: 1, scale: 1 }}
-            transition={{ delay: 0.1 }}
-            className="text-5xl md:text-8xl font-black text-white leading-[1.1] tracking-tighter mb-6"
-          >
-            ELİT <span className="text-transparent bg-clip-text bg-gradient-to-r from-purple-400 to-blue-500">AYRICALIK.</span>
-          </motion.h1>
-          
-          <motion.p 
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            transition={{ delay: 0.2 }}
-            className="text-lg md:text-xl text-slate-400 max-w-2xl font-medium leading-relaxed mb-12"
-          >
-            Reklamsız, kesintisiz, tamamen sana özel. Efsanevi paketlerimizle Anime ve Manga dünyasında sınırları kaldır.
-          </motion.p>
-          
-          <motion.div 
-            initial={{ opacity: 0, y: 20 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ delay: 0.3 }}
-            className="flex flex-col sm:flex-row items-center justify-center gap-4 w-full sm:w-auto"
-          >
-            <button 
-              onClick={() => document.getElementById('plans-section').scrollIntoView({ behavior: 'smooth' })}
-              className="w-full sm:w-auto px-10 py-5 rounded-[2rem] bg-white text-black font-black uppercase tracking-[0.2em] hover:scale-105 transition-all shadow-[0_0_40px_rgba(255,255,255,0.2)] flex items-center justify-center gap-3 text-sm"
-            >
-              Paketleri İncele <ArrowRight size={18} />
-            </button>
-          </motion.div>
-        </section>
-
-        {/* ── 2. DEVASA CEPHANELİK ── */}
-        <section className="py-24 border-y border-white/5 bg-gradient-to-r from-transparent via-white/[0.01] to-transparent">
-          <div className="text-center mb-20 px-4">
-            <h2 className="text-4xl sm:text-5xl md:text-7xl font-black text-white tracking-tighter mb-4 uppercase">
-              DEVASA <span className="text-transparent bg-clip-text bg-gradient-to-r from-purple-400 to-indigo-400">CEPHANELİK</span>
-            </h2>
-            <p className="text-slate-500 font-black uppercase tracking-[0.3em] text-[11px]">
-              Sadece Premium üyelere özel {effectsData.length + nameplatesData.length}+ içerik.
-            </p>
-          </div>
-
-          <div className="flex flex-wrap justify-center gap-12 md:gap-24 mb-24 px-4">
-            {[
-              { val: nameplatesData.length, label: "İSİM PLAKASI" },
-              { val: effectsData.filter(e => e.category === 'name_effects').length, label: "İSİM EFEKTİ" },
-              { val: effectsData.filter(e => e.category === 'decorations').length, label: "AVATAR EFEKTİ" },
-              { val: effectsData.filter(e => e.category === 'profile_effects').length, label: "PROFİL EFEKTİ" },
-              { val: effectsData.filter(e => e.category === 'flags').length, label: "ÜLKE BAYRAĞI" }
-            ].map((stat, i) => (
-              <div key={i} className="text-center group">
-                <span className="block text-6xl md:text-7xl font-black text-white mb-2 transition-all group-hover:text-purple-400 group-hover:scale-110">{stat.val}</span>
-                <span className="text-[12px] font-black text-slate-500 uppercase tracking-[0.3em] group-hover:text-slate-400">{stat.label}</span>
-              </div>
-            ))}
-          </div>
-
-          <div className="relative w-full overflow-hidden py-10">
-            <div className="absolute inset-y-0 left-0 w-40 bg-gradient-to-r from-[#070511] to-transparent z-10" />
-            <div className="absolute inset-y-0 right-0 w-40 bg-gradient-to-l from-[#070511] to-transparent z-10" />
-            
-            <div className="flex w-max animate-marquee-slower hover:[animation-play-state:paused]">
-               {marqueeList.map((frame, i) => (
-                 <div 
-                   key={`${frame.id}-${i}`}
-                   className="w-44 h-60 flex-shrink-0 flex flex-col items-center justify-between p-7 mx-4 rounded-[3rem] bg-white/[0.03] border border-white/10 backdrop-blur-md transition-all duration-500 hover:bg-white/[0.08] hover:border-purple-500/30 group"
-                 >
-                   <div className="relative w-24 h-24 flex items-center justify-center">
-                      <div className="absolute w-20 h-20 rounded-full bg-black/60 border border-white/5 shadow-inner group-hover:scale-110 transition-transform duration-500" />
-                      <AnimeAvatar src={null} effect={frame} size="w-20 h-20" className="z-10 group-hover:scale-125 transition-transform duration-700" />
-                   </div>
-                   <div className="text-center w-full">
-                     <span className="block text-[11px] font-black text-white uppercase tracking-tight mb-3 truncate opacity-80">{frame.label}</span>
-                     <div className="inline-block px-3 py-1 bg-amber-500/10 border border-amber-500/20 rounded-lg">
-                        <span className="text-[9px] font-black text-amber-500 uppercase tracking-widest">PREMIUM</span>
-                     </div>
-                   </div>
-                 </div>
-               ))}
-            </div>
-          </div>
-        </section>
-
-        {/* ── 3. PROMO KODU KULLANIMI ── */}
-        <section className="py-16 flex justify-center">
-          <div className="w-full max-w-lg p-6 md:p-8 rounded-[2rem] bg-white/[0.02] border border-white/5 backdrop-blur-sm">
-            <div className="flex items-center gap-3 mb-4">
-              <Gift className="text-purple-400" size={24} />
-              <h3 className="text-xl font-black text-white uppercase tracking-wider">Hediye Kodu Kullan</h3>
-            </div>
-            <p className="text-sm text-slate-400 mb-6">Elinde bir Elite Paket kodu mu var? Buradan kodunu girerek paketi anında hesabına tanımlayabilirsin.</p>
-            
-            <div className="flex gap-3">
-              <input 
-                type="text" 
-                value={promoCode}
-                onChange={(e) => setPromoCode(e.target.value)}
-                placeholder="Örn: PP-XXXX..."
-                className="flex-grow bg-[#070511] border border-white/10 rounded-xl px-4 py-3 text-white font-mono uppercase focus:border-purple-500/50 outline-none transition-all"
-              />
-              <button 
-                onClick={handleUsePromo}
-                disabled={promoLoading}
-                className="px-6 py-3 bg-purple-600 hover:bg-purple-500 text-white rounded-xl font-bold uppercase tracking-wider transition-colors disabled:opacity-50 whitespace-nowrap"
-              >
-                {promoLoading ? 'Bekle...' : 'Kullan'}
-              </button>
-            </div>
-            {promoMsg && (
-              <div className={`mt-4 p-3 rounded-xl text-sm font-bold flex items-center gap-2 ${promoMsg.type === 'success' ? 'bg-emerald-500/10 text-emerald-400 border border-emerald-500/20' : 'bg-rose-500/10 text-rose-400 border border-rose-500/20'}`}>
-                {promoMsg.type === 'success' ? <Check size={16} /> : <AlertTriangle size={16} />}
-                {promoMsg.text}
-              </div>
-            )}
-          </div>
-        </section>
+        <EliteHero plans={PLAN_DATA} />
+        <CosmeticShowcase />
 
         {/* ── 4. PREMİUM ÜYELİKLER ── */}
-        <section id="plans-section" className="py-16">
+        <section id="plans-section" className="mp-elite-plans py-16">
           <div className="text-center mb-20 px-4">
             <h2 className="text-4xl sm:text-5xl md:text-7xl font-black text-white tracking-tighter uppercase mb-6">
-              PREMİUM <span className="text-transparent bg-clip-text bg-gradient-to-r from-purple-400 to-blue-500">ÜYELİKLER</span>
+              Üyelik <span className="text-transparent bg-clip-text bg-gradient-to-r from-purple-400 to-blue-500">paketleri</span>
             </h2>
             <p className="text-slate-400 font-medium max-w-2xl mx-auto">
-              Sana en uygun paketi seç ve maceraya başla. Aethe paketi sınırlarına ulaşmadan yerini ayırt!
+              Paketlerin özelliklerini ve sürelerini karşılaştırarak sana uygun üyeliği seç.
             </p>
           </div>
 
@@ -406,12 +246,12 @@ export default function EliteUpgrade() {
                   viewport={{ once: true }}
                   transition={{ delay: idx * 0.1 }}
                   whileHover={{ y: -8 }}
-                  className={`relative flex flex-col w-full rounded-[2rem] overflow-hidden group cursor-pointer border bg-[#0c0b15] transition-all duration-500 ${
+                  className={`mp-elite-plan relative flex flex-col w-full rounded-[2rem] overflow-hidden group cursor-pointer border bg-[#0c0b15] transition-all duration-500 ${
                     plan.is_popular ? `border-amber-500/40 shadow-[0_0_30px_rgba(245,158,11,0.15)]` : 
                     plan.is_limited ? `border-rose-500/30 shadow-[0_0_25px_rgba(225,29,72,0.1)]` :
                     'border-white/[0.06] hover:border-white/10'
                   }`}
-                  style={{ boxShadow: `0 0 80px ${plan.bgGlow}` }}
+                  style={{ "--plan-accent": plan.colorHex, boxShadow: `0 0 35px ${plan.bgGlow}` }}
                 >
                   {/* Background Image */}
                   <img 
@@ -447,6 +287,7 @@ export default function EliteUpgrade() {
                     )}
                   </div>
 
+                  <div className="mp-plan-emblem" aria-hidden="true"><img src={`/plans/${plan.id}.png`} alt="" /></div>
                   {/* Content */}
                   <div className="relative z-[2] flex flex-col flex-grow px-6 pb-6 pt-16">
                     
@@ -577,6 +418,39 @@ export default function EliteUpgrade() {
           </div>
         </section>
 
+        {/* ── 3. PROMO KODU KULLANIMI ── */}
+        <section className="py-16 flex justify-center">
+          <div className="w-full max-w-lg p-6 md:p-8 rounded-[2rem] bg-white/[0.02] border border-white/5 backdrop-blur-sm">
+            <div className="flex items-center gap-3 mb-4">
+              <Gift className="text-purple-400" size={24} />
+              <h3 className="text-xl font-black text-white uppercase tracking-wider">Hediye Kodu Kullan</h3>
+            </div>
+            <p className="text-sm text-slate-400 mb-6">Elinde bir Elite Paket kodu mu var? Buradan kodunu girerek paketi anında hesabına tanımlayabilirsin.</p>
+            <div className="flex gap-3">
+              <input
+                type="text"
+                value={promoCode}
+                onChange={(e) => setPromoCode(e.target.value)}
+                placeholder="Örn: PP-XXXX..."
+                className="flex-grow bg-[#070511] border border-white/10 rounded-xl px-4 py-3 text-white font-mono uppercase focus:border-purple-500/50 outline-none transition-all"
+              />
+              <button
+                onClick={handleUsePromo}
+                disabled={promoLoading}
+                className="px-6 py-3 bg-purple-600 hover:bg-purple-500 text-white rounded-xl font-bold uppercase tracking-wider transition-colors disabled:opacity-50 whitespace-nowrap"
+              >
+                {promoLoading ? 'Bekle...' : 'Kullan'}
+              </button>
+            </div>
+            {promoMsg && (
+              <div className={`mt-4 p-3 rounded-xl text-sm font-bold flex items-center gap-2 ${promoMsg.type === 'success' ? 'bg-emerald-500/10 text-emerald-400 border border-emerald-500/20' : 'bg-rose-500/10 text-rose-400 border border-rose-500/20'}`}>
+                {promoMsg.type === 'success' ? <Check size={16} /> : <AlertTriangle size={16} />}
+                {promoMsg.text}
+              </div>
+            )}
+          </div>
+        </section>
+
       </div>
 
       {/* ── PURCHASE CONFIRMATION MODAL ── */}
@@ -675,16 +549,9 @@ export default function EliteUpgrade() {
                         setDiscountLoading(true);
                         setDiscountMsg(null);
                         try {
-                          const { data: dc, error } = await supabase
-                            .from('promo_codes')
-                            .select('*')
-                            .eq('code', discountCode.trim().toUpperCase())
-                            .eq('type', 'discount')
-                            .eq('is_active', true)
-                            .single();
+                          const { data: dc, error } = await supabase.rpc('mahora_preview_discount', { p_code: discountCode.trim() });
                           if (error || !dc) throw new Error("Geçersiz veya bulunamayan kod.");
                           if (dc.expires_at && new Date(dc.expires_at) < new Date()) throw new Error("Bu kodun süresi dolmuş.");
-                          if (dc.used_count >= dc.max_uses) throw new Error("Bu kodun kullanım limiti dolmuş.");
                           if (dc.applies_to !== 'all' && dc.applies_to !== 'elite') throw new Error("Bu kod Elite paketleri için geçerli değil.");
                           if (dc.min_amount > 0 && selectedPlan.basePrice < dc.min_amount) throw new Error(`Bu kod minimum ${dc.min_amount} TL tutarındaki siparişlerde geçerlidir.`);
                           
@@ -762,7 +629,7 @@ export default function EliteUpgrade() {
                   className={`w-full py-5 rounded-2xl font-black text-base uppercase tracking-[0.2em] transition-all duration-300 flex items-center justify-center gap-3 border bg-gradient-to-r ${getColorClasses(selectedPlan.color).gradient} ${getColorClasses(selectedPlan.color).borderStrong} text-white hover:scale-[1.02] hover:shadow-xl ${getColorClasses(selectedPlan.color).shadow} active:scale-[0.98]`}
                 >
                   <Sparkles size={18} />
-                  {isGift ? "HEDİYE KODU AL" : (selectedPlan.id === 'aethe' ? 'DISCORD\'DAN SATIN AL' : 'SATIN AL')}
+                  Discord üzerinden iletişime geç
                 </button>
 
                 <p className="text-center text-[10px] text-slate-600 mt-4 font-medium">

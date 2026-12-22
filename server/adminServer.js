@@ -6,6 +6,7 @@ import path from 'path';
 import dotenv from 'dotenv';
 import multer from 'multer';
 import sharp from 'sharp';
+import { createClient } from '@supabase/supabase-js';
 import { setupSecurityEngine, strictAuthLimiter } from './securityEngine.js';
 
 dotenv.config();
@@ -29,10 +30,33 @@ if (!fs.existsSync(SUGGESTIONS_FILE)) {
 
 // INFINITY-GUARD - Siber Güvenlik Motorunu Başlat
 setupSecurityEngine(app);
-app.use(express.json());
+app.use(express.json({ limit: '128kb' }));
+// Every management route requires a verified Supabase administrator session.
+const serviceUrl = process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL;
+const serviceKey = process.env.SUPABASE_SERVICE_KEY;
+const adminClient = serviceUrl && serviceKey
+    ? createClient(serviceUrl, serviceKey, { auth: { persistSession: false, autoRefreshToken: false } })
+    : null;
+
+app.use('/api/admin', async (req, res, next) => {
+    if (!adminClient) return res.status(503).json({ error: 'Yönetim servisi yapılandırılmadı.' });
+    const token = req.headers.authorization?.match(/^Bearer\s+(.+)$/i)?.[1];
+    if (!token) return res.status(401).json({ error: 'Oturum gerekli.' });
+    try {
+        const { data: auth, error: authError } = await adminClient.auth.getUser(token);
+        if (authError || !auth?.user) return res.status(401).json({ error: 'Oturum doğrulanamadı.' });
+        const { data: profile, error } = await adminClient.from('profiles').select('role').eq('id', auth.user.id).maybeSingle();
+        if (error || !['Baş Admin', 'Yönetici'].includes(profile?.role)) {
+            return res.status(403).json({ error: 'Yönetici yetkisi gerekli.' });
+        }
+        next();
+    } catch {
+        return res.status(503).json({ error: 'Oturum doğrulanamadı.' });
+    }
+});
 app.use(express.static('public')); // Statik dosyaları servis et
 
-const upload = multer({ storage: multer.memoryStorage() });
+const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 5 * 1024 * 1024, files: 1 } });
 
 // [PROFİL] - Avatar Yükleme
 app.post('/api/admin/upload-avatar', upload.single('avatar'), async (req, res) => {
@@ -109,56 +133,9 @@ app.get('/api/admin/get-proposal', (req, res) => {
 });
 
 // [SİSTEM] - Yayınlama (Git Push)
-app.post('/api/admin/deploy', (req, res) => {
-    try {
-        const proposalFile = path.join(LOGS_DIR, 'proposed_changes.json');
-        let commitMsg = `Sistem Güncellemesi [${new Date().toLocaleString('tr-TR')}]`;
-        
-        if (fs.existsSync(proposalFile)) {
-            const proposal = JSON.parse(fs.readFileSync(proposalFile, 'utf8'));
-            commitMsg = proposal.title;
-        }
-
-        console.log('🚀 Güncelleme Başladı: Yerel derleme yapılıyor...');
-        execSync('npm run build', { stdio: 'inherit' });
-
-        console.log('📦 Veri senkronizasyonu başlatıldı...');
-        execSync('git add .');
-        
-        // KABUK ENJEKSİYONU KORUMASI: Mesajı sadece güvenli karakterlere sınırla
-        const safeCommitMsg = commitMsg.replace(/[^a-zA-Z0-9\s._\-]/g, '');
-        execSync(`git commit -m "${safeCommitMsg}"`);
-        execSync('git push origin main');
-
-        // Cloudflare Webhook (Opsiyonel)
-        if (process.env.CLOUDFLARE_WEBHOOK_URL) {
-            execSync(`curl -X POST ${process.env.CLOUDFLARE_WEBHOOK_URL}`);
-        }
-
-        // Günlüğü Kaydet
-        const deployLog = path.join(LOGS_DIR, 'deployments.txt');
-        fs.appendFileSync(deployLog, `[${new Date().toLocaleString('tr-TR')}] GÜNCELLEDİ: ${commitMsg}\n`);
-
-        // Öneriyi temizle
-        if (fs.existsSync(proposalFile)) fs.unlinkSync(proposalFile);
-
-        res.json({ success: true, message: 'Güncelleme Başarılı! Sistem yenilendi.' });
-    } catch (err) {
-        console.error('❌ Güncelleme Hatası:', err.message);
-        res.status(500).json({ success: false, error: err.message });
-    }
-});
-
-// [SİSTEM] - Geri Yükleme (Rollback)
-app.post('/api/admin/rollback', (req, res) => {
-    try {
-        console.log('[ROLLBACK] Önceki sürüme dönülüyor...');
-        execSync('git revert HEAD --no-edit');
-        execSync('git push origin main');
-        res.json({ success: true, message: 'Geri Yükleme Başarılı! Sistem önceki kararlı haline döndü.' });
-    } catch (err) {
-        res.status(500).json({ success: false, error: err.message });
-    }
+// Deployments can include unrelated local files. Run them through the release process.
+app.post(['/api/admin/deploy', '/api/admin/rollback'], (_req, res) => {
+    res.status(503).json({ error: 'Yayınlama işlemini sürüm yönetimi üzerinden yapın.' });
 });
 
 // [ÖNERİ] - Öneriyi Kaydet
@@ -190,7 +167,12 @@ app.get('/api/admin/suggestions', (req, res) => {
 // [PROXY] - Discord CDN Tüneli (VPN'siz erişim için)
 app.get('/api/proxy', async (req, res) => {
     const targetUrl = req.query.url;
-    if (!targetUrl) return res.status(400).send('URL eksik.');
+    let parsed;
+    try { parsed = new URL(String(targetUrl || '')); } catch { return res.status(400).send('Geçersiz URL.'); }
+    if (parsed.protocol !== 'https:' || parsed.port || parsed.username || parsed.password ||
+        !['cdn.discordapp.com', 'media.discordapp.net'].includes(parsed.hostname)) {
+        return res.status(400).send('Bu adres desteklenmiyor.');
+    }
 
     try {
         console.log(`🔗 [PROXY] İstek: ${targetUrl.substring(0, 50)}...`);
@@ -200,6 +182,7 @@ app.get('/api/proxy', async (req, res) => {
 
         const response = await fetch(targetUrl, {
             signal: controller.signal,
+            redirect: 'error',
             headers: {
                 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
                 'Accept': 'image/avif,image/webp,image/apng,image/svg+xml,image/*,*/*;q=0.8',
@@ -210,18 +193,36 @@ app.get('/api/proxy', async (req, res) => {
             }
         });
 
-        clearTimeout(timeoutId);
 
         if (!response.ok) throw new Error(`Discord Hatası: ${response.status} ${response.statusText}`);
 
-        const contentType = response.headers.get('content-type');
+        const contentType = (response.headers.get('content-type') || '').split(';')[0].toLowerCase();
+        if (!['image/png', 'image/jpeg', 'image/webp', 'image/gif', 'image/avif', 'video/mp4', 'video/webm'].includes(contentType)) {
+            clearTimeout(timeoutId);
+            return res.status(415).send('Desteklenmeyen dosya türü.');
+        }
         res.setHeader('Content-Type', contentType);
+        res.setHeader('X-Content-Type-Options', 'nosniff');
         
         // 24 Saatlik Önbellek Mühürlemesi
         res.setHeader('Cache-Control', 'public, max-age=86400, stale-while-revalidate=43200');
 
-        const buffer = await response.arrayBuffer();
-        res.send(Buffer.from(buffer));
+        if (Number(response.headers.get('content-length') || 0) > 20 * 1024 * 1024) {
+            return res.status(413).send('Dosya çok büyük.');
+        }
+        const chunks = [];
+        let size = 0;
+        for await (const chunk of response.body) {
+            size += chunk.length;
+            if (size > 20 * 1024 * 1024) {
+                controller.abort();
+                return res.status(413).send('Dosya çok büyük.');
+            }
+            chunks.push(Buffer.from(chunk));
+        }
+        const buffer = Buffer.concat(chunks);
+        clearTimeout(timeoutId);
+        res.send(buffer);
     } catch (err) {
         console.error('❌ [PROXY-HATASI]:', err.message);
         res.status(500).send('Proxy üzerinden veri çekilemedi.');
@@ -237,7 +238,7 @@ app.post('/api/admin/change-password', async (req, res) => {
         }
         const { createClient } = await import('@supabase/supabase-js');
         const SUPABASE_URL = process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL || 'https://yrcrgkdikkaeccikdzvw.supabase.co';
-        const SUPABASE_SERVICE_KEY = process.env.SUPABASE_SERVICE_KEY || 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InlyY3Jna2Rpa2thZWNjaWtkenZ3Iiwicm9sZSI6InNlcnZpY2Vfcm9sZSIsImlhdCI6MTc3NjI2NDMxNywiZXhwIjoyMDkxODQwMzE3fQ.rVXIyF1wG6KG6K_bdtx0J84LZwv0Y0NGT4LJvAENvGw';
+        const SUPABASE_SERVICE_KEY = process.env.SUPABASE_SERVICE_KEY;
         
         const sbAdmin = createClient(SUPABASE_URL, SUPABASE_SERVICE_KEY);
         const { data, error } = await sbAdmin.auth.admin.updateUserById(target_user_id, {
@@ -261,7 +262,7 @@ app.post('/api/admin/update-user', async (req, res) => {
         }
         const { createClient } = await import('@supabase/supabase-js');
         const SUPABASE_URL = process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL || 'https://yrcrgkdikkaeccikdzvw.supabase.co';
-        const SUPABASE_SERVICE_KEY = process.env.SUPABASE_SERVICE_KEY || 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InlyY3Jna2Rpa2thZWNjaWtkenZ3Iiwicm9sZSI6InNlcnZpY2Vfcm9sZSIsImlhdCI6MTc3NjI2NDMxNywiZXhwIjoyMDkxODQwMzE3fQ.rVXIyF1wG6KG6K_bdtx0J84LZwv0Y0NGT4LJvAENvGw';
+        const SUPABASE_SERVICE_KEY = process.env.SUPABASE_SERVICE_KEY;
 
         const sbAdmin = createClient(SUPABASE_URL, SUPABASE_SERVICE_KEY);
         if (updates.email) {
@@ -278,7 +279,7 @@ app.post('/api/admin/update-user', async (req, res) => {
     }
 });
 
-app.listen(PORT, () => {
+app.listen(PORT, process.env.HOST || '127.0.0.1', () => {
     console.log(`\n\x1b[35m%s\x1b[0m`, `⚓ MAHORAPEAK YÖNETİM MERKEZİ AKTİF ⚓`);
     console.log(`\x1b[36m%s\x1b[0m`, `Port: ${PORT}`);
     console.log(`\x1b[90m%s\x1b[0m`, `-----------------------------------------`);

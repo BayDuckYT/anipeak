@@ -25,7 +25,7 @@ export default function Loader({ text = "Sayfa Yükleniyor...", fullScreen = tru
           {/* Large & Imposing Logo Image */}
           <div className="relative overflow-hidden rounded-2xl p-3">
             <img
-              src="https://wsrv.nl/?url=https://mahorapeak.com.tr/mahorapeaklogov2.png&w=600&output=webp&q=95"
+              src="/mahorapeaklogov2.webp"
               alt="MahoraPeak"
               width="360"
               height="180"

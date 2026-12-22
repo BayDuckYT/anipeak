@@ -1,3 +1,4 @@
+import '../styles/settings-center.css';
 import React, { useState, useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { motion, AnimatePresence } from 'framer-motion';
@@ -155,11 +156,15 @@ export default function SettingsPage() {
     setIsSaving(true);
     try {
       await updateProfile(fields);
+      if (fields.appearance_settings) setAppearanceSettings(fields.appearance_settings);
+      if (fields.privacy_settings) setPrivacySettings(fields.privacy_settings);
       setToastMsg(customMsg);
       setShowToast(true);
       setTimeout(() => setShowToast(false), 3000);
+      return true;
     } catch (err) {
       alert('Ayarlar kaydedilirken hata oluştu: ' + (err.message || ''));
+      return false;
     } finally {
       setIsSaving(false);
     }
@@ -168,14 +173,14 @@ export default function SettingsPage() {
   const updateNotifSetting = async (key, val, label = 'Bildirim Ayarı Güncellendi') => {
     const updated = { ...notifSettings, [key]: val };
     setNotifSettings(updated);
-    await handleSave({ notification_settings: updated }, label);
+    if (!await handleSave({ notification_settings: updated }, label)) setNotifSettings(notifSettings);
   };
 
   const updateQuietHours = async (field, val) => {
     const updatedQuiet = { ...notifSettings.quietHours, [field]: val };
     const updated = { ...notifSettings, quietHours: updatedQuiet };
     setNotifSettings(updated);
-    await handleSave({ notification_settings: updated }, 'Sessiz Saatler Güncellendi');
+    if (!await handleSave({ notification_settings: updated }, 'Sessiz Saatler Güncellendi')) setNotifSettings(notifSettings);
   };
 
   const handleChangePassword = async () => {
@@ -360,7 +365,7 @@ export default function SettingsPage() {
   ];
 
   return (
-    <div className="min-h-screen bg-[#070412] text-white pt-28 pb-24 relative overflow-hidden selection:bg-purple-600 selection:text-white">
+    <div className="mp-settings min-h-screen bg-[#070412] text-white pt-28 pb-24 relative overflow-hidden selection:bg-purple-600 selection:text-white">
       
       {/* Background Cyber Glows */}
       <div className="absolute top-1/4 left-0 w-[500px] h-[500px] bg-purple-900/10 rounded-full blur-[140px] pointer-events-none" />
@@ -544,35 +549,29 @@ export default function SettingsPage() {
 
       <div className="max-w-[1340px] mx-auto px-4 sm:px-6 lg:px-8 relative z-10">
         
-        {/* ÜST BAŞLIK & KOMUTA MERKEZİ */}
-        <header className="mb-10 flex items-center gap-5">
-          <div className="relative">
-            <div className="absolute inset-0 bg-purple-500/30 blur-xl rounded-2xl" />
-            <div className="w-16 h-16 rounded-2xl bg-gradient-to-br from-purple-700 via-indigo-700 to-pink-600 border border-white/20 flex items-center justify-center relative z-10 shadow-[0_0_25px_rgba(168,85,247,0.5)]">
-              <SettingsIcon size={30} className="text-white animate-[spin_12s_linear_infinite]" />
-            </div>
+        <header className="mp-settings-header">
+          <div className="mp-settings-heading">
+            <div className="mp-settings-mark"><SettingsIcon size={30} /></div>
+            <div><div className="mp-settings-kicker"><Fingerprint size={14} /> MAHORA / KONTROL MERKEZİ</div>
+              <h1>Ayarlar</h1><p>Hesap, bildirim ve görünüm tercihlerini yönet.</p></div>
           </div>
-          <div>
-            <h1 className="text-3xl md:text-5xl font-black text-white tracking-tight uppercase">Ayarlar</h1>
-            <p className="text-purple-400 text-xs font-extrabold uppercase tracking-widest mt-1 flex items-center gap-1.5">
-              <Fingerprint size={14} /> MahoraPeak Komuta Merkezi
-            </p>
-          </div>
+          <div className="mp-settings-status" role="status">{isSaving ? <><Loader2 size={15} className="animate-spin" /> Kaydediliyor</> : <><ShieldCheck size={15} /> Ayar merkezi</>}</div>
         </header>
 
         {/* ANA DÜZEN: SOL SİDEBAR & SAĞ İÇERİK */}
-        <div className="flex flex-col lg:flex-row gap-8 items-start">
+        <div className="mp-settings-layout flex flex-col lg:flex-row gap-8 items-start">
           
           {/* SOL MENÜ */}
-          <aside className="w-full lg:w-[300px] shrink-0">
+          <aside className="mp-settings-sidebar w-full lg:w-[300px] shrink-0">
             <div className="sticky top-28 p-3 bg-[#0a0618]/90 backdrop-blur-2xl border border-purple-500/20 rounded-3xl shadow-[0_15px_40px_rgba(0,0,0,0.6)]">
-              <nav className="flex flex-col gap-1.5">
+              <nav aria-label="Ayar kategorileri" className="mp-settings-nav flex flex-col gap-1.5">
                 {menuItems.map((item) => {
                   const isActive = activeTab === item.id;
                   return (
                     <button
                       key={item.id}
                       onClick={() => setActiveTab(item.id)}
+                      aria-current={isActive ? 'page' : undefined}
                       className={`relative flex items-center justify-between px-4 py-3.5 rounded-2xl transition-all duration-300 group overflow-hidden ${
                         isActive 
                           ? 'bg-gradient-to-r from-purple-900/60 to-indigo-900/40 border border-purple-500/40 text-white shadow-[0_0_20px_rgba(168,85,247,0.25)]' 
@@ -622,7 +621,7 @@ export default function SettingsPage() {
                 animate={{ opacity: 1, y: 0 }}
                 exit={{ opacity: 0, y: -15 }}
                 transition={{ duration: 0.2 }}
-                className="bg-[#0b071e]/90 backdrop-blur-3xl border border-purple-500/25 rounded-3xl p-6 md:p-10 shadow-[0_20px_50px_rgba(0,0,0,0.7)] relative overflow-hidden"
+                className="mp-settings-panel bg-[#0b071e]/90 backdrop-blur-3xl border border-purple-500/25 rounded-3xl p-6 md:p-10 shadow-[0_20px_50px_rgba(0,0,0,0.7)] relative overflow-hidden"
               >
                 
                 {/* 1. PROFİL KİMLİĞİ (HESAP BİLGİLERİ) */}
@@ -965,6 +964,7 @@ export default function SettingsPage() {
                         </div>
 
                         <button 
+                          type="button" role="switch" aria-label="Sessiz saatler" aria-checked={Boolean(notifSettings.quietHours?.enabled)}
                           onClick={() => updateQuietHours('enabled', !notifSettings.quietHours?.enabled)}
                           className={`relative w-14 h-7 rounded-full transition-all duration-300 p-0.5 flex items-center border ${
                             notifSettings.quietHours?.enabled ? 'bg-indigo-600 border-indigo-400' : 'bg-zinc-800 border-zinc-700'
@@ -1312,6 +1312,10 @@ function EpicToggle({ icon: Icon, title, desc, enabled, onToggle }) {
       </div>
 
       <button 
+        type="button"
+        role="switch"
+        aria-label={title}
+        aria-checked={Boolean(enabled)}
         onClick={onToggle}
         className={`relative w-14 h-7 rounded-full transition-all duration-300 p-0.5 flex items-center shrink-0 border ${
           enabled ? 'bg-purple-600 border-purple-400 shadow-[0_0_15px_rgba(168,85,247,0.3)]' : 'bg-zinc-800 border-zinc-700'

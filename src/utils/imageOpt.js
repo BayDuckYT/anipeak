@@ -61,11 +61,14 @@ export function getStaticImage(url, width = 300) {
 
 // Resim yüklenemezse gösterilecek güvenli (çökmeyen) siyah/mor yer tutucu
 export function getFallbackImage() {
-  return 'https://placehold.co/300x450/0a0a0c/a855f7?text=Gorsel+Yok';
+  return '/cover-fallback.svg';
 }
 
 // React <img onError={...} /> için güvenli handler (Sonsuz döngüyü engeller)
 export function handleImageError(e) {
+  if (e.target.dataset.fallbackApplied) return;
+  e.target.dataset.fallbackApplied = 'true';
+  e.target.removeAttribute('srcset');
   e.target.onerror = null; // Sonsuz döngüyü kır
   e.target.src = getFallbackImage();
 }

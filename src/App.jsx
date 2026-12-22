@@ -1,3 +1,6 @@
+import './styles/discovery-community.css';
+import './styles/soft-motion.css';
+import { isLocalPreview } from './lib/localPreview.js';
 import { Suspense, lazy, useState, useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { BrowserRouter, Routes, Route, useLocation, Navigate } from 'react-router-dom';
@@ -134,6 +137,11 @@ function AppContent() {
   const { user, loading, isAdmin, isTester, isMod } = useAuth();
   const location = useLocation();
 
+  useEffect(() => {
+    // The static splash is only a startup fallback; remove it once React is ready.
+    document.querySelector('.cinematic-loader')?.remove();
+  }, []);
+
   const handleAuthEvent = (mode) => {
     window.dispatchEvent(new CustomEvent('open-auth', { detail: mode }));
   };
@@ -165,52 +173,19 @@ function AppContent() {
     };
   }, []);
 
-  // ── DevTools & Right-Click Security (Anti-Inspect) ──────────────────
-  useEffect(() => {
-    // SADECE YETKİLİLER (Admin, Editor, Tester) İNCELEME YAPABİLİR
-    if (isAdmin || isTester || isMod) return;
-
-    const handleContextMenu = (e) => {
-      e.preventDefault();
-      return false;
-    };
-
-    const handleKeyDown = (e) => {
-      // F12
-      if (e.keyCode === 123) {
-        e.preventDefault();
-        return false;
-      }
-      // Ctrl+Shift+I, Ctrl+Shift+J, Ctrl+Shift+C
-      if (e.ctrlKey && e.shiftKey && (e.keyCode === 73 || e.keyCode === 74 || e.keyCode === 67)) {
-        e.preventDefault();
-        return false;
-      }
-      // Ctrl+U (View Source)
-      if (e.ctrlKey && e.keyCode === 85) {
-        e.preventDefault();
-        return false;
-      }
-    };
-
-    window.addEventListener('contextmenu', handleContextMenu);
-    window.addEventListener('keydown', handleKeyDown);
-
-    return () => {
-      window.removeEventListener('contextmenu', handleContextMenu);
-      window.removeEventListener('keydown', handleKeyDown);
-    };
-  }, [isAdmin, isTester, isMod]);
-  
   // Global loading kaldırıldı, çünkü Home sayfası anında yüklenmeli. PrivateRoute'lar kendi loading state'ini yönetiyor.
 
   // Bakım modundayken, eğer giriş yapan kişi YETKİLİ DEĞİLSE ekranı kapat
   const isResetPage = location.pathname === '/reset-password';
   const isAuthPage = location.pathname === '/auth';
-  const isMaintenanceBlocked = maintenanceMode && !isAdmin && !isTester && !isMod && !isResetPage && !isAuthPage;
+  const isProfilePage = /^\/(profile|profil|@)(\/|[^/]|$)/i.test(location.pathname);
+  const isMaintenanceBlocked = isLocalPreview
+    ? location.pathname === '/bakim'
+    : maintenanceMode && !isAdmin && !isTester && !isMod && !isResetPage && !isAuthPage;
 
   return (
     <>
+        {isLocalPreview && <div role="status" className="fixed bottom-3 left-3 z-[9998] rounded-full bg-violet-900 px-4 py-2 text-xs font-semibold text-white shadow-lg">Yerel önizleme</div>}
         <GlobalAuthHandler />
         <ScrollToTop />
         <GlobalEffects />
@@ -223,7 +198,7 @@ function AppContent() {
             <MaintenanceScreen onAuthOpen={handleAuthEvent} />
           ) : (
             <>
-              {maintenanceMode && (
+              {maintenanceMode && !isLocalPreview && (
                  <div className="fixed top-0 left-0 right-0 z-[100] bg-gradient-to-r from-red-600 to-red-900 border-b border-red-500/50 text-white text-[10px] md:text-xs font-black py-1.5 uppercase tracking-widest shadow-lg flex items-center justify-center">
                     <div className="flex items-center justify-center text-center drop-shadow-md w-full px-4">
                         <span className="truncate">🚨 SİSTEM BAKIMDA - LÜTFEN YAPTIĞINIZ DEĞİŞİKLİKLERE DİKKAT EDİNİZ 🚨</span>
@@ -238,7 +213,8 @@ function AppContent() {
               ) : (
                 <>
                   <Header onAuthOpen={handleAuthEvent} />
-                  <div className={(maintenanceMode ? "pt-7 " : "") + "portal-transition"}>
+                  <div className={(maintenanceMode ? "pt-7 " : "") + "portal-transition" + (isProfilePage ? "" : " mp-lively")}>
+                    {!isProfilePage && <div className="mp-soft-lights" aria-hidden="true"><i /><i /><i /></div>}
                     <ErrorBoundary mini>
                       <AnimatedRoutes onAuthOpen={handleAuthEvent} />
                       <Footer />

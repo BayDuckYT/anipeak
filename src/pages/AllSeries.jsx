@@ -1,3 +1,5 @@
+import '../styles/reading-experience.css';
+import '../styles/library-page.css';
 import { useState, useMemo, useCallback } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
@@ -31,39 +33,23 @@ const SORT_OPTIONS = [
 
 // ── Series Card ──
 function SeriesCard({ item, idx = 0, chapterCount }) {
-  const genres = Array.isArray(item.genre) ? item.genre : item.genre ? [item.genre] : [];
-
-  return (
-    <Link to={`/manga/${item.slug}`} className="group block">
-      <div className="relative rounded-xl overflow-hidden border border-white/8 group-hover:border-purple-500/40 group-hover:shadow-[0_8px_30px_rgba(168,85,247,0.15)] transition-all duration-300">
-        <div className="relative aspect-[3/4] overflow-hidden">
-          <img src={getOptimizedImage(item.cover, 300)} alt={item.title} className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500" loading={idx < 10 ? 'eager' : 'lazy'} fetchpriority={idx < 5 ? 'high' : 'auto'} decoding="async" width={200} height={267}
-            onError={handleImageError} />
-          <div className="absolute inset-0 bg-gradient-to-t from-black/90 via-transparent to-transparent" />
-          {/* Rating badge */}
-          <div className="absolute top-2 right-2 flex items-center gap-1 px-2 py-0.5 rounded-lg bg-black/70 border border-amber-500/30 backdrop-blur-sm">
-            <Star size={10} className="text-amber-400 fill-amber-400" />
-            <span className="text-white text-[11px] font-black">{item.rating}</span>
-          </div>
-          {/* Chapter count badge */}
-          <div className="absolute top-2 left-2 flex items-center gap-1 px-2 py-0.5 rounded-lg bg-black/70 border border-emerald-500/30 backdrop-blur-sm">
-            <BookOpen size={9} className="text-emerald-400" />
-            <span className="text-emerald-400 text-[10px] font-black">{chapterCount}</span>
-          </div>
-          {/* Hover play */}
-          <div className="absolute inset-0 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity bg-black/30 backdrop-blur-[1px]">
-            <div className="w-12 h-12 rounded-full bg-purple-600/90 flex items-center justify-center shadow-neon-purple">
-              <Play size={18} className="text-white ml-0.5" />
-            </div>
-          </div>
-        </div>
-        <div className="p-2.5 bg-[#0a0a0c]">
-          <h3 className="text-white text-xs font-bold truncate group-hover:text-purple-400 transition-colors">{item.title}</h3>
-          <p className="text-slate-400 text-[9px] font-medium truncate mt-0.5">{genres.slice(0, 2).join(', ') || 'Genel'}</p>
-        </div>
+  const genres = [...new Set((Array.isArray(item.genre) ? item.genre : item.genre ? [item.genre] : []).filter(Boolean))];
+  return <Link to={`/manga/${item.slug}`} className="mp-catalog-card">
+    <div className="mp-catalog-art">
+      <img src={getOptimizedImage(item.cover, 360)} alt="" loading={idx < 6 ? 'eager' : 'lazy'} decoding="async" onError={handleImageError} />
+      <span className="library-card-type"><BookOpen size={12} /> MAHORA SERİSİ</span>
+      {item.rating > 0 && <span className="mp-catalog-rating"><Star size={13} fill="currentColor" /> {Number(item.rating).toFixed(1)}</span>}
+      <span className="library-card-open"><BookOpen size={15} /> Seriyi keşfet <ChevronRight size={15} /></span>
+    </div>
+    <div className="mp-catalog-caption library-card-caption">
+      <h3>{item.title}</h3>
+      <p>{genres.slice(0, 2).join(' · ') || 'Keşfedilmeyi bekliyor'}</p>
+      <div className="library-card-foot">
+        <span><BookOpen size={13} /> {chapterCount || 0} bölüm</span>
+        {item.status && <span className={`library-status ${item.status === 'Tamamlandı' ? 'is-complete' : ''}`}><i />{item.status}</span>}
       </div>
-    </Link>
-  );
+    </div>
+  </Link>;
 }
 
 // ── List View Card ──
@@ -71,7 +57,7 @@ function SeriesListItem({ item, idx = 0, chapterCount }) {
   const genres = Array.isArray(item.genre) ? item.genre : item.genre ? [item.genre] : [];
 
   return (
-    <Link to={`/manga/${item.slug}`} className="flex items-center gap-4 p-3 rounded-xl border border-white/5 hover:border-purple-500/30 hover:bg-white/[0.02] transition-all group">
+    <Link to={`/manga/${item.slug}`} className="library-list-card flex items-center gap-4 p-3 rounded-xl border border-white/5 hover:border-purple-500/30 hover:bg-white/[0.02] transition-all group">
       <img src={getOptimizedImage(item.cover, 100)} alt={item.title} className="w-12 h-16 rounded-lg object-cover border border-white/10 flex-shrink-0" loading={idx < 10 ? 'eager' : 'lazy'} fetchpriority={idx < 5 ? 'high' : 'auto'} decoding="async" width={48} height={64}
         onError={handleImageError} />
       <div className="flex-1 min-w-0">
@@ -116,7 +102,7 @@ function MobileFilterDrawer({ isOpen, onClose, children }) {
 // MAIN COMPONENT
 // ════════════════════════════════════════════════════════════════
 export default function AllSeries() {
-  const { series, getChapters } = useApp();
+  const { series, chapterCounts } = useApp();
   const [searchParams] = useSearchParams();
   const urlGenre = searchParams.get('genre');
 
@@ -130,21 +116,13 @@ export default function AllSeries() {
   const [activeFilters, setActiveFilters] = useState(urlGenre ? [urlGenre] : []);
   const [activeStatus, setActiveStatus] = useState('Tümü');
   const [sortBy, setSortBy] = useState('popular');
+  const [visibleCount, setVisibleCount] = useState(48);
   const [viewMode, setViewMode] = useState('grid'); // 'grid' | 'list'
   const [maxChapters, setMaxChapters] = useState('');
   const [mobileFilterOpen, setMobileFilterOpen] = useState(false);
   const [filterOpen, setFilterOpen] = useState(false);
 
   const validSeries = useMemo(() => series.filter(s => !s.is_deleted), [series]);
-
-  // Chapter counts memo (avoid recalculating in filter loop)
-  const chapterCounts = useMemo(() => {
-    const counts = {};
-    validSeries.forEach(s => {
-      counts[String(s.id)] = getChapters(s.id).length;
-    });
-    return counts;
-  }, [validSeries, getChapters]);
 
   // Active filter count for mobile badge
   const activeFilterCount = useMemo(() => {
@@ -225,7 +203,7 @@ export default function AllSeries() {
 
   // ── Shared Filter Content (MangaDex Style Grid) ──
   const FilterContent = () => (
-    <div className="flex flex-col gap-6">
+    <div className="library-filter-content flex flex-col gap-6">
       
       {/* Üst Kısım: Status & Max Chapters */}
       <div className="flex flex-col xl:flex-row gap-4 bg-[#1a1625] p-4 rounded-xl border border-white/5">
@@ -324,76 +302,61 @@ export default function AllSeries() {
   );
 
   return (
-    <main className="min-h-screen pt-24 pb-20">
+    <main className="mp-catalog library-page min-h-screen pt-24 pb-20">
       <div className="max-w-[1500px] mx-auto px-4 sm:px-6 lg:px-8">
-        
-        {/* Title & Search Bar Area */}
-        <div className="flex flex-col md:flex-row md:items-end justify-between gap-6 mb-8 border-b border-white/5 pb-6">
-          <div>
-            <h1 className="text-3xl sm:text-4xl font-black text-white uppercase tracking-tight flex items-center gap-3">
-              <Compass size={28} className="text-purple-500" /> Kütüphane
-            </h1>
-            <p className="text-slate-400 text-sm mt-2 font-medium">Gelişmiş filtreleme ile aradığın seriyi nokta atışı bul</p>
+        <section className="library-hero" aria-labelledby="library-heading">
+          <div className="library-hero-glow" aria-hidden="true" />
+          <div className="library-hero-copy">
+            <div className="library-eyebrow"><Sparkles size={15} /> MAHORAPEAK KÜTÜPHANE</div>
+            <h1 id="library-heading">Bir sonraki favorin <em>burada.</em></h1>
+            <p>Binlerce bölüm, yüzlerce ayrı dünya. Ruhuna uyan hikâyeyi bul ve kaldığın yerden okumaya başla.</p>
+            <div className="library-hero-bottom">
+              <span className="library-total"><BookOpen size={16} /><strong>{validSeries.length.toLocaleString('tr-TR')}</strong> seri seni bekliyor</span>
+              <a href="#library-browser" className="library-discover-link">Kütüphaneyi keşfet <ChevronRight size={16} /></a>
+            </div>
           </div>
-
-          <div className="flex flex-wrap items-center gap-3">
-            {/* Search */}
-            <div className="relative w-full md:w-64">
-              <Search size={16} className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400" />
-              <input type="text" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Seri ara..." aria-label="Seri arama"
-                className="w-full bg-[#1a1625] border border-white/10 rounded-xl pl-11 pr-4 py-3 text-sm text-white placeholder-slate-500 focus:border-purple-500 outline-none transition-all shadow-inner" />
-            </div>
-
-            {/* Sort */}
-            <div className="relative w-full md:w-auto">
-              <select value={sortBy} onChange={(e) => setSortBy(e.target.value)} aria-label="Sıralama seçeneği"
-                className="w-full md:w-auto appearance-none bg-[#1a1625] border border-white/10 rounded-xl pl-4 pr-10 py-3 text-sm text-white focus:border-purple-500 outline-none cursor-pointer shadow-inner">
-                {SORT_OPTIONS.map(o => (
-                  <option key={o.value} value={o.value} className="bg-[#0a0a14]">{o.label}</option>
-                ))}
-              </select>
-              <ChevronDown size={14} className="absolute right-4 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" />
-            </div>
-
-            {/* View toggle */}
-            <div className="hidden sm:flex items-center gap-1 p-1.5 bg-[#1a1625] rounded-xl border border-white/10 h-[46px]">
-              <button onClick={() => setViewMode('grid')} aria-label="Izgara görünümü"
-                className={`w-9 h-full flex items-center justify-center rounded-lg transition-all ${viewMode === 'grid' ? 'bg-purple-600 text-white shadow-md' : 'text-slate-500 hover:text-white'}`}>
-                <Grid3X3 size={16} />
-              </button>
-              <button onClick={() => setViewMode('list')} aria-label="Liste görünümü"
-                className={`w-9 h-full flex items-center justify-center rounded-lg transition-all ${viewMode === 'list' ? 'bg-purple-600 text-white shadow-md' : 'text-slate-500 hover:text-white'}`}>
-                <List size={16} />
-              </button>
-            </div>
-
-            {/* Desktop filter button */}
-            <button 
-              onClick={() => setFilterOpen(!filterOpen)}
-              className="hidden lg:flex items-center justify-center gap-2 py-3 px-6 rounded-xl bg-purple-600 text-white text-sm font-bold hover:bg-purple-500 transition-all relative shadow-lg shadow-purple-600/20"
-            >
-              <SlidersHorizontal size={16} /> Gelişmiş Filtre
-              {activeFilterCount > 0 && (
-                <span className="absolute -top-2 -right-2 w-6 h-6 rounded-full bg-red-500 text-white text-[10px] font-black flex items-center justify-center border-2 border-[#070511]">
-                  {activeFilterCount}
-                </span>
-              )}
-            </button>
-
-            {/* Mobile filter button */}
-            <button 
-              onClick={() => setMobileFilterOpen(true)}
-              className="lg:hidden flex-1 flex items-center justify-center gap-2 py-3 rounded-xl bg-purple-600 text-white text-sm font-bold hover:bg-purple-500 transition-all relative shadow-lg shadow-purple-600/20"
-            >
-              <SlidersHorizontal size={16} /> Gelişmiş Filtre
-              {activeFilterCount > 0 && (
-                <span className="absolute -top-2 -right-2 w-6 h-6 rounded-full bg-red-500 text-white text-[10px] font-black flex items-center justify-center border-2 border-[#070511]">
-                  {activeFilterCount}
-                </span>
-              )}
-            </button>
+          <div className="library-hero-art" aria-hidden="true">
+            <div className="library-art-orbit library-art-orbit-one" />
+            <div className="library-art-orbit library-art-orbit-two" />
+            <img className="library-art-back" src="/featured/jujutsu-kaisen.webp" alt="" />
+            <img className="library-art-front" src="/featured/one-piece.webp" alt="" />
+            <img className="library-art-side" src="/featured/solo-leveling.webp" alt="" />
+            <span className="library-art-badge"><Sparkles size={13} /> Yeni dünyalar</span>
           </div>
-        </div>
+        </section>
+
+        <section id="library-browser" className="library-browser" aria-label="Seri kütüphanesi">
+          <div className="library-search-row">
+            <label className="library-search">
+              <Search size={19} />
+              <input type="search" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Bir seri, tür veya hikâye ara..." aria-label="Seri arama" />
+              {search && <button type="button" onClick={() => setSearch('')} aria-label="Aramayı temizle"><X size={16} /></button>}
+              <kbd>⌕</kbd>
+            </label>
+            <div className="library-controls">
+              <label className="library-sort"><span>Sırala</span><select value={sortBy} onChange={(e) => setSortBy(e.target.value)} aria-label="Sıralama seçeneği">
+                {SORT_OPTIONS.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
+              </select><ChevronDown size={14} /></label>
+              <div className="library-view-toggle" aria-label="Görünüm seç">
+                <button onClick={() => setViewMode('grid')} aria-label="Kart görünümü" aria-pressed={viewMode === 'grid'} className={viewMode === 'grid' ? 'is-active' : ''}><Grid3X3 size={16} /></button>
+                <button onClick={() => setViewMode('list')} aria-label="Liste görünümü" aria-pressed={viewMode === 'list'} className={viewMode === 'list' ? 'is-active' : ''}><List size={17} /></button>
+              </div>
+              <button onClick={() => setFilterOpen(!filterOpen)} className="library-filter-button library-filter-desktop" aria-expanded={filterOpen}>
+                <SlidersHorizontal size={16} /> Filtrele {activeFilterCount > 0 && <b>{activeFilterCount}</b>}
+              </button>
+              <button onClick={() => setMobileFilterOpen(true)} className="library-filter-button library-filter-mobile">
+                <SlidersHorizontal size={16} /> Filtrele {activeFilterCount > 0 && <b>{activeFilterCount}</b>}
+              </button>
+            </div>
+          </div>
+          <div className="library-quick-row">
+            <span>Hızlı keşif</span>
+            {['Aksiyon', 'Fantastik', 'Macera', 'Romantik', 'Gizem', 'Dram'].map(genre => (
+              <button key={genre} onClick={() => toggleFilter(genre)} className={activeFilters.includes(genre) ? 'is-active' : ''}>{genre}</button>
+            ))}
+            {activeFilterCount > 0 && <button className="library-clear-quick" onClick={clearAllFilters}><X size={13} /> Temizle</button>}
+          </div>
+        </section>
 
         {/* Accordion Filter Panel (Desktop) */}
         <AnimatePresence>
@@ -442,25 +405,30 @@ export default function AllSeries() {
             )}
 
             {/* Results count */}
-            <div className="flex items-center justify-between mb-6 px-1">
-              <p className="text-xs text-slate-400 font-bold uppercase tracking-widest flex items-center gap-2">
-                <motion.span
+            <div className="library-results-head flex items-center justify-between mb-6 px-1">
+              <div>
+                <span className="library-section-label"><Compass size={13} /> KEŞFET</span>
+                <h2>Seriler</h2>
+                <p>İlgi alanına göre seç, yeni dünyalara dal.</p>
+              </div>
+              <span className="library-result-count">
+                <motion.b
                   key={filtered.length}
                   initial={{ opacity: 0, scale: 0.5 }}
                   animate={{ opacity: 1, scale: 1 }}
-                  className="inline-flex items-center justify-center px-2 py-0.5 bg-white/10 rounded text-white"
+                  className="inline-flex items-center justify-center"
                 >
                   {filtered.length}
-                </motion.span>
-                Sonuç
-              </p>
+                </motion.b>
+                sonuç
+              </span>
             </div>
 
             {/* Grid / List Render */}
             {viewMode === 'grid' ? (
-              <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6 gap-4">
+              <div className="library-grid grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6 gap-4">
                 <AnimatePresence mode="popLayout">
-                  {filtered.map((item, i) => (
+                  {filtered.slice(0, visibleCount).map((item, i) => (
                     <motion.div key={item.id} layout initial={{ opacity: 0, scale: 0.9 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0, scale: 0.9 }} transition={{ duration: 0.2 }}>
                       <SeriesCard item={item} idx={i} chapterCount={chapterCounts[String(item.id)] || 0} />
                     </motion.div>
@@ -470,7 +438,7 @@ export default function AllSeries() {
             ) : (
               <div className="space-y-3">
                 <AnimatePresence mode="popLayout">
-                  {filtered.map((item, i) => (
+                  {filtered.slice(0, visibleCount).map((item, i) => (
                     <motion.div key={item.id} layout initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, x: -10 }} transition={{ duration: 0.2 }}>
                       <SeriesListItem item={item} idx={i} chapterCount={chapterCounts[String(item.id)] || 0} />
                     </motion.div>
@@ -479,9 +447,17 @@ export default function AllSeries() {
               </div>
             )}
 
+            {filtered.length > visibleCount && (
+              <div className="flex justify-center mt-8">
+                <button onClick={() => setVisibleCount(n => n + 48)} className="px-6 py-3 rounded-xl bg-white/5 border border-white/10 text-white hover:bg-white/10">
+                  Daha fazla göster
+                </button>
+              </div>
+            )}
+
             {filtered.length === 0 && (
-              <div className="flex flex-col items-center justify-center py-24 text-center bg-[#1a1625]/30 rounded-2xl border border-white/5 border-dashed mt-4">
-                <Ghost size={64} className="text-slate-600 mb-6" />
+              <div className="library-empty flex flex-col items-center justify-center py-24 text-center bg-[#1a1625]/30 rounded-2xl border border-white/5 border-dashed mt-4">
+                <div className="library-empty-icon"><Ghost size={34} /></div>
                 <h3 className="text-2xl font-black text-white mb-3">Hiçbir sonuç bulunamadı</h3>
                 <p className="text-slate-400 text-sm mb-8 max-w-sm">
                   Seçtiğiniz filtrelere uygun bir seri eşleşmedi. Filtreleri daraltmayı veya aramayı değiştirmeyi deneyin.

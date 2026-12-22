@@ -3,26 +3,40 @@
  * All data lives in Supabase. Zero localStorage.
  * Real-time channels keep UI in sync globally.
  */
-import { createContext, useContext, useState, useCallback, useEffect, useMemo } from 'react';
+import { createContext, useContext, useState, useCallback, useEffect, useMemo, useRef } from 'react';
 import { supabase } from '../lib/supabaseClient';
+import { trackActivity } from '../lib/achievementService';
 import { insertWithFallback } from '../lib/notifications.js';
+import { isLocalPreview } from '../lib/localPreview.js';
+
+// Respect the server's row limit even when it is below the requested page size.
+async function fetchAllRows(makeQuery) {
+  const rows = [];
+  for (;;) {
+    const { data, error } = await makeQuery().range(rows.length, rows.length + 999);
+    if (error?.code === 'PGRST103' && rows.length) return rows;
+    if (error) throw error;
+    if (!data?.length) return rows;
+    rows.push(...data);
+  }
+}
+
+// The metadata view includes locked chapters without exposing page URLs.
+async function withChapterMetadata(run) {
+  try {
+    return await run('mahora_chapter_metadata');
+  } catch (error) {
+    if (!['PGRST205', '42P01'].includes(error.code)) throw error;
+    return run('chapters');
+  }
+}
 
 const AppContext = createContext(null);
 
 export function AppProvider({ children }) {
   const [loading,         setLoading]         = useState(true);
-  const [series,          setSeries]          = useState(() => {
-    try { 
-      const cached = localStorage.getItem('mahorapeak_series_cache'); 
-      const parsed = cached ? JSON.parse(cached) : null;
-      if (Array.isArray(parsed) && parsed.length > 0 && !parsed[0].slug) {
-         // Cache is from old version without slugs, invalidate it
-         localStorage.removeItem('mahorapeak_series_cache');
-         return [];
-      }
-      return Array.isArray(parsed) ? parsed : [];
-    } catch { return []; }
-  });
+  const [catalogError, setCatalogError] = useState(false);
+  const [series, setSeries] = useState([]);
   const [chapters,        setChapters]        = useState(() => {
     try {
       // Eski devasa 10MB önbelleği temizle (Mobile TBT kurtarma)
@@ -34,48 +48,68 @@ export function AppProvider({ children }) {
   });
   const [announcements,   setAnnouncements]   = useState([]);
   const [registeredUsers, setRegisteredUsers] = useState([]);
+  const [registeredUsersLoading, setRegisteredUsersLoading] = useState(false);
+  const [registeredUsersError, setRegisteredUsersError] = useState(null);
   const [maintenanceMode, setMaintenanceMode] = useState(() => {
-    try { return localStorage.getItem('mahorapeak_maintenance_mode') === 'true'; } catch { return false; }
+    try { return localStorage.getItem('mahorapeak_maintenance_mode') !== 'false'; } catch { return true; }
   });
   const [plans,           setPlans]           = useState([]);
 
+  const fullChapterLists = useRef(new Set());
+  const chapterRequests = useRef(new Map());
+  const loadSeriesChaptersRef = useRef(null);
+  const [chapterCounts, setChapterCounts] = useState({});
+
   const loadSeries = useCallback(async () => {
-    const { data, error } = await supabase
-      .from('series')
-      .select('*')
-      .order('is_trending', { ascending: false })
-      .order('reads_num',   { ascending: false });
-    if (error) throw error;
-    if (data) {
-      // Deduplicate series by title (case-insensitive) to prevent scraper dupes
-      const uniqueData = Array.from(new Map(data.map(item => [item.title?.toLowerCase().trim(), item])).values());
-      setSeries(uniqueData);
-      localStorage.setItem('mahorapeak_series_cache', JSON.stringify(uniqueData));
-    }
+    const data = await fetchAllRows(() => supabase.from('series').select('*').order('id'));
+    const uniqueData = Array.from(new Map(data.map(item => [item.id, item])).values());
+    setSeries(uniqueData);
+    // Avoid writing the entire catalogue to synchronous localStorage.
+    localStorage.removeItem('mahorapeak_series_cache');
   }, []);
 
-  // [PERFORMANS] Açılışta 11.000 bölümü döngüyle çekmek yerine en son 100 bölümü anında alıyoruz.
+  const loadChapterCounts = useCallback(async () => {
+    try {
+      const data = await fetchAllRows(() => supabase.from('mahora_chapter_counts')
+        .select('series_id, chapter_count').order('series_id'));
+      setChapterCounts(Object.fromEntries(data.map(row => [String(row.series_id), Number(row.chapter_count)])));
+      return;
+    } catch (error) {
+      if (!['PGRST205', '42P01'].includes(error.code)) throw error;
+    }
+    // Compatibility with installations that have not applied the migration.
+    const rows = await fetchAllRows(() => supabase.from('chapters').select('id, series_id').order('id'));
+    const counts = {};
+    for (const row of rows) {
+      const key = String(row.series_id);
+      counts[key] = (counts[key] || 0) + 1;
+    }
+    setChapterCounts(counts);
+  }, []);
+
   const loadChapters = useCallback(async () => {
     try {
-      const { data, error } = await supabase
-        .from('chapters')
-        .select('id, series_id, number, title, is_premium, created_at')
-        .order('created_at', { ascending: false })
-        .limit(100);
-
-      if (error) throw error;
-
-      if (data && data.length > 0) {
-        const grouped = data.reduce((acc, ch) => {
-          const key = String(ch.series_id);
-          if (!acc[key]) acc[key] = [];
-          acc[key].push(ch);
-          return acc;
-        }, {});
-        setChapters(prev => ({ ...prev, ...grouped }));
-      }
+      const data = await withChapterMetadata(async table => {
+        const { data, error } = await supabase.from(table)
+          .select('id, series_id, number, title, is_premium, created_at')
+          .order('created_at', { ascending: false }).order('id', { ascending: false }).limit(100);
+        if (error) throw error;
+        return data || [];
+      });
+      const grouped = data.reduce((acc, ch) => {
+        const key = String(ch.series_id);
+        (acc[key] ||= []).push(ch);
+        return acc;
+      }, {});
+      setChapters(prev => {
+        const next = { ...prev };
+        for (const [key, list] of Object.entries(grouped)) {
+          if (!fullChapterLists.current.has(key)) next[key] = list;
+        }
+        return next;
+      });
     } catch (err) {
-      console.warn('[AppCtx] Son bölümler yüklenirken uyarı:', err.message);
+      console.warn('[AppCtx] Son bölümler yüklenemedi:', err.message);
     }
   }, []);
 
@@ -89,12 +123,30 @@ export function AppProvider({ children }) {
     if (data) setAnnouncements(data);
   }, []);
 
+  // Only the admin screen requests the complete profile directory.
   const loadProfiles = useCallback(async () => {
-    const { data } = await supabase
-      .from('profiles')
-      .select('*')
-      .order('created_at', { ascending: false });
-    if (data) setRegisteredUsers(data);
+    setRegisteredUsersLoading(true);
+    setRegisteredUsersError(null);
+    try {
+      const data = await fetchAllRows(() => supabase.rpc('mahora_admin_profiles').order('id'));
+      setRegisteredUsers(data);
+      return data;
+    } catch (error) {
+      setRegisteredUsersError(error);
+      throw error;
+    } finally {
+      setRegisteredUsersLoading(false);
+    }
+  }, []);
+
+  const searchProfiles = useCallback(async (query) => {
+    const term = String(query || '').trim();
+    if (term.length < 2) return [];
+    const { data, error } = await supabase.from('mahora_public_profiles')
+      .select('id, username, avatar_url, role')
+      .ilike('username', `%${term.replace(/[%_\\]/g, '')}%`).limit(30);
+    if (error) throw error;
+    return data || [];
   }, []);
 
   const loadMaintenance = useCallback(async () => {
@@ -137,25 +189,22 @@ export function AppProvider({ children }) {
     };
 
     const boot = async () => {
+      setLoading(true);
+      // Only the catalogue blocks the home page. Other data loads independently.
+      fetchWithRetry(loadAnnouncements);
+      fetchWithRetry(loadMaintenance);
+      fetchWithRetry(loadPlans);
       try {
-        setLoading(true);
-        // Sadece çekirdek verileri (Seriler, Duyurular, Bakım Modu) blocking olarak çekiyoruz.
-        // Bölümler (Chapters) arka planda yüklenecek, bu sayede uygulama anında açılacak.
-        await Promise.all([
-          fetchWithRetry(loadSeries),
-          fetchWithRetry(loadAnnouncements),
-          fetchWithRetry(loadMaintenance),
-          fetchWithRetry(loadPlans),
-        ]);
-        
-        // Arka plan yüklemeleri (Non-blocking)
-        loadChapters().catch(err => console.warn('[AppCtx] Bölümler arka planda yüklenirken hata:', err.message));
-        loadProfiles().catch(err => console.warn('[AppCtx] Profiller yüklenemedi:', err.message));
-      } catch (err) {
-        console.error("[AppContext] Bootstrap Hatası:", err);
+        await loadSeries();
+        setCatalogError(false);
+      } catch (error) {
+        console.warn('[AppCtx] Katalog yüklenemedi:', error.message);
+        setCatalogError(true);
       } finally {
         setLoading(false);
       }
+      loadChapters();
+      loadChapterCounts().catch(error => console.warn('[AppCtx] Bölüm sayıları yüklenemedi:', error.message));
     };
 
     boot();
@@ -163,14 +212,27 @@ export function AppProvider({ children }) {
     // ── Real-time channels ─────────────────────────────────────────────
     const channel = supabase
       .channel('mahorapeak-global')
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'series' },
-        () => loadSeries())
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'chapters' },
-        () => loadChapters())
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'series' }, payload => {
+        setSeries(prev => {
+          if (payload.eventType === 'DELETE') return prev.filter(s => s.id !== payload.old.id);
+          const row = payload.new;
+          if (!row?.id) return prev;
+          return prev.some(s => s.id === row.id)
+            ? prev.map(s => s.id === row.id ? { ...s, ...row } : s)
+            : [...prev, row];
+        });
+      })
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'chapters' }, payload => {
+        loadChapters();
+        loadChapterCounts().catch(error => console.warn('[AppCtx]', error.message));
+        const key = String(payload.new?.series_id || payload.old?.series_id || '');
+        if (fullChapterLists.current.has(key)) {
+          fullChapterLists.current.delete(key);
+          loadSeriesChaptersRef.current?.(key);
+        }
+      })
       .on('postgres_changes', { event: '*', schema: 'public', table: 'announcements' },
         () => loadAnnouncements())
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'profiles' },
-        () => loadProfiles())
       .on('postgres_changes', { event: '*', schema: 'public', table: 'pricing_plans' },
         () => loadPlans())
       .on('postgres_changes', { event: '*', schema: 'public', table: 'site_config' },
@@ -184,19 +246,19 @@ export function AppProvider({ children }) {
       .subscribe();
 
     return () => { supabase.removeChannel(channel); };
-  }, [loadSeries, loadChapters, loadAnnouncements, loadProfiles, loadMaintenance, loadPlans]);
+  }, [loadSeries, loadChapters, loadChapterCounts, loadAnnouncements, loadMaintenance, loadPlans]);
 
   // ── Maintenance ──────────────────────────────────────────────────────
   const toggleMaintenance = useCallback(async (enabled) => {
+    if (isLocalPreview) throw new Error('Bakım modu yerel önizlemede değiştirilemez.');
     const { error } = await supabase
       .from('site_config')
       .upsert({ key: 'maintenance', value: { enabled }, updated_at: new Date().toISOString() },
                 { onConflict: 'key' });
-    if (error) console.error('[AppCtx] Bakım modu güncellenemedi:', error.message);
-    else {
-      setMaintenanceMode(enabled);
-      localStorage.setItem('mahorapeak_maintenance_mode', String(enabled));
-    }
+    if (error) throw error;
+    setMaintenanceMode(enabled);
+    localStorage.setItem('mahorapeak_maintenance_mode', String(enabled));
+    return enabled;
   }, []);
 
   // ── Chapters ─────────────────────────────────────────────────────────
@@ -208,21 +270,23 @@ export function AppProvider({ children }) {
   const loadSeriesChapters = useCallback(async (seriesId) => {
     if (!seriesId) return [];
     const key = String(seriesId);
-    if (chapters[key] && chapters[key].length > 1) {
-      return chapters[key];
-    }
-    const { data, error } = await supabase
-      .from('chapters')
+    if (fullChapterLists.current.has(key)) return null;
+    if (chapterRequests.current.has(key)) return chapterRequests.current.get(key);
+    const request = withChapterMetadata(table => fetchAllRows(() => supabase.from(table)
       .select('id, series_id, number, title, is_premium, created_at')
-      .eq('series_id', seriesId)
-      .order('number', { ascending: false });
-
-    if (!error && data) {
-      setChapters(prev => ({ ...prev, [key]: data }));
-      return data;
-    }
-    return chapters[key] || [];
-  }, [chapters]);
+      .eq('series_id', seriesId).order('number', { ascending: false }).order('id')))
+      .then(data => {
+        fullChapterLists.current.add(key);
+        setChapters(prev => ({ ...prev, [key]: data }));
+        return data;
+      }).catch(error => {
+        console.warn('[AppCtx] Bölümler yüklenemedi:', error.message);
+        return [];
+      }).finally(() => chapterRequests.current.delete(key));
+    chapterRequests.current.set(key, request);
+    return request;
+  }, []);
+  loadSeriesChaptersRef.current = loadSeriesChapters;
 
   const addChapter = useCallback(async (seriesId, { number, title, pages = [], isPremium = false }) => {
     const { data, error } = await supabase
@@ -417,6 +481,7 @@ export function AppProvider({ children }) {
       chapter_num: cNum,
       is_spoiler:  isSpoiler || false
     }]);
+    if (!error) trackActivity(userId, 'comment');
     return { error };
   }, []);
 
@@ -431,9 +496,9 @@ export function AppProvider({ children }) {
       setRegisteredUsers(prev => prev.map(u => u.id === userId ? { ...u, ...updates } : u));
 
       // 2. Veritabanını Güncelle
-      const { data, error, status } = await supabase.from('profiles').update(updates).eq('id', userId).select();
+      const { data, error, status } = await supabase.from('profiles').update(updates).eq('id', userId).select('id');
       
-      console.log(`[AppCtx] DB Update Status: ${status}`, updates);
+
 
       if (error) {
         console.error('[AppCtx] Profil güncellenirken hata:', error.message);
@@ -453,16 +518,25 @@ export function AppProvider({ children }) {
   }, [loadProfiles]);
 
   const deleteProfile = useCallback(async (userId) => {
-    await supabase.from('profiles').delete().eq('id', userId);
+    if (isLocalPreview) throw new Error('Yerel önizleme salt okunur. Profil silme canlı yönetim panelinde yapılır.');
+    const { data, error } = await supabase.from('profiles').delete().eq('id', userId).select('id');
+    if (error) throw error;
+    if (!data?.length) throw new Error('Profil silinemedi; yönetici yetkisini ve veritabanı politikasını kontrol edin.');
+    setRegisteredUsers(previous => previous.filter(profile => profile.id !== userId));
   }, []);
 
   // ── Derived ──────────────────────────────────────────────────────────
   const sortedSeries = useMemo(() =>
-    series.filter(s => !s.is_deleted),
+    series.filter(s => !s.is_deleted).sort((a, b) => Number(Boolean(b.is_trending)) - Number(Boolean(a.is_trending)) || (b.reads_num || 0) - (a.reads_num || 0) || Number(a.id) - Number(b.id)),
   [series]);
 
   const value = {
     loading,
+    catalogError,
+    retryCatalog: async () => {
+      try { await loadSeries(); setCatalogError(false); }
+      catch (error) { console.warn('[AppCtx]', error.message); setCatalogError(true); }
+    },
     supabase,
     maintenanceMode,
     toggleMaintenance,
@@ -492,7 +566,11 @@ export function AppProvider({ children }) {
     deleteComment,
     // Users
     registeredUsers,
+    registeredUsersLoading,
+    registeredUsersError,
     loadProfiles,
+    searchProfiles,
+    chapterCounts,
     updateProfile,
     deleteProfile,
     // Plans

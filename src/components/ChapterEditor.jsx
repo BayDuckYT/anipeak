@@ -14,55 +14,14 @@ import {
   FileImage, Save, Layers, ImageIcon, Check, RotateCcw, Monitor, Edit3
 } from 'lucide-react';
 import { useApp } from '../context/AppContext.jsx';
+import { uploadAdminImage } from '../lib/imageService.js';
 
 // ── Unique ID generator
 let _uid = 0;
 const uid = () => `pg-${++_uid}-${Math.random().toString(36).slice(2, 7)}`;
 
-// ImgBB Key Pool (Mühürlendi!)
-const IMGBB_KEYS = [
-  "f86ef28239e9e9c876182dcbab114489",
-  "61aac4bb998738d36994eb94bec61b3d",
-  "c8aa007b2512bd5b4a97925acf9212a8"
-];
-let currentKeyIndex = 0;
-
-const uploadToImgBB = async (base64Image) => {
-  let attempts = 0;
-  console.log(`[ImgBB-Editor] Başlatıldı, Havuz: ${IMGBB_KEYS.length}`);
-  
-  while (attempts < IMGBB_KEYS.length) {
-    const key = IMGBB_KEYS[currentKeyIndex];
-    try {
-      const formData = new FormData();
-      const base64Content = base64Image.split(',')[1];
-      formData.append('image', base64Content);
-      
-      const response = await fetch(`https://api.imgbb.com/1/upload?key=${key}`, {
-        method: 'POST',
-        body: formData
-      });
-      
-      const result = await response.json();
-      if (result.success) {
-        console.log(`[ImgBB-Editor-OK] Anahtar ${currentKeyIndex + 1} başarılı.`);
-        return result.data.url;
-      }
-      
-      console.warn(`[ImgBB-Editor-HATA] Anahtar ${currentKeyIndex + 1} reddetti:`, result.error?.message);
-      currentKeyIndex = (currentKeyIndex + 1) % IMGBB_KEYS.length;
-      attempts++;
-    } catch (err) {
-      console.error(`[ImgBB-Editor-KRİTİK] Anahtar ${currentKeyIndex + 1} ağ hatası:`, err.message);
-      currentKeyIndex = (currentKeyIndex + 1) % IMGBB_KEYS.length;
-      attempts++;
-    }
-  }
-  throw new Error('Tüm API anahtarları tükendi! Detaylar için F12 (Konsol) açın.');
-};
-
-const compressImage = (file, maxWidth = 1200, quality = 0.7) => {
-  return new Promise((resolve) => {
+const compressImage = (file, maxWidth = 1600, quality = 0.78) => {
+  return new Promise((resolve, reject) => {
     const reader = new FileReader();
     reader.readAsDataURL(file);
     reader.onload = (event) => {
@@ -81,10 +40,17 @@ const compressImage = (file, maxWidth = 1200, quality = 0.7) => {
         canvas.width = width;
         canvas.height = height;
         const ctx = canvas.getContext('2d');
+        if (!ctx) return reject(new Error('Görsel dönüştürülemedi.'));
         ctx.drawImage(img, 0, 0, width, height);
-        resolve(canvas.toDataURL('image/jpeg', quality));
+        canvas.toBlob((blob) => {
+          if (!blob) return reject(new Error('Görsel sıkıştırılamadı.'));
+          const name = `${file.name.replace(/\.[^.]+$/, '') || 'chapter-page'}.jpg`;
+          resolve(new File([blob], name, { type: 'image/jpeg' }));
+        }, 'image/jpeg', quality);
       };
+      img.onerror = () => reject(new Error('Görsel dosyası açılamadı.'));
     };
+    reader.onerror = () => reject(new Error('Görsel dosyası okunamadı.'));
   });
 };
 
@@ -332,7 +298,8 @@ export default function ChapterEditor({ seriesList = [], showToast = () => {} })
       
       const uploadedPages = await Promise.all(imageFiles.map(async (file) => {
         const compressed = await compressImage(file);
-        const url = await uploadToImgBB(compressed);
+        const url = await uploadAdminImage(compressed, 'chapter-page');
+        if (!url) throw new Error('Görsel Supabase Storage’a yüklenemedi. Depolama izinlerini kontrol edin.');
         return {
           id: uid(),
           name: file.name,
@@ -345,7 +312,7 @@ export default function ChapterEditor({ seriesList = [], showToast = () => {} })
       showToast(`✅ ${imageFiles.length} sayfa başarıyla buluta yüklendi!`, 'success');
     } catch (err) {
       console.error("Bulut yükleme hatası:", err);
-      showToast('Görseller buluta aktarılamadı. Lütfen API anahtarını kontrol edin.', 'error');
+      showToast(err.message || 'Görseller buluta aktarılamadı. Depolama ayarlarını kontrol edin.', 'error');
     }
   }, [showToast]);
 
@@ -381,11 +348,12 @@ export default function ChapterEditor({ seriesList = [], showToast = () => {} })
     try {
       showToast('Görsel buluta yükleniyor...', 'info');
       const compressed = await compressImage(file);
-      const url = await uploadToImgBB(compressed);
+      const url = await uploadAdminImage(compressed, 'chapter-page');
+      if (!url) throw new Error('Görsel Supabase Storage’a yüklenemedi.');
       setPages(prev => prev.map(p => p.id === id ? { ...p, url, name: file.name } : p));
       showToast('Sayfa başarıyla buluta yüklendi.', 'success');
     } catch (err) {
-      showToast('Bulut yükleme hatası!', 'error');
+      showToast(err.message || 'Bulut yükleme hatası!', 'error');
     }
   }, [showToast]);
 

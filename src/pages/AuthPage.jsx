@@ -55,7 +55,7 @@ export default function AuthPage() {
     setError('');
 
     if (tab === 'forgot') {
-      if (form.email.length < 3) { setError('Geçerli bir kullanıcı adı veya e-posta girin.'); return; }
+      if (form.email.length < 3) { setError('Geçerli bir e-posta adresi girin.'); return; }
       setLoading(true);
       try {
         const result = await resetPassword(form.email);
@@ -96,7 +96,7 @@ export default function AuthPage() {
 
     // Validation
     if (tab === 'register' && !form.email.includes('@')) { setError('Kayıt olmak için geçerli bir e-posta girin.'); return; }
-    if (tab === 'login' && form.email.length < 3) { setError('Geçerli bir e-posta veya kullanıcı adı girin.'); return; }
+    if (tab === 'login' && form.email.trim().length < 3) { setError('Kullanıcı adı veya e-posta girin.'); return; }
     if (form.password.length < 6) { setError('Şifre en az 6 karakter olmalı.'); return; }
     if (tab === 'register' && form.password !== form.password2) { setError('Şifreler eşleşmiyor.'); return; }
     if (tab === 'register' && form.username.length < 3) { setError('Kullanıcı adı en az 3 karakter.'); return; }
@@ -537,15 +537,16 @@ export default function AuthPage() {
               {tab !== 'verify_otp' && tab !== 'verify_register_otp' && (
                 <div className="space-y-1">
                   <label className="block text-xs font-medium text-slate-300">
-                    {tab === 'login' || tab === 'forgot' ? 'E-posta adresin veya kullanıcı adın' : 'E-posta adresin'}
+                    {tab === 'login' ? 'Kullanıcı adı veya e-posta' : 'E-posta adresin'}
                   </label>
                   <input
                     name="email"
                     value={form.email}
                     onChange={handleChange}
-                    type={tab === 'login' || tab === 'forgot' ? 'text' : 'email'}
+                    type={tab === 'login' ? 'text' : 'email'}
+                    autoComplete={tab === 'login' ? 'username' : 'email'}
                     required
-                    placeholder="E-posta adresin"
+                    placeholder={tab === 'login' ? 'Kullanıcı adın veya e-posta adresin' : 'E-posta adresin'}
                     className="w-full bg-[#1b1532]/90 border border-purple-500/25 focus:border-purple-400 rounded-xl px-4 py-3 text-sm text-white placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-purple-500/30 transition-all shadow-inner"
                   />
                 </div>

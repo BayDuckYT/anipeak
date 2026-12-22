@@ -1,0 +1,34 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" fill="none">
+  <title>MahoraPeak M amblemi</title>
+  <defs>
+    <linearGradient id="metal" x1="55" y1="89" x2="457" y2="405" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#E5C5FF"/>
+      <stop offset=".18" stop-color="#9B4BFF"/>
+      <stop offset=".45" stop-color="#5A20C4"/>
+      <stop offset=".73" stop-color="#278FEA"/>
+      <stop offset="1" stop-color="#89F1FF"/>
+    </linearGradient>
+    <linearGradient id="edge" x1="109" y1="107" x2="397" y2="394" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#F1D9FF"/>
+      <stop offset=".48" stop-color="#8D57FF"/>
+      <stop offset="1" stop-color="#92F5FF"/>
+    </linearGradient>
+    <filter id="glow" x="15" y="20" width="482" height="472" color-interpolation-filters="sRGB" filterUnits="userSpaceOnUse">
+      <feGaussianBlur stdDeviation="11"/>
+    </filter>
+  </defs>
+
+  <path d="M54 407 102 69l68 45 86 167 86-167 68-45 48 338-76-20-24-214-78 233h-48l-78-233-24 214-76 20Z"
+        stroke="#8D45FF" stroke-opacity=".45" stroke-width="23" filter="url(#glow)"/>
+  <path d="M54 407 102 69l68 45 86 167 86-167 68-45 48 338-76-20-24-214-78 233h-48l-78-233-24 214-76 20Z"
+        fill="#0D0A1B" stroke="#11101E" stroke-width="15" stroke-linejoin="miter"/>
+  <path d="M54 407 102 69l68 45 86 167 86-167 68-45 48 338-76-20-24-214-78 233h-48l-78-233-24 214-76 20Z"
+        fill="url(#metal)" stroke="url(#edge)" stroke-width="5" stroke-linejoin="miter"/>
+
+  <path d="m80 384 37-268 35 24m280 244-37-268-35 24M137 186l47 144m191-144-47 144"
+        stroke="#F4E9FF" stroke-opacity=".55" stroke-width="3" stroke-linecap="round"/>
+  <path d="m256 254 7 15 16 7-16 7-7 16-7-16-16-7 16-7 7-15Z"
+        fill="#F7EDFF" stroke="#7138C9" stroke-width="3" stroke-linejoin="round"/>
+  <circle cx="256" cy="276" r="4" fill="#66E8FF"/>
+  <path d="m54 407-22 32 54-16m372-16 22 32-54-16" stroke="url(#edge)" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

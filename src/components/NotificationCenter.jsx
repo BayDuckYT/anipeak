@@ -18,6 +18,7 @@ import { getOptimizedImage, handleImageError } from '../utils/imageOpt.js';
 export default function NotificationCenter({ onClose, onAuthOpen }) {
   const [activeTab, setActiveTab] = useState('all');
   const [hoveredId, setHoveredId] = useState(null);
+  const [unreadOnly, setUnreadOnly] = useState(false);
 
   const {
     user,
@@ -36,8 +37,8 @@ export default function NotificationCenter({ onClose, onAuthOpen }) {
   // Tab filter
   const currentTabDef = NOTIF_TABS.find((t) => t.id === activeTab) || NOTIF_TABS[0];
   const filteredNotifications = useMemo(() => {
-    return notifications.filter(currentTabDef.match);
-  }, [notifications, currentTabDef]);
+    return notifications.filter(currentTabDef.match).filter(n => !unreadOnly || !n.read);
+  }, [notifications, currentTabDef, unreadOnly]);
 
   const groups = useMemo(() => {
     return groupByDay(filteredNotifications);
@@ -78,7 +79,7 @@ export default function NotificationCenter({ onClose, onAuthOpen }) {
   };
 
   return (
-    <div className="w-[min(26rem,calc(100vw-1.5rem))] flex flex-col max-h-[82vh] overflow-hidden rounded-3xl bg-[#0a0718]/95 backdrop-blur-2xl border border-white/10 shadow-[0_24px_70px_rgba(0,0,0,0.85)] text-slate-200">
+    <div className="mp-notification-center w-[min(26rem,calc(100vw-1.5rem))] flex flex-col max-h-[82vh] overflow-hidden rounded-3xl bg-[#0a0718]/95 backdrop-blur-2xl border border-white/10 shadow-[0_24px_70px_rgba(0,0,0,0.85)] text-slate-200">
       {/* ── Üst Başlık & Aksiyonlar ── */}
       <div className="px-5 pt-4 pb-3 border-b border-white/8 bg-white/[0.02]">
         <div className="flex items-center justify-between gap-3">
@@ -116,7 +117,7 @@ export default function NotificationCenter({ onClose, onAuthOpen }) {
               )}
               <button
                 type="button"
-                onClick={clearAllNotifications}
+                onClick={() => { if (window.confirm('Tüm bildirimler silinsin mi?')) clearAllNotifications(); }}
                 className="p-1.5 rounded-lg text-slate-400 hover:text-red-400 hover:bg-red-500/10 transition-colors"
                 title="Tümünü temizle"
                 aria-label="Tümünü temizle"
@@ -127,6 +128,9 @@ export default function NotificationCenter({ onClose, onAuthOpen }) {
           )}
         </div>
 
+        {user && <button type="button" className="mp-notif-unread" aria-pressed={unreadOnly} onClick={() => setUnreadOnly(v => !v)}>
+          <CheckCheck size={14} /> Yalnızca okunmamış
+        </button>}
         {/* ── Sekmeler ── */}
         {user && (
           <div className="flex items-center gap-1 mt-3 p-1 rounded-xl bg-black/40 border border-white/5">
@@ -227,6 +231,9 @@ export default function NotificationCenter({ onClose, onAuthOpen }) {
                       key={n.id}
                       onMouseEnter={() => setHoveredId(n.id)}
                       onMouseLeave={() => setHoveredId(null)}
+                      tabIndex={0}
+                      role="button"
+                      onKeyDown={e => { if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); handleItemClick(n); } }}
                       onClick={() => handleItemClick(n)}
                       className={`relative flex items-start gap-3 px-5 py-3.5 transition-all cursor-pointer group ${
                         !n.read
@@ -343,7 +350,7 @@ export default function NotificationCenter({ onClose, onAuthOpen }) {
                             {!n.pinned && (
                               <button
                                 type="button"
-                                onClick={() => dismissNotification(n.id)}
+                                onClick={(e) => { e.stopPropagation(); dismissNotification(n.id); }}
                                 className="p-1 rounded text-slate-400 hover:text-red-400 hover:bg-red-500/10 transition-colors"
                                 title="Kaldır"
                               >

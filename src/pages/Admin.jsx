@@ -18,6 +18,8 @@ import AdminSchedulePanel from '../components/admin/AdminSchedulePanel.jsx';
 import AdminSupportDesk from '../components/admin/AdminSupportDesk.jsx';
 import { ERROR_DICTIONARY } from '../utils/errorDictionary.js';
 import { uploadAdminImage } from '../lib/imageService';
+import { isLocalPreview } from '../lib/localPreview.js';
+import './admin-shell.css';
 
 // ── RBAC Map ──────────────────────────────────────────────────────────────────
 export const ADMIN_ROLES = {
@@ -92,15 +94,6 @@ const ALL_NAV = [
   { id: 'trash', label: 'Çöp Kutusu', icon: Trash2 },
   { id: 'moderation', label: 'Moderasyon', icon: ShieldAlert },
 ];
-
-// ImgBB Key Pool (Mühürlendi!)
-const IMGBB_KEYS = [
-  'f86ef28239e9e9c876182dcbab114489',
-  '61aac4bb998738d36994eb94bec61b3d',
-  'c8aa007b2512bd5b4a97925acf9212a8'
-];
-console.log("[SYSTEM] ImgBB Anahtarları Hazır (Hardcoded):", IMGBB_KEYS.length);
-let currentKeyIndex = 0;
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Sub-component: MetricCard
@@ -290,66 +283,6 @@ function QuickAddForm({ seriesList, showToast }) {
     title: '', cover: '', hero_bg: '', description: '', genre: 'Aksiyon', status: 'Devam Ediyor',
   });
 
-  const compressToBase64 = (file) => new Promise((resolve, reject) => {
-    console.log(`[PROCESS] Sıkıştırma başladı: ${file.name} (${(file.size / 1024).toFixed(1)} KB)`);
-    const reader = new FileReader();
-    reader.readAsDataURL(file);
-    reader.onerror = (e) => reject(new Error("Dosya okuma hatası!"));
-    reader.onload = (e) => {
-      const img = new Image();
-      img.src = e.target.result;
-      img.onerror = () => reject(new Error("Görsel formatı bozuk veya yüklenemedi!"));
-      img.onload = () => {
-        try {
-          const canvas = document.createElement('canvas');
-          const maxW = 1200;
-          let { width: w, height: h } = img;
-          if (w > maxW) { h = (maxW / w) * h; w = maxW; }
-          canvas.width = w; canvas.height = h;
-          const ctx = canvas.getContext('2d');
-          ctx.drawImage(img, 0, 0, w, h);
-          const b64 = canvas.toDataURL('image/jpeg', 0.8);
-          console.log(`[PROCESS] Sıkıştırma tamam: ${file.name} -> ${(b64.length / 1024).toFixed(1)} KB`);
-          resolve(b64);
-        } catch (err) {
-          reject(new Error("Canvas işleme hatası: " + err.message));
-        }
-      };
-    };
-  });
-
-  const uploadToImgBB = async (base64, fileName) => {
-    let attempts = 0;
-    while (attempts < IMGBB_KEYS.length) {
-      const key = IMGBB_KEYS[currentKeyIndex];
-      try {
-        console.log(`[UPLOAD] ${fileName} gönderiliyor (Key: ${currentKeyIndex + 1})`);
-        const form = new FormData();
-        form.append('image', base64.split(',')[1]);
-
-        const res = await fetch(`https://api.imgbb.com/1/upload?key=${key}`, {
-          method: 'POST',
-          body: form
-        });
-        const json = await res.json();
-
-        if (json.success) {
-          console.log(`[UPLOAD-OK] ${fileName} yüklendi: ${json.data.url}`);
-          return json.data.url;
-        }
-
-        console.warn(`[UPLOAD-HATA] Key ${currentKeyIndex + 1} reddetti:`, json.error?.message);
-        currentKeyIndex = (currentKeyIndex + 1) % IMGBB_KEYS.length;
-        attempts++;
-      } catch (err) {
-        console.error(`[UPLOAD-KRİTİK] Key ${currentKeyIndex + 1} ağ hatası:`, err.message);
-        currentKeyIndex = (currentKeyIndex + 1) % IMGBB_KEYS.length;
-        attempts++;
-      }
-    }
-    throw new Error('Tüm ImgBB anahtarları tükendi. F12 konsoluna bakınız.');
-  };
-
   const handleFileSelect = async (e, target) => {
     const files = Array.from(e.target.files);
     if (!files.length) return;
@@ -359,16 +292,9 @@ function QuickAddForm({ seriesList, showToast }) {
       const urls = [];
 
       for (const file of files) {
-        if (target === 'pages') {
-          // Bölüm sayfaları çok yer kapladığı için ImgBB'ye yüklenmeye devam etmeli
-          const b64 = await compressToBase64(file);
-          const url = await uploadToImgBB(b64, file.name);
-          urls.push(url);
-        } else {
-          // Kapak ve Hero görselleri daha güvenilir olan Supabase'e yüklenmeli
-          const url = await uploadAdminImage(file, target);
-          if (url) urls.push(url);
-        }
+        const url = await uploadAdminImage(file, target === 'pages' ? 'chapter-page' : target);
+        if (!url) throw new Error('Görsel yüklenemedi. Depolama ayarlarını kontrol edin.');
+        urls.push(url);
       }
 
       if (target === 'pages') {
@@ -711,12 +637,21 @@ function TicketsPanel({ showToast }) {
 // ─────────────────────────────────────────────────────────────────────────────
 function UsersPanel({ showToast }) {
   const { calculateTitle, getLevelInfo } = useAuth();
-  const { registeredUsers, loadProfiles, updateProfile, deleteProfile } = useApp();
+  const { registeredUsers, registeredUsersLoading, registeredUsersError, loadProfiles, updateProfile, deleteProfile } = useApp();
   const [search, setSearch] = useState('');
   const [editingUser, setEditingUser] = useState(null);
   const [confirmDelete, setConfirmDelete] = useState(null);
   const [filterRole, setFilterRole] = useState('All');
   const [isSavingUser, setIsSavingUser] = useState(false);
+
+  const refreshUsers = async () => {
+    try {
+      await loadProfiles();
+      showToast('Kullanıcı listesi yenilendi.', 'success');
+    } catch (error) {
+      showToast(error?.message || 'Kullanıcı listesi yüklenemedi.', 'error');
+    }
+  };
 
   const filtered = registeredUsers.filter(u => {
     const matchesSearch = (u.username || '').toLowerCase().includes(search.toLowerCase()) ||
@@ -735,7 +670,11 @@ function UsersPanel({ showToast }) {
           </h2>
           <p className="text-slate-500 font-medium mt-1">Platformdaki tüm savaşçıların kayıtları burada tutulur.</p>
         </div>
-        <div className="flex gap-4">
+        <div className="flex flex-wrap items-center gap-3">
+          <button onClick={refreshUsers} disabled={registeredUsersLoading}
+            className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-white/10 bg-white/[0.04] px-4 text-xs font-bold text-slate-200 hover:border-purple-300/30 hover:bg-purple-400/10 disabled:cursor-wait disabled:opacity-60">
+            <RefreshCw size={15} className={registeredUsersLoading ? 'animate-spin' : ''} /> Yenile
+          </button>
           <div className="px-5 py-3 glass border border-blue-500/20 rounded-2xl flex flex-col">
             <span className="text-[10px] font-black text-blue-400 uppercase tracking-widest mb-1">Toplam Üye</span>
             <span className="text-2xl font-black text-white leading-none">{registeredUsers.length}</span>
@@ -748,6 +687,25 @@ function UsersPanel({ showToast }) {
           </div>
         </div>
       </div>
+
+      {registeredUsersError && (
+        <div role="alert" className="flex items-start gap-3 rounded-2xl border border-amber-300/20 bg-amber-300/[0.06] p-4 text-sm text-amber-100">
+          <AlertCircle size={18} className="mt-0.5 shrink-0 text-amber-300" />
+          <div>
+            <p className="font-bold">Kullanıcı dizini yüklenemedi.</p>
+            <p className="mt-1 text-xs leading-relaxed text-amber-100/70">
+              {['PGRST202', 'PGRST205', '42P01'].includes(registeredUsersError.code)
+                ? 'Supabase şeması eksik görünüyor. Projedeki 20261213000300_profile_privacy.sql migration’ı uygulanınca yönetici kullanıcı listesi açılır.'
+                : registeredUsersError.message || 'Bağlantıyı kontrol edip listeyi yenileyin.'}
+            </p>
+          </div>
+        </div>
+      )}
+      {isLocalPreview && (
+        <div className="rounded-2xl border border-sky-300/15 bg-sky-300/[0.045] px-4 py-3 text-xs leading-relaxed text-sky-100/75">
+          Yerel önizleme salt okunur: kullanıcılar görüntülenebilir; rol, profil, şifre ve silme değişiklikleri canlı yönetim ortamında yapılır.
+        </div>
+      )}
 
       {/* ── FILTERS & SEARCH ── */}
       <div className="glass border border-white/8 rounded-2xl p-4 flex flex-col md:flex-row items-center gap-4 justify-between">
@@ -775,6 +733,24 @@ function UsersPanel({ showToast }) {
       </div>
 
       {/* ── USERS GRID ── */}
+      {registeredUsersLoading && registeredUsers.length === 0 ? (
+        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-5" aria-label="Kullanıcılar yükleniyor">
+          {Array.from({ length: 6 }, (_, index) => <div key={index} className="admin-user-skeleton" />)}
+        </div>
+      ) : registeredUsersError ? (
+        <div className="admin-empty-state" role="alert">
+          <AlertCircle size={28} />
+          <h3>Kullanıcı listesi alınamadı</h3>
+          <p>Supabase şemasını ve yönetici yetkisini kontrol edin. Liste yeniden yüklenebilir.</p>
+          <button type="button" onClick={refreshUsers} className="admin-inline-action" disabled={registeredUsersLoading}><RefreshCw size={14} /> Yeniden dene</button>
+        </div>
+      ) : !registeredUsersLoading && filtered.length === 0 ? (
+        <div className="admin-empty-state">
+          <Users size={28} />
+          <h3>{search || filterRole !== 'All' ? 'Eşleşen kullanıcı yok' : 'Henüz kullanıcı yüklenmedi'}</h3>
+          <p>Arama ve rol filtresini değiştirin ya da listeyi yenileyin.</p>
+        </div>
+      ) : (
       <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-6">
         <AnimatePresence>
           {filtered.map((u, i) => {
@@ -835,18 +811,26 @@ function UsersPanel({ showToast }) {
                   <div className="mt-auto flex items-center justify-end gap-2 border-t border-white/5 pt-4">
                     {confirmDelete === u.id ? (
                       <div className="flex items-center gap-2 w-full">
-                        <button onClick={async () => { await deleteProfile(u.id); setConfirmDelete(null); showToast('Kullanıcı sistemden silindi', 'error'); }}
-                          className="flex-1 py-2 bg-red-500/20 text-red-400 border border-red-500/30 rounded-xl text-xs font-black flex items-center justify-center gap-1 hover:bg-red-500 hover:text-white transition-all">
+                        <button onClick={async () => {
+                          try {
+                            await deleteProfile(u.id);
+                            setConfirmDelete(null);
+                            showToast('Kullanıcı profili silindi.', 'success');
+                          } catch (error) {
+                            showToast(error.message || 'Profil silinemedi.', 'error');
+                          }
+                        }} disabled={isLocalPreview}
+                          className="flex-1 py-2 bg-red-500/20 text-red-400 border border-red-500/30 rounded-xl text-xs font-black flex items-center justify-center gap-1 hover:bg-red-500 hover:text-white transition-all disabled:opacity-40 disabled:cursor-not-allowed">
                           SİLİNMESİNİ ONAYLA
                         </button>
                         <button onClick={() => setConfirmDelete(null)} className="p-2 text-slate-400 hover:text-white hover:bg-white/10 rounded-xl transition-all"><X size={16} /></button>
                       </div>
                     ) : (
                       <>
-                        <button onClick={() => setEditingUser({ ...u })} className="flex-1 py-2 bg-white/5 hover:bg-white/10 border border-white/5 hover:border-white/20 rounded-xl text-xs font-bold text-slate-300 transition-all flex items-center justify-center gap-2">
+                        <button onClick={() => setEditingUser({ ...u })} disabled={isLocalPreview} title={isLocalPreview ? 'Düzenleme canlı yönetim panelinde kullanılabilir.' : undefined} className="flex-1 py-2 bg-white/5 hover:bg-white/10 border border-white/5 hover:border-white/20 rounded-xl text-xs font-bold text-slate-300 transition-all flex items-center justify-center gap-2 disabled:opacity-40 disabled:cursor-not-allowed">
                           <Edit3 size={14} /> Düzenle
                         </button>
-                        <button onClick={() => setConfirmDelete(u.id)} className="p-2 text-red-500/70 hover:text-red-500 hover:bg-red-500/10 rounded-xl transition-all" title="Kullanıcıyı Sil">
+                        <button onClick={() => setConfirmDelete(u.id)} disabled={isLocalPreview} className="p-2 text-red-500/70 hover:text-red-500 hover:bg-red-500/10 rounded-xl transition-all disabled:opacity-40 disabled:cursor-not-allowed" title={isLocalPreview ? 'Silme canlı yönetim panelinde kullanılabilir.' : 'Kullanıcı profilini sil'}>
                           <Trash2 size={16} />
                         </button>
                       </>
@@ -858,15 +842,6 @@ function UsersPanel({ showToast }) {
           })}
         </AnimatePresence>
       </div>
-
-      {filtered.length === 0 && (
-        <div className="py-20 text-center glass border border-white/5 rounded-3xl">
-          <div className="w-16 h-16 mx-auto bg-white/5 rounded-full flex items-center justify-center mb-4">
-            <Search size={24} className="text-slate-500" />
-          </div>
-          <h4 className="text-xl font-black text-white mb-2">Kayıt Bulunamadı</h4>
-          <p className="text-slate-500 text-sm">Arama kriterlerinize uyan hiçbir kullanıcı sistemde mevcut değil.</p>
-        </div>
       )}
 
       {/* ── EDIT USER MODAL ── */}
@@ -987,30 +962,15 @@ function UsersPanel({ showToast }) {
                           const resJson = await resp.json().catch(() => ({}));
                           if (resp.ok && resJson.success) {
                             passSuccess = true;
+                          } else {
+                            throw new Error(resJson.error || `Şifre servisi yanıt vermedi (${resp.status}).`);
                           }
                         } catch (apiErr) {
-                          console.warn('[Admin] /api/admin/change-password API hatası:', apiErr);
-                        }
-
-                        // API yanıt vermediyse Supabase RPC fallback
-                        if (!passSuccess) {
-                          try {
-                            const resRpc = await supabase.rpc('change_password_admin_rpc', {
-                              payload: {
-                                target_user_id: editingUser.id,
-                                new_password: editingUser.newPassword
-                              }
-                            });
-                            if (!resRpc.error) passSuccess = true;
-                          } catch (rpcErr) {
-                            console.warn('[Admin] RPC hatası:', rpcErr);
-                          }
+                          throw new Error(apiErr.message || 'Şifre yönetim servisine erişilemedi.');
                         }
 
                         if (!passSuccess) {
-                          showToast('Şifre güncellenemedi! Lütfen daha sonra tekrar deneyin.', 'error');
-                          setIsSavingUser(false);
-                          return;
+                          throw new Error('Şifre güncellenemedi.');
                         }
                       }
 
@@ -1037,17 +997,17 @@ function UsersPanel({ showToast }) {
                         const resJson = await resp.json().catch(() => ({}));
                         if (resp.ok && resJson.success) {
                           profileUpdated = true;
+                        } else {
+                          throw new Error(resJson.error || `Profil servisi yanıt vermedi (${resp.status}).`);
                         }
                       } catch (apiErr) {
-                        console.warn('[Admin] /api/admin/update-user API hatası:', apiErr);
+                        throw new Error(apiErr.message || 'Profil yönetim servisine erişilemedi.');
                       }
 
-                      // API yanıt vermediyse doğrudan updateProfile fallback
                       if (!profileUpdated) {
-                        await updateProfile(editingUser.id, updates);
-                      } else if (loadProfiles) {
-                        await loadProfiles();
+                        throw new Error('Yönetim servisi profil güncellemesini tamamlayamadı.');
                       }
+                      await loadProfiles();
 
                       setEditingUser(null);
                       if (passSuccess) {
@@ -1088,11 +1048,16 @@ function SuggestionsPanel() {
 
   const fetchSuggestions = async () => {
     try {
-      const res = await fetch('http://localhost:3001/api/admin/suggestions');
-      const data = await res.json();
+      const { data: { session } } = await supabase.auth.getSession();
+      if (!session?.access_token) throw new Error('Oturum gerekli.');
+      const res = await fetch('/api/admin/suggestions', {
+        headers: { Authorization: `Bearer ${session.access_token}` }
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || `Yönetim servisine erişilemedi (${res.status}).`);
       setSuggestions(data.content || 'Henüz yeni bir öneri bulunmuyor.');
     } catch (err) {
-      setSuggestions('Lojistik Sunucusu Çevrimdışı!');
+      setSuggestions(err?.message || 'Yönetim servisine erişilemedi.');
     } finally {
       setLoading(false);
     }
@@ -1299,7 +1264,7 @@ function ModerationPanel({ showToast }) {
     e.preventDefault();
     if (!search.trim()) return;
     setLoading(true);
-    const { data, error } = await supabase.from('profiles').select('*').ilike('username', `%${search}%`).limit(10);
+    const { data, error } = await supabase.from('mahora_public_profiles').select('*').ilike('username', `%${search}%`).limit(10);
     if (!error && data) setUsers(data);
     setLoading(false);
   };
@@ -1462,6 +1427,7 @@ function ErrorDecoderPanel() {
 function PromoCodesPanel({ showToast }) {
   const [codes, setCodes] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState(null);
   const [formData, setFormData] = useState({
     type: 'elite', // 'elite' | 'aura' | 'discount'
     value: 'pro', // elite package ID or aura amount
@@ -1478,14 +1444,20 @@ function PromoCodesPanel({ showToast }) {
 
   const fetchCodes = useCallback(async () => {
     setLoading(true);
-    const { data, error } = await supabase.from('promo_codes').select('*').order('created_at', { ascending: false });
-    if (error) {
-      console.error("fetchCodes error:", error);
-      showToast("Hata: " + error.message, "error");
+    setLoadError(null);
+    try {
+      const { data, error } = await supabase.from('promo_codes').select('*').order('created_at', { ascending: false });
+      if (error) throw error;
+      setCodes(data || []);
+    } catch (error) {
+      setLoadError(error);
+      showToast(error.code === 'PGRST205' || error.code === '42P01'
+        ? 'Promo kodu tablosu Supabase’te bulunamadı. Veritabanı migration’larını uygulayın.'
+        : error.message || 'Promo kodları yüklenemedi.', 'error');
+    } finally {
+      setLoading(false);
     }
-    if (!error && data) setCodes(data);
-    setLoading(false);
-  }, []);
+  }, [showToast]);
 
   useEffect(() => { fetchCodes(); }, [fetchCodes]);
 
@@ -1501,17 +1473,26 @@ function PromoCodesPanel({ showToast }) {
 
   const handleGenerate = async (e) => {
     e.preventDefault();
+    if (isLocalPreview) {
+      showToast('Yerel önizleme salt okunur. Promo kodunu canlı yönetim panelinden oluştur.', 'info');
+      return;
+    }
     setGenerating(true);
     try {
       const { data: { user } } = await supabase.auth.getUser();
       if (!user) throw new Error("Oturum bulunamadı");
 
+      const maxUses = Number(formData.max_uses);
+      if (!Number.isSafeInteger(maxUses) || maxUses < 1) {
+        throw new Error('Kullanım limiti en az 1 olmalıdır.');
+      }
+
       // Validate discount fields
       if (formData.type === 'discount') {
-        if (!formData.discount_value || parseFloat(formData.discount_value) <= 0) {
+        if (!formData.discount_value || !Number.isFinite(Number(formData.discount_value)) || Number(formData.discount_value) <= 0) {
           throw new Error("İndirim değeri geçerli bir sayı olmalıdır.");
         }
-        if (formData.discount_type === 'percent' && parseFloat(formData.discount_value) > 100) {
+        if (formData.discount_type === 'percent' && Number(formData.discount_value) > 100) {
           throw new Error("Yüzdelik indirim 100'den fazla olamaz.");
         }
       }
@@ -1522,8 +1503,13 @@ function PromoCodesPanel({ showToast }) {
       let codeStr = '';
       if (formData.custom_code && formData.custom_code.trim() !== '') {
         codeStr = formData.custom_code.trim().toUpperCase();
+        if (!/^[A-Z0-9-]{3,40}$/.test(codeStr)) {
+          throw new Error('Özel kod 3–40 karakter olmalı; İngilizce harf, rakam ve tire kullan.');
+        }
       } else {
-        const randomStr = Math.random().toString(36).substring(2, 10).toUpperCase() + Math.random().toString(36).substring(2, 6).toUpperCase();
+        const randomBytes = new Uint8Array(12);
+        crypto.getRandomValues(randomBytes);
+        const randomStr = Array.from(randomBytes, byte => byte.toString(36).padStart(2, '0')).join('').slice(0, 16).toUpperCase();
         codeStr = prefix + randomStr;
       }
 
@@ -1543,7 +1529,7 @@ function PromoCodesPanel({ showToast }) {
         code: codeStr,
         type: formData.type,
         value: formData.type === 'discount' ? formData.discount_value.toString() : formData.value.toString(),
-        max_uses: parseInt(formData.max_uses),
+        max_uses: maxUses,
         expires_at: expires_at,
         created_by: user.id
       };
@@ -1551,25 +1537,34 @@ function PromoCodesPanel({ showToast }) {
       // Add discount-specific fields
       if (formData.type === 'discount') {
         payload.discount_type = formData.discount_type;
-        payload.discount_value = parseFloat(formData.discount_value);
-        payload.min_amount = parseFloat(formData.min_amount) || 0;
+        payload.discount_value = Number(formData.discount_value);
+        payload.min_amount = Number(formData.min_amount) || 0;
         payload.applies_to = formData.applies_to;
       }
 
-      const { error } = await supabase.from('promo_codes').insert(payload);
+      const { data: createdCode, error } = await supabase.from('promo_codes').insert(payload).select('*').single();
 
       if (error) {
-        if (error.code === '23514' || (error.message && error.message.toLowerCase().includes('column'))) {
-            throw new Error("Veritabanı 'discount' tipini desteklemiyor veya eksik sütunlar var. Lütfen 'patch_discount_coupons.sql' dosyasını Supabase SQL Editor'da çalıştırın.");
+        if (error.code === '23505') {
+          throw new Error('Bu promo kodu zaten mevcut. Başka bir kod adı seç.');
+        }
+        if (error.code === 'PGRST205' || error.code === '42P01') {
+          throw new Error('Promo kodu tablosu Supabase’te bulunamadı. Veritabanı migration’larını uygulayın.');
+        }
+        if (error.code === '42501') {
+          throw new Error('Promo kodu oluşturma yetkiniz yok. Yönetici oturumunu ve Supabase rol politikasını kontrol edin.');
+        }
+        if (error.code === 'LOCAL_PREVIEW_READ_ONLY') {
+          throw new Error('Yerel önizleme salt okunur. Promo kodunu canlı yönetim panelinden oluşturun.');
         }
         throw error;
       }
       
+      if (createdCode) setCodes(previous => [createdCode, ...previous]);
       showToast("Kod başarıyla oluşturuldu!", "success");
       setFormData(prev => ({ ...prev, custom_code: '' }));
-      fetchCodes();
     } catch (err) {
-      console.error("Generate Promo Code Error:", err);
+      console.error("[Admin] Promo kodu oluşturulamadı:", { code: err?.code, status: err?.status, message: err?.message });
       showToast("Hata: " + (err.message || "Bilinmeyen bir hata oluştu."), "error");
     } finally {
       setGenerating(false);
@@ -1577,10 +1572,18 @@ function PromoCodesPanel({ showToast }) {
   };
 
   const handleDeactivate = async (id, currentStatus) => {
-    const { error } = await supabase.from('promo_codes').update({ is_active: !currentStatus }).eq('id', id);
-    if (!error) {
+    if (isLocalPreview) {
+      showToast('Yerel önizlemede promo kodu değiştirilemez.', 'info');
+      return;
+    }
+    try {
+      const { data, error } = await supabase.from('promo_codes').update({ is_active: !currentStatus }).eq('id', id).select('id,is_active').maybeSingle();
+      if (error) throw error;
+      if (!data) throw new Error('Kod durumu değişmedi. Yönetici yetkisini ve Supabase politikasını kontrol edin.');
+      setCodes(previous => previous.map(code => code.id === id ? { ...code, is_active: !currentStatus } : code));
       showToast(currentStatus ? "Kod pasifleştirildi." : "Kod aktifleştirildi.", "success");
-      fetchCodes();
+    } catch (error) {
+      showToast(error.message || 'Promo kodu durumu güncellenemedi.', 'error');
     }
   };
 
@@ -1602,6 +1605,7 @@ function PromoCodesPanel({ showToast }) {
 
   return (
     <div className="space-y-8 animate-fade-in pb-20">
+      {isLocalPreview && <div className="rounded-2xl border border-sky-300/15 bg-sky-300/[0.045] px-4 py-3 text-xs leading-relaxed text-sky-100/75">Yerel önizleme salt okunur. Kodları inceleyebilirsin; oluşturma, aktifleştirme ve silme canlı yönetim panelinde çalışır.</div>}
       <div className="glass-strong border border-white/5 rounded-2xl p-6">
         <h2 className="text-xl font-black text-white mb-6 flex items-center gap-2">
           <CreditCard className="text-indigo-400" />
@@ -1750,7 +1754,7 @@ function PromoCodesPanel({ showToast }) {
           <div className="flex justify-end">
             <button 
               type="submit" 
-              disabled={generating}
+              disabled={generating || isLocalPreview}
               className="px-8 py-3 bg-indigo-600 hover:bg-indigo-500 text-white rounded-xl font-bold transition-colors disabled:opacity-50"
             >
               {generating ? 'ÜRETİLİYOR...' : 'KOD ÜRET'}
@@ -1762,7 +1766,14 @@ function PromoCodesPanel({ showToast }) {
       <div className="glass-strong border border-white/5 rounded-2xl p-6">
         <h2 className="text-xl font-black text-white mb-6">Mevcut Kodlar</h2>
         
-        {loading ? (
+        {loadError && !loading ? (
+          <div className="admin-empty-state" role="alert">
+            <AlertCircle size={28} />
+            <h3>Promo kodları açılamadı</h3>
+            <p>{loadError.message || 'Veritabanı bağlantısını ve yetkiyi kontrol edin.'}</p>
+            <button type="button" onClick={fetchCodes} className="admin-inline-action"><RefreshCw size={14} /> Yeniden dene</button>
+          </div>
+        ) : loading ? (
           <div className="text-center py-10 text-slate-500"><RefreshCw className="animate-spin mx-auto mb-2" /> Yükleniyor...</div>
         ) : (
           <div className="overflow-x-auto">
@@ -1819,6 +1830,7 @@ function PromoCodesPanel({ showToast }) {
                     <td className="p-4 flex gap-2">
                       <button 
                         onClick={() => handleDeactivate(c.id, c.is_active)}
+                        disabled={isLocalPreview}
                         className="p-1.5 bg-white/5 rounded-lg hover:bg-white/10 transition-colors"
                         title={c.is_active ? "Pasifleştir" : "Aktifleştir"}
                       >
@@ -1826,9 +1838,19 @@ function PromoCodesPanel({ showToast }) {
                       </button>
                       <button
                         onClick={async () => {
-                          const { error } = await supabase.from('promo_codes').delete().eq('id', c.id);
-                          if (!error) fetchCodes();
+                          if (isLocalPreview) return showToast('Yerel önizlemede promo kodu silinemez.', 'info');
+                          if (!window.confirm(`${c.code} kodunu silmek istiyor musun?`)) return;
+                          try {
+                            const { data, error } = await supabase.from('promo_codes').delete().eq('id', c.id).select('id');
+                            if (error) throw error;
+                            if (!data?.length) throw new Error('Kod silinemedi. Yönetici yetkisini ve Supabase politikasını kontrol edin.');
+                            setCodes(previous => previous.filter(code => code.id !== c.id));
+                            showToast('Promo kodu silindi.', 'success');
+                          } catch (error) {
+                            showToast(error.message || 'Promo kodu silinemedi.', 'error');
+                          }
                         }}
+                        disabled={isLocalPreview}
                         className="p-1.5 bg-white/5 rounded-lg hover:bg-rose-500/20 text-rose-400 transition-colors"
                         title="Sil"
                       >
@@ -1855,27 +1877,43 @@ function PromoCodesPanel({ showToast }) {
 // MAIN Admin Component
 // ─────────────────────────────────────────────────────────────────────────────
 export default function Admin() {
-  const { user, isOwner } = useAuth();
+  const { user } = useAuth();
   const {
-    series, loading: appLoading, chapters, announcements, registeredUsers,
+    series, loading: appLoading, chapters, announcements, registeredUsers, registeredUsersLoading, registeredUsersError,
+    loadProfiles,
     updateSeries, deleteSeries, toggleTrend, toggleStatus,
     maintenanceMode, toggleMaintenance, deleteAllTrash, restoreAllTrash
   } = useApp();
 
   // ── ALL useState at top level — Rule of Hooks compliant ──────────────
-  const [activeNav, setActiveNav] = useState('dashboard');
-  const [sidebarOpen, setSidebarOpen] = useState(true);
+  const [activeNav, setActiveNav] = useState(() => {
+    try { return sessionStorage.getItem('mahora-admin-section') || 'dashboard'; } catch { return 'dashboard'; }
+  });
+  const [isMobileLayout, setIsMobileLayout] = useState(() => typeof window !== 'undefined' && window.matchMedia('(max-width: 760px)').matches);
+  const [sidebarOpen, setSidebarOpen] = useState(() => typeof window !== 'undefined' && window.innerWidth > 760);
   const [toast, setToast] = useState(null);
   const [searchSeries, setSearchSeries] = useState('');
   const [editingSeries, setEditingSeries] = useState(null);
   const [editingSeriesTab, setEditingSeriesTab] = useState('details');
   const [confirmDelSeries, setConfirmDelSeries] = useState(null);
-  const [settingPrefs, setSettingPrefs] = useState({ tempMaintenance: false });
 
-  // Sync maintenance toggle when context updates
   useEffect(() => {
-    setSettingPrefs(p => ({ ...p, tempMaintenance: maintenanceMode }));
-  }, [maintenanceMode]);
+    loadProfiles().catch(() => {});
+  }, [loadProfiles]);
+
+  useEffect(() => {
+    const media = window.matchMedia('(max-width: 760px)');
+    const syncLayout = (event) => {
+      setIsMobileLayout(event.matches);
+      setSidebarOpen(!event.matches);
+    };
+    media.addEventListener?.('change', syncLayout);
+    return () => media.removeEventListener?.('change', syncLayout);
+  }, []);
+
+  useEffect(() => {
+    try { sessionStorage.setItem('mahora-admin-section', activeNav); } catch {}
+  }, [activeNav]);
 
   // Modal Scroll Lock
   useEffect(() => {
@@ -1929,11 +1967,11 @@ export default function Admin() {
   // ── Metrics ──────────────────────────────────────────────────────────
   const totalChapters = Object.values(chapters).reduce((a, c) => a + c.length, 0);
   const metrics = [
-    { label: 'Toplam Seri', value: series.length, icon: BookOpen, color: 'from-purple-600 to-purple-800', glow: 'rgba(168,85,247,0.3)', change: 'Canlı' },
-    { label: 'Toplam Okuma', value: series.reduce((a, s) => a + (s.reads_num || 0), 0), icon: Eye, color: 'from-blue-600 to-blue-800', glow: 'rgba(59,130,246,0.3)', change: 'Tüm Zamanlar' },
-    { label: 'Kullanıcılar', value: registeredUsers.length, icon: Users, color: 'from-cyan-600 to-cyan-800', glow: 'rgba(6,182,212,0.3)', change: 'Kayıtlı' },
-    { label: 'Toplam Bölüm', value: totalChapters, icon: BookOpen, color: 'from-orange-600 to-orange-800', glow: 'rgba(249,115,22,0.3)', change: 'Yayında' },
-    { label: 'Duyurular', value: announcements.length, icon: Globe, color: 'from-pink-600 to-pink-800', glow: 'rgba(236,72,153,0.3)', change: 'Sistem' },
+    { label: 'Toplam Seri', value: series.length, icon: BookOpen, color: 'from-purple-600 to-purple-800', glow: 'rgba(168,85,247,0.3)', change: 'Katalog' },
+    { label: 'Toplam Okuma', value: series.reduce((a, s) => a + (s.reads_num || 0), 0), icon: Eye, color: 'from-blue-600 to-blue-800', glow: 'rgba(59,130,246,0.3)', change: 'Tüm zamanlar' },
+    { label: 'Kullanıcılar', value: registeredUsersLoading ? '…' : registeredUsersError ? '—' : registeredUsers.length, icon: Users, color: 'from-cyan-600 to-cyan-800', glow: 'rgba(6,182,212,0.3)', change: registeredUsersError ? 'Bağlantı yok' : 'Üye dizini' },
+    { label: 'Toplam Bölüm', value: totalChapters, icon: BookOpen, color: 'from-orange-600 to-orange-800', glow: 'rgba(249,115,22,0.3)', change: 'Yayın akışı' },
+    { label: 'Duyurular', value: announcements.length, icon: Globe, color: 'from-pink-600 to-pink-800', glow: 'rgba(236,72,153,0.3)', change: 'Topluluk' },
   ];
 
   const filteredSeries = series.filter(s => !s.is_deleted && (s.title || '').toLowerCase().includes(searchSeries.toLowerCase()));
@@ -1961,12 +1999,13 @@ export default function Admin() {
   };
 
   return (
-    <div className="flex min-h-screen pt-16 bg-[#070511]">
+    <div className={`admin-shell flex min-h-screen pt-16 bg-[#070511] ${isMobileLayout && sidebarOpen ? 'admin-mobile-nav-open' : ''}`}>
+      {isMobileLayout && sidebarOpen && <button aria-label="Menüyü kapat" className="admin-sidebar-backdrop" onClick={() => setSidebarOpen(false)} />}
       {/* ── SIDEBAR ── */}
       <motion.aside
         animate={{ width: sidebarOpen ? 260 : 64 }}
         transition={{ duration: 0.3, ease: 'easeInOut' }}
-        className="fixed left-0 top-16 bottom-0 z-40 glass border-r border-white/8 flex flex-col overflow-hidden"
+        className={`admin-sidebar fixed left-0 top-16 bottom-0 z-50 glass border-r border-white/8 flex flex-col overflow-hidden ${isMobileLayout && sidebarOpen ? 'admin-sidebar--mobile-open' : ''}`}
       >
         <div className="flex items-center justify-between p-4 border-b border-white/8 flex-shrink-0">
           <AnimatePresence>
@@ -1977,14 +2016,14 @@ export default function Admin() {
               </motion.div>
             )}
           </AnimatePresence>
-          <button onClick={() => setSidebarOpen(p => !p)} className="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-white/10 transition-all flex-shrink-0">
+          <button aria-label={sidebarOpen ? 'Menüyü daralt' : 'Menüyü genişlet'} onClick={() => setSidebarOpen(p => !p)} className="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-white/10 transition-all flex-shrink-0">
             <ChevronRight size={16} className={`transition-transform duration-300 ${sidebarOpen ? 'rotate-180' : ''}`} />
           </button>
         </div>
 
-        <nav className="flex-1 p-3 space-y-1">
+        <nav className="admin-navigation flex-1 p-3 space-y-1">
           {allowedNavs.map(item => (
-            <button key={item.id} onClick={() => setActiveNav(item.id)}
+            <button key={item.id} title={!sidebarOpen ? item.label : undefined} aria-current={safeActiveNav === item.id ? 'page' : undefined} onClick={() => { setActiveNav(item.id); if (isMobileLayout) setSidebarOpen(false); }}
               className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition-all ${safeActiveNav === item.id ? 'bg-purple-600/20 text-purple-300 border border-purple-500/30' : 'text-slate-400 hover:text-white hover:bg-white/5'
                 }`}
             >
@@ -2021,41 +2060,60 @@ export default function Admin() {
 
       {/* ── MAIN ── */}
       <motion.main animate={{ marginLeft: sidebarOpen ? 260 : 64 }} transition={{ duration: 0.3, ease: 'easeInOut' }}
-        className="flex-1 min-h-screen p-4 sm:p-6 md:p-8">
+        className="admin-main flex-1 min-h-screen p-4 sm:p-6 md:p-8">
 
-        <div className="mb-8 flex items-center justify-between">
-          <h1 className="text-2xl sm:text-3xl font-black text-white">
-            {allowedNavs.find(n => n.id === safeActiveNav)?.label}
-          </h1>
-          <div className="flex items-center gap-2 px-3 py-1.5 rounded-full bg-emerald-500/10 border border-emerald-500/30">
-            <div className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
-            <span className="text-emerald-400 text-xs font-bold uppercase tracking-wider">Sistem Aktif</span>
+        <div className="admin-topbar mb-8 flex items-center justify-between">
+          <div className="admin-page-heading">
+            <span className="admin-breadcrumb">MAHORAPEAK <ChevronRight size={12} /> YÖNETİM</span>
+            <h1 className="text-2xl sm:text-3xl font-black text-white">
+              {allowedNavs.find(n => n.id === safeActiveNav)?.label}
+            </h1>
+            <p>Platformunu tek merkezden yönet.</p>
+          </div>
+        <div className={`admin-live-status flex items-center gap-2 px-3 py-1.5 rounded-full border ${maintenanceMode ? 'bg-amber-500/10 border-amber-400/25' : 'bg-emerald-500/10 border-emerald-400/25'}`}>
+            <div className={`w-2 h-2 rounded-full ${maintenanceMode ? 'bg-amber-300' : 'bg-emerald-400 animate-pulse'}`} />
+            <span className={`text-xs font-bold uppercase tracking-wider ${maintenanceMode ? 'text-amber-200' : 'text-emerald-300'}`}>{maintenanceMode ? 'Bakım modu açık' : 'Yönetim hazır'}</span>
           </div>
         </div>
 
         {/* Dashboard */}
         {safeActiveNav === 'dashboard' && (
           <div className="space-y-6">
-            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-4">
+            <section className="admin-dashboard-hero">
+              <div className="admin-dashboard-hero-copy">
+                <span className="admin-kicker"><Activity size={13} /> MAHORAPEAK KONTROL MERKEZİ</span>
+                <h2>Hoş geldin, <span>{user.username || 'Yönetici'}</span></h2>
+                <p>İçeriği, üyeleri ve topluluk akışını tek bir yerden yönet.</p>
+                <div className="admin-dashboard-actions">
+                  <button onClick={() => setActiveNav('content')}><BookOpen size={15} /> Serileri yönet</button>
+                  <button onClick={() => setActiveNav('users')}><Users size={15} /> Kullanıcıları aç</button>
+                  <button onClick={() => setActiveNav('announcements')}><Bell size={15} /> Duyuru yaz</button>
+                </div>
+              </div>
+              <div className="admin-dashboard-orbit" aria-hidden="true"><Shield size={36} /><span /></div>
+            </section>
+            <div className="admin-section-intro">
+              <div><span>GENEL BAKIŞ</span><h2>Platform özeti</h2></div>
+              <p>Yönetim verileri mevcut Supabase bağlantısından okunur.</p>
+            </div>
+            <div className="admin-metric-grid">
               {metrics.map((m, i) => <MetricCard key={m.label} {...m} />)}
             </div>
-            <div className="glass border border-white/8 rounded-2xl p-5 sm:p-6">
-              <h3 className="text-white font-bold mb-4 flex items-center gap-2 text-lg">
-                <Activity size={18} className="text-purple-400" /> Son Aktiviteler
-              </h3>
+            <div className="admin-activity-panel">
+              <div className="admin-panel-heading"><div><span>SON GÜNCELLEMELER</span><h3><Activity size={18} /> Duyuru akışı</h3></div><button onClick={() => setActiveNav('announcements')}>Tüm duyurular <ChevronRight size={14} /></button></div>
               <div className="space-y-3">
                 {announcements.slice(0, 6).map(a => (
-                  <div key={a.id} className="flex items-center justify-between py-2 border-b border-white/5 last:border-0 px-2 rounded-lg hover:bg-white/5 gap-2">
-                    <div className="flex items-center gap-3">
+                  <div key={a.id} className="admin-activity-row">
+                    <div className="admin-activity-copy">
                       <div className={`w-2 h-2 rounded-full ${a.type === 'chapter' ? 'bg-emerald-400' : a.type === 'series' ? 'bg-blue-400' : 'bg-purple-400'}`} />
                       <span className="text-slate-300 text-sm line-clamp-1">{a.text}</span>
                     </div>
-                    <span className="text-slate-500 text-xs bg-black/30 px-2 py-1 rounded-md whitespace-nowrap flex-shrink-0">
-                      {new Date(a.created_at || a.ts).toLocaleString('tr-TR', { hour: '2-digit', minute: '2-digit' })}
+                    <span className="text-slate-500 text-xs whitespace-nowrap flex-shrink-0">
+                      {a.created_at || a.ts ? new Date(a.created_at || a.ts).toLocaleString('tr-TR', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '—'}
                     </span>
                   </div>
                 ))}
-                {announcements.length === 0 && <div className="text-slate-500 text-center py-4">Henüz aktivite yok.</div>}
+                {announcements.length === 0 && <div className="admin-empty-state"><Bell size={25} /><h3>Henüz duyuru yok</h3><p>Yayınlanan duyurular bu alanda listelenir.</p></div>}
               </div>
             </div>
           </div>
@@ -2267,7 +2325,14 @@ export default function Admin() {
                     <p className="text-slate-500 text-xs mt-1">Aktif edildiğinde sadece Baş Admin siteye erişebilir.</p>
                   </div>
                   <button
-                    onClick={() => toggleMaintenance(!maintenanceMode)}
+                    onClick={async () => {
+                      try {
+                        await toggleMaintenance(!maintenanceMode);
+                        showToast(!maintenanceMode ? 'Bakım modu açıldı.' : 'Bakım modu kapatıldı.', 'success');
+                      } catch (error) {
+                        showToast(error.message || 'Bakım modu güncellenemedi.', 'error');
+                      }
+                    }}
                     className={`relative w-14 h-7 rounded-full transition-colors flex items-center px-1 ${maintenanceMode ? 'bg-red-600' : 'bg-white/10'}`}
                   >
                     <div className={`w-5 h-5 bg-white rounded-full transition-transform ${maintenanceMode ? 'translate-x-7' : 'translate-x-0'}`} />

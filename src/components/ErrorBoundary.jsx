@@ -1,7 +1,6 @@
 import React from 'react';
 import { ShieldAlert, RotateCcw, AlertTriangle, RefreshCw, Home, Wifi, WifiOff } from 'lucide-react';
 import { getErrorCode, ERROR_DICTIONARY } from '../utils/errorDictionary.js';
-import { supabase } from '../lib/supabaseClient';
 
 class ErrorBoundary extends React.Component {
   constructor(props) {
@@ -21,16 +20,6 @@ class ErrorBoundary extends React.Component {
     const uniqueId = Math.random().toString(36).substring(2, 6).toUpperCase();
     const fullCode = `${this.state.errorCode}-${uniqueId}`;
     this.setState({ fullCode });
-
-    // Hatayı Supabase'e logla (İletişim mesajları tablosunu gizli log tablosu olarak kullanıyoruz)
-    try {
-      supabase.from('contact_messages').insert({
-        name: fullCode,
-        email: 'system@mahorapeak.com',
-        subject: 'SYSTEM_ERROR_LOG',
-        message: `Error: ${error?.message || 'Bilinmeyen'}\n\nStack:\n${error?.stack || 'Yok'}\n\nComponent Trace:\n${errorInfo?.componentStack || 'Yok'}\n\nUser Agent: ${navigator.userAgent}\nURL: ${window.location.href}\nTimestamp: ${new Date().toISOString()}`
-      }).then(() => {}).catch(e => {});
-    } catch (e) {}
 
     // Vite Sürüm Güncelleme (Chunk Missing) Hatası Çözümü
     // Sonsuz döngü koruması: 10sn içinde max 2 reload

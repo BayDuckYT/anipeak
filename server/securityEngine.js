@@ -132,8 +132,7 @@ export function setupSecurityEngine(app) {
         standardHeaders:'draft-7',
         legacyHeaders:  false,
         message:        { error: '🛡️ Infinity-Guard: Çok fazla istek. Lütfen bekleyin.' },
-        // Her IP için ayrı sayaç (Proxy arkasında bile doğru IP)
-        keyGenerator:   (req) => req.headers['x-forwarded-for']?.split(',')[0] || req.ip,
+        // express-rate-limit'in IPv4/IPv6 uyumlu varsayılan anahtarını kullan.
         skip:           (req) => req.path === '/health', // Health check'i sayma
     });
     app.use('/api', generalLimiter);
@@ -222,5 +221,4 @@ export const strictAuthLimiter = rateLimit({
     message:        {
         error: '🛡️ Infinity-Guard: Çok fazla başarısız giriş. IP adresiniz 15 dakika karantinaya alındı.'
     },
-    keyGenerator:   (req) => req.headers['x-forwarded-for']?.split(',')[0] || req.ip,
 });

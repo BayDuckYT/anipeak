@@ -12,7 +12,7 @@
   <!-- ═════════════════════════════════════════════ -->
 
   <!-- Favicon: Google Arama Sonuçları İçin -->
-  <link rel="icon" type="image/png" href="/mahorapeaklogogoogle.png?v=3" />
+  <link rel="icon" type="image/svg+xml" href="/mahorapeak-m-mark.svg?v=2" />
   <link rel="apple-touch-icon" href="/mahorapeaklogogoogle.png?v=3" />
 
   <!-- Viewport + Hız -->
@@ -92,15 +92,7 @@
   <!-- Preconnect: kritik bağlantılar önce kurulsun (Görsel ve Veri CDN'leri) -->
   <link rel="preconnect" href="https://wsrv.nl" crossorigin />
   <link rel="preconnect" href="https://pub-56389f4fc14f4af4b80a25136a28126e.r2.dev" crossorigin />
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="preconnect" href="https://yrcrgkdikkaeccikdzvw.supabase.co" crossorigin>
-  <link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;900&family=Poppins:wght@600&display=swap" crossorigin="anonymous" />
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;900&family=Poppins:wght@600&display=swap" crossorigin="anonymous" media="print" onload="this.media='all'" />
-  <noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;900&family=Poppins:wght@600&display=swap" crossorigin="anonymous" /></noscript>
-  <link rel="preload" as="style" href="https://api.fontshare.com/v2/css?f[]=clash-display@600,700&display=swap" crossorigin="anonymous" />
-  <link rel="stylesheet" href="https://api.fontshare.com/v2/css?f[]=clash-display@600,700&display=swap" crossorigin="anonymous" media="print" onload="this.media='all'" />
-  <noscript><link rel="stylesheet" href="https://api.fontshare.com/v2/css?f[]=clash-display@600,700&display=swap" crossorigin="anonymous" /></noscript>
 
   <!-- 4. Kritik Satır İçi CSS (Critical CSS) — İlk ekran "beyaz flash" olmadan yüklensin -->
   <style>
@@ -136,12 +128,15 @@
   </noscript>
   <div id="root">
     <style>
-      .cinematic-loader { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; background: #06040e; z-index: 99999; overflow: hidden; }
-      .cinematic-aura { position: absolute; width: 550px; height: 550px; border-radius: 50%; background: radial-gradient(circle, rgba(220,38,38,0.25) 0%, rgba(139,92,246,0.3) 45%, transparent 70%); filter: blur(90px); pointer-events: none; animation: aura-pulse 3s infinite ease-in-out; }
+      .cinematic-loader { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; background: radial-gradient(ellipse at 50% 46%, #1b1030 0%, #0d0918 42%, #080711 78%); z-index: 99999; overflow: hidden; padding: 24px; }
+      .cinematic-loader::before, .cinematic-loader::after { content: ""; position: absolute; width: min(58vw, 720px); aspect-ratio: 1; border: 1px solid rgba(196, 158, 255, .08); border-radius: 50%; pointer-events: none; }
+      .cinematic-loader::before { transform: scale(.74); box-shadow: 0 0 0 72px rgba(196,158,255,.025), 0 0 0 144px rgba(196,158,255,.018); }
+      .cinematic-loader::after { width: 3px; aspect-ratio: 1; border: 0; background: #d8b8ff; box-shadow: 0 0 18px 5px rgba(184,126,255,.38); top: 28%; left: 69%; }
+      .cinematic-aura { position: absolute; width: 550px; height: 550px; border-radius: 50%; background: radial-gradient(circle, rgba(220,38,38,0.14) 0%, rgba(139,92,246,0.27) 45%, transparent 70%); filter: blur(90px); pointer-events: none; animation: aura-pulse 3s infinite ease-in-out; }
       @keyframes aura-pulse { 0%, 100% { transform: scale(0.95); opacity: 0.7; } 50% { transform: scale(1.15); opacity: 1; } }
       .cinematic-kanji { position: absolute; font-size: 12rem; font-weight: 900; color: rgba(255,255,255,0.035); letter-spacing: 0.3em; pointer-events: none; user-select: none; font-family: serif; }
       .cinematic-logo-box { position: relative; z-index: 10; display: flex; flex-direction: column; align-items: center; }
-      .cinematic-logo { height: 8.5rem; width: auto; object-fit: contain; filter: drop-shadow(0 0 35px rgba(220,38,38,0.7)); }
+      .cinematic-logo { height: 8.5rem; width: auto; object-fit: contain; filter: drop-shadow(0 0 28px rgba(141,87,255,0.36)); }
       .cinematic-line { position: relative; width: 22rem; height: 2.5px; background: rgba(255,255,255,0.1); border-radius: 9999px; overflow: hidden; margin-top: 1.5rem; }
       .cinematic-line-glow { position: absolute; inset: 0; background: linear-gradient(to right, transparent, rgba(239,68,68,0.95), transparent); }
       .cinematic-laser { position: absolute; top: 0; bottom: 0; width: 6rem; background: linear-gradient(to right, transparent, #ffffff, transparent); animation: laser-sweep 1.4s infinite ease-in-out; }
@@ -149,12 +144,40 @@
       .cinematic-text { color: #cbd5e1; font-family: system-ui, -apple-system, sans-serif; font-weight: 900; font-size: 13px; text-transform: uppercase; letter-spacing: 0.38em; text-align: center; margin-top: 1rem; animation: text-fade 1.8s infinite ease-in-out; }
       @keyframes text-fade { 0%, 100% { opacity: 0.65; } 50% { opacity: 1; } }
       .cinematic-sub { color: rgba(248,113,113,0.9); font-family: system-ui, -apple-system, sans-serif; font-weight: 700; font-size: 9.5px; text-transform: uppercase; letter-spacing: 0.45em; text-align: center; margin-top: 0.35rem; }
+      .cinematic-recovery { display: none; }
+      .cinematic-loader.is-delayed .cinematic-kanji, .cinematic-loader.is-delayed .cinematic-line { display: none; }
+      .cinematic-loader.is-delayed .cinematic-aura { width: min(90vw, 720px); height: min(90vw, 720px); background: radial-gradient(circle, rgba(107,66,180,.28), rgba(53,31,91,.1) 48%, transparent 70%); }
+      .cinematic-loader.is-delayed .cinematic-logo-box { width: min(100%, 460px); padding: 34px 30px 28px; border: 1px solid rgba(194,166,255,.19); border-radius: 28px; background: linear-gradient(145deg, rgba(27,20,45,.9), rgba(13,11,24,.9)); box-shadow: 0 30px 100px rgba(0,0,0,.42), 0 0 70px rgba(120,72,194,.12), inset 0 1px rgba(255,255,255,.045); backdrop-filter: blur(18px); }
+      .cinematic-loader.is-delayed .cinematic-logo { height: 76px; max-width: 100%; }
+      .cinematic-loader.is-delayed .cinematic-text { margin-top: 19px; font-size: 12px; letter-spacing: .2em; color: #f6f0ff; animation: none; }
+      .cinematic-loader.is-delayed .cinematic-sub { margin-top: 8px; font-size: 10px; letter-spacing: .23em; color: #c38cff; }
+      .cinematic-loader.is-delayed .cinematic-recovery { display: block; width: 100%; margin-top: 22px; }
+      .recovery-message { margin: 0 auto 19px; max-width: 340px; color: #aaa5b9; font: 14px/1.65 system-ui, -apple-system, sans-serif; text-align: center; }
+      .recovery-status { display: flex; align-items: center; justify-content: center; gap: 8px; margin: 0 auto 20px; color: #d9c9f2; font: 600 11px system-ui, -apple-system, sans-serif; }
+      .recovery-status-dot { width: 7px; height: 7px; border-radius: 50%; background: #f2ae67; box-shadow: 0 0 12px rgba(242,174,103,.6); }
+      .recovery-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+      .recovery-button { min-height: 46px; border: 1px solid rgba(199,171,255,.25); border-radius: 13px; padding: 0 14px; color: #f8f5ff; font: 700 13px system-ui, -apple-system, sans-serif; cursor: pointer; transition: transform .18s ease, background .18s ease, border-color .18s ease; }
+      .recovery-button:hover { transform: translateY(-1px); border-color: rgba(220,199,255,.5); }
+      .recovery-button:focus-visible { outline: 2px solid #d8b8ff; outline-offset: 3px; }
+      .recovery-button-primary { background: linear-gradient(110deg, #8b48e6, #6845dc); box-shadow: 0 10px 28px rgba(111,64,204,.25); }
+      .recovery-button-primary:hover { background: linear-gradient(110deg, #9c5af1, #7654e9); }
+      .recovery-button-secondary { background: rgba(255,255,255,.035); }
+      @media (max-width: 520px) {
+        .cinematic-loader.is-delayed .cinematic-logo-box { padding: 30px 20px 22px; border-radius: 23px; }
+        .cinematic-loader.is-delayed .cinematic-logo { height: 64px; }
+        .recovery-message { font-size: 13px; }
+        .recovery-actions { grid-template-columns: 1fr; }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        .cinematic-aura, .cinematic-text, .cinematic-laser { animation: none !important; }
+        .recovery-button { transition: none; }
+      }
     </style>
     <div class="cinematic-loader">
       <div class="cinematic-aura"></div>
       <div class="cinematic-kanji">頂点</div>
       <div class="cinematic-logo-box">
-        <img class="cinematic-logo" src="https://wsrv.nl/?url=https://mahorapeak.com.tr/mahorapeaklogov2.png&w=600&output=webp&q=95" alt="MahoraPeak" />
+        <img class="cinematic-logo" src="/mahorapeaklogov2.webp" alt="MahoraPeak" />
         <div class="cinematic-line">
           <div class="cinematic-line-glow"></div>
           <div class="cinematic-laser"></div>
@@ -164,6 +187,24 @@
       </div>
     </div>
   </div>
+  <script>
+    // Offer recovery if the application bundle cannot start.
+    window.setTimeout(function () {
+      var loader = document.querySelector('.cinematic-loader');
+      if (!loader) return;
+      loader.classList.add('is-delayed');
+      loader.setAttribute('role', 'alert');
+      loader.setAttribute('aria-live', 'assertive');
+      var message = loader.querySelector('.cinematic-text');
+      if (message) message.textContent = 'Yükleme biraz uzadı';
+      var recovery = document.createElement('div');
+      recovery.className = 'cinematic-recovery';
+      recovery.innerHTML = '<p class="recovery-message">Sayfa beklenenden uzun sürede açılıyor. Bağlantını kontrol edip tekrar deneyebilirsin.</p><p class="recovery-status"><span class="recovery-status-dot"></span>' + (navigator.onLine ? 'Bağlantı var · sayfa yanıtı bekleniyor' : 'İnternet bağlantısı görünmüyor') + '</p><div class="recovery-actions"><button type="button" class="recovery-button recovery-button-primary" data-recovery-retry>Yeniden dene</button><button type="button" class="recovery-button recovery-button-secondary" data-recovery-home>Ana sayfaya dön</button></div>';
+      recovery.querySelector('[data-recovery-retry]').addEventListener('click', function () { window.location.reload(); });
+      recovery.querySelector('[data-recovery-home]').addEventListener('click', function () { window.location.assign('/'); });
+      loader.querySelector('.cinematic-logo-box').appendChild(recovery);
+    }, 15000);
+  </script>
   <script type="module" src="/src/main.jsx"></script>
   <!-- Güvenlik kontrolleri React (App.jsx) tarafından yönetiliyor -->
 </body>

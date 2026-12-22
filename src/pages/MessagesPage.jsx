@@ -209,7 +209,8 @@ const MessageItem = ({ msg, isMe, effectLookup }) => {
 
 export default function MessagesPage() {
   const { user } = useAuth();
-  const { registeredUsers } = useApp();
+  const { searchProfiles } = useApp();
+  const [registeredUsers, setRegisteredUsers] = useState([]);
 
   useSEO({
     title: 'Mesajlar',
@@ -229,9 +230,22 @@ export default function MessagesPage() {
   const [inputText, setInputText] = useState('');
   const [searchQuery, setSearchQuery] = useState('');
   const [loading, setLoading] = useState(true);
+
+
   
   // Modals
   const [showNewChat, setShowNewChat] = useState(false);
+  useEffect(() => {
+    let active = true;
+    setRegisteredUsers([]);
+    if (!showNewChat || searchQuery.trim().length < 2) return () => { active = false; };
+    const timer = setTimeout(() => {
+      searchProfiles(searchQuery).then(rows => {
+        if (active) setRegisteredUsers(rows);
+      }).catch(error => console.warn('[Messages] Kullanıcı araması başarısız:', error.message));
+    }, 300);
+    return () => { active = false; clearTimeout(timer); };
+  }, [searchQuery, showNewChat, searchProfiles]);
   const [selectedUsers, setSelectedUsers] = useState([]);
   const [groupName, setGroupName] = useState('');
 
