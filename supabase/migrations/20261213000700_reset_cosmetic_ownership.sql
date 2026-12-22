@@ -5,7 +5,7 @@
 BEGIN;
 
 ALTER TABLE public.profiles
-  ADD COLUMN IF NOT EXISTS unlocked_effects jsonb NOT NULL DEFAULT '[]'::jsonb,
+  ADD COLUMN IF NOT EXISTS unlocked_effects text[] NOT NULL DEFAULT '{}'::text[],
   ADD COLUMN IF NOT EXISTS active_mix jsonb NOT NULL DEFAULT
     '{"avatar":"none","comment":"none","nametag":"none","aura":"none","nameplate":"none","profile_effect":"none"}'::jsonb,
   ADD COLUMN IF NOT EXISTS active_decoration text NOT NULL DEFAULT 'none',
@@ -35,7 +35,7 @@ FROM public.profiles p
 ON CONFLICT (user_id) DO NOTHING;
 
 UPDATE public.profiles
-SET unlocked_effects = '[]'::jsonb,
+SET unlocked_effects = '{}'::text[],
     active_mix = '{"avatar":"none","comment":"none","nametag":"none","aura":"none","nameplate":"none","profile_effect":"none","hue":0,"nameplateHue":0,"nametagHue":0,"commentColor":"none"}'::jsonb,
     active_decoration = 'none',
     avatar_effect = 'none',
