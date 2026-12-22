@@ -66,34 +66,6 @@ const getCroppedImg = async (imageSrc, pixelCrop, targetSize = null) => {
   } catch (err) { throw err; }
 };
 
-const resizeImage = (file, maxDim) => {
-  return new Promise((resolve) => {
-    if (!maxDim) { resolve(file); return; }
-    const reader = new FileReader();
-    reader.onload = () => {
-      const img = new Image();
-      img.onload = () => {
-        const scale = Math.min(maxDim / img.width, maxDim / img.height, 1);
-        const w = Math.round(img.width * scale);
-        const h = Math.round(img.height * scale);
-        const canvas = document.createElement('canvas');
-        canvas.width = w;
-        canvas.height = h;
-        const ctx = canvas.getContext('2d');
-        ctx.imageSmoothingEnabled = true;
-        ctx.imageSmoothingQuality = 'high';
-        ctx.drawImage(img, 0, 0, w, h);
-        canvas.toBlob((blob) => {
-          blob.name = file.name || `resized_${Date.now()}.webp`;
-          resolve(blob);
-        }, 'image/webp', 0.9);
-      };
-      img.src = reader.result;
-    };
-    reader.readAsDataURL(file);
-  });
-};
-
 export default function SettingsPage() {
   const { user, updateProfile, updatePassword, clearAllNotifications, logout } = useAuth();
   const { series = [] } = useApp();
@@ -117,14 +89,6 @@ export default function SettingsPage() {
     outputSize: 'medium',
   });
 
-  const [gifSizeModal, setGifSizeModal] = useState({
-    isOpen: false,
-    file: null,
-    type: 'avatar',
-    previewUrl: null,
-    selectedSize: 'medium',
-  });
-
   useSEO({
     title: 'Ayarlar | MahoraPeak Komuta Merkezi',
     description: 'MahoraPeak kullanıcı ayarları, güvenlik, bildirimler ve profil kontrol merkezi.',
@@ -146,7 +110,7 @@ export default function SettingsPage() {
       if (user.privacy_settings) setPrivacySettings(user.privacy_settings);
       if (user.appearance_settings) setAppearanceSettings(user.appearance_settings);
       if (user.mal_username) setMalUsername(user.mal_username);
-      if (user.bio) setBioText(user.bio);
+      setBioText(user.bio || '');
       if (user.username) setUsernameInput(user.username);
       if (user.email) setEmailInput(user.email);
     }
@@ -208,19 +172,33 @@ export default function SettingsPage() {
     }
   };
 
+  const uploadOriginalGif = async (file, type) => {
+    setIsSaving(true);
+    try {
+      // Keep the original GIF file intact so its dimensions and animation survive.
+      const url = await uploadAvatar(file, type === 'avatar' ? 'avatar' : 'banner');
+      if (!url) return;
+
+      if (type === 'avatar') {
+        await handleSave({ avatar_url: url }, 'Hareketli Avatar Güncellendi');
+      } else {
+        const nextAppearance = { ...(user?.appearance_settings || appearanceSettings || {}), custom_banner_url: url };
+        setAppearanceSettings(nextAppearance);
+        await handleSave({ appearance_settings: nextAppearance }, 'Hareketli Kapak Güncellendi');
+      }
+    } catch (err) {
+      alert('GIF yüklenirken hata oluştu: ' + (err.message || ''));
+    } finally {
+      setIsSaving(false);
+    }
+  };
+
   const handleFileSelect = (e, type) => {
     const file = e.target.files?.[0];
     if (!file) return;
 
-    if (file.type === 'image/gif') {
-      const url = URL.createObjectURL(file);
-      setGifSizeModal({
-        isOpen: true,
-        file,
-        type,
-        previewUrl: url,
-        selectedSize: 'medium',
-      });
+    if (file.type === 'image/gif' || /\.gif$/i.test(file.name || '')) {
+      void uploadOriginalGif(file, type);
       e.target.value = '';
       return;
     }
@@ -271,40 +249,6 @@ export default function SettingsPage() {
       setCropModal({ isOpen: false, imageSrc: null, type: 'avatar', file: null, crop: { x: 0, y: 0 }, zoom: 1, croppedAreaPixels: null, outputSize: 'medium' });
     } catch (err) {
       alert('Görsel işlenirken hata oluştu: ' + (err.message || ''));
-    } finally {
-      setIsSaving(false);
-    }
-  };
-
-  const handleGifUpload = async () => {
-    if (!gifSizeModal.file) return;
-    setIsSaving(true);
-    try {
-      const isAvatar = gifSizeModal.type === 'avatar';
-      let maxDim = null;
-
-      if (isAvatar) {
-        const preset = SIZE_PRESETS.find(p => p.id === gifSizeModal.selectedSize);
-        maxDim = preset?.size || null;
-      } else {
-        const preset = BANNER_SIZE_PRESETS.find(p => p.id === gifSizeModal.selectedSize);
-        maxDim = preset?.w || null;
-      }
-
-      const finalFile = await resizeImage(gifSizeModal.file, maxDim);
-      const url = await uploadAvatar(finalFile, isAvatar ? 'avatar' : 'banner');
-
-      if (isAvatar) {
-        await handleSave({ avatar_url: url }, 'Hareketli Avatar Güncellendi');
-      } else {
-        const nextAppearance = { ...(user?.appearance_settings || appearanceSettings || {}), custom_banner_url: url };
-        setAppearanceSettings(nextAppearance);
-        await handleSave({ appearance_settings: nextAppearance }, 'Hareketli Kapak Güncellendi');
-      }
-
-      setGifSizeModal({ isOpen: false, file: null, type: 'avatar', previewUrl: null, selectedSize: 'medium' });
-    } catch (err) {
-      alert('GIF yüklenirken hata oluştu: ' + (err.message || ''));
     } finally {
       setIsSaving(false);
     }
@@ -499,45 +443,6 @@ export default function SettingsPage() {
                     className="px-6 py-2.5 bg-gradient-to-r from-purple-600 to-indigo-600 hover:from-purple-500 hover:to-indigo-500 text-white font-bold rounded-xl text-xs transition shadow-lg ml-auto"
                   >
                     {isSaving ? 'Kaydediliyor...' : 'Kaydet'}
-                  </button>
-                </div>
-              </div>
-            </div>
-          )}
-        </AnimatePresence>,
-        document.body
-      )}
-
-      {/* GIF Modal */}
-      {createPortal(
-        <AnimatePresence>
-          {gifSizeModal.isOpen && (
-            <div className="fixed inset-0 z-[300] bg-black/90 backdrop-blur-md flex items-center justify-center p-4">
-              <div className="w-full max-w-md bg-[#0f0924] border border-purple-500/30 rounded-3xl p-6 shadow-2xl">
-                <h3 className="text-sm font-black text-white uppercase mb-4">🎞️ GIF Boyut Seçimi</h3>
-                <div className="w-32 h-32 mx-auto rounded-full overflow-hidden border-2 border-purple-500/40 mb-6 bg-black flex items-center justify-center">
-                  {gifSizeModal.previewUrl && <img src={gifSizeModal.previewUrl} alt="GIF" className="w-full h-full object-cover" />}
-                </div>
-                <div className="grid grid-cols-2 gap-2.5 mb-6">
-                  {SIZE_PRESETS.map((preset) => (
-                    <button
-                      key={preset.id}
-                      onClick={() => setGifSizeModal(prev => ({ ...prev, selectedSize: preset.id }))}
-                      className={`p-3 rounded-xl border text-center transition ${
-                        gifSizeModal.selectedSize === preset.id
-                          ? 'bg-purple-600/30 border-purple-500 text-white'
-                          : 'bg-white/5 border-white/10 text-gray-400 hover:text-white'
-                      }`}
-                    >
-                      <span className="text-xs font-bold block">{preset.label}</span>
-                      <span className="text-[10px] opacity-60">{preset.desc}</span>
-                    </button>
-                  ))}
-                </div>
-                <div className="flex justify-end gap-2">
-                  <button onClick={() => setGifSizeModal(prev => ({ ...prev, isOpen: false }))} className="px-4 py-2 text-xs font-bold text-gray-400">İptal</button>
-                  <button onClick={handleGifUpload} disabled={isSaving} className="px-5 py-2 bg-purple-600 hover:bg-purple-500 text-white text-xs font-bold rounded-xl shadow-lg">
-                    {isSaving ? 'Yükleniyor...' : 'Yükle'}
                   </button>
                 </div>
               </div>
