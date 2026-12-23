@@ -20,8 +20,22 @@ import { useSEO } from '../hooks/useSEO';
 import Loader from '../components/Loader.jsx';
 import { useImagePreloader } from '../hooks/useImagePreloader';
 import { getChapterNeighbors, parseChapterSlug } from '../lib/readerUtils.js';
+import { READER_QUALITY_OPTIONS, normalizeReaderQuality, readerQualityFilter } from '../lib/readerImageQuality.js';
 
-function ReaderImage({ src, idx, readingMode = 'scroll', direction = 'rtl', onNavigate }) {
+function ReaderQualityFilters() {
+  return <svg className="reader-quality-filters" aria-hidden="true" focusable="false">
+    <defs>
+      <filter id="mahora-reader-balanced" x="0%" y="0%" width="100%" height="100%" colorInterpolationFilters="sRGB">
+        <feConvolveMatrix order="3" kernelMatrix="0 -0.08 0 -0.08 1.32 -0.08 0 -0.08 0" edgeMode="duplicate" preserveAlpha="true"/>
+      </filter>
+      <filter id="mahora-reader-sharp" x="0%" y="0%" width="100%" height="100%" colorInterpolationFilters="sRGB">
+        <feConvolveMatrix order="3" kernelMatrix="0 -0.16 0 -0.16 1.64 -0.16 0 -0.16 0" edgeMode="duplicate" preserveAlpha="true"/>
+      </filter>
+    </defs>
+  </svg>;
+}
+
+function ReaderImage({ src, idx, quality, readingMode = 'scroll', direction = 'rtl', onNavigate }) {
   const [attempt, setAttempt] = useState(0);
   const [failed, setFailed] = useState(false);
   const [loaded, setLoaded] = useState(false);
@@ -69,6 +83,7 @@ function ReaderImage({ src, idx, readingMode = 'scroll', direction = 'rtl', onNa
       ) : (
         <>
           <img key={attempt} src={src} alt={`Sayfa ${idx + 1}`} draggable="false" onDragStart={event => event.preventDefault()} onContextMenu={event => event.preventDefault()}
+            style={{ filter: readerQualityFilter(quality) }}
             onError={handleError} onLoad={() => setLoaded(true)}
             loading={idx < 2 ? 'eager' : 'lazy'} fetchPriority={idx < 2 ? 'high' : 'auto'}
             decoding="async" referrerPolicy="no-referrer" className={`reader-page-image w-full block ${loaded ? 'is-loaded' : ''}`} />
@@ -110,6 +125,22 @@ export default function Reader() {
   const chapter = parseChapterSlug(chapterSlug);
   const [zenMode, setZenMode] = useState(false);
   const [brightness, setBrightness] = useState(100);
+  const [imageQuality, setImageQuality] = useState(() => {
+    try { return normalizeReaderQuality(localStorage.getItem('mahora_reader_quality')); }
+    catch { return 'balanced'; }
+  });
+  useEffect(() => {
+    try { localStorage.setItem('mahora_reader_quality', imageQuality); } catch {}
+  }, [imageQuality]);
+  const [readerWidth, setReaderWidth] = useState(() => {
+    try {
+      const value = localStorage.getItem('mahora_reader_width');
+      return ['normal', 'wide', 'cinema'].includes(value) ? value : 'normal';
+    } catch { return 'normal'; }
+  });
+  useEffect(() => {
+    try { localStorage.setItem('mahora_reader_width', readerWidth); } catch {}
+  }, [readerWidth]);
   const [readingMode, setReadingMode] = useState(() => {
     try { return localStorage.getItem('mahora_reader_mode') === 'page' ? 'page' : 'scroll'; }
     catch { return 'scroll'; }
@@ -127,7 +158,7 @@ export default function Reader() {
       localStorage.setItem('mahora_reader_direction', direction);
     } catch {}
   }, [readingMode, direction]);
-  useEffect(() => { setPageIndex(0); }, [slug, chapterParam]);
+  useEffect(() => { setPageIndex(0); setCurrentScrollPage(0); }, [slug, chapterParam]);
   useEffect(() => {
     const update = () => {
       const active = Boolean(document.fullscreenElement);
@@ -446,6 +477,24 @@ export default function Reader() {
                   className="absolute right-4 top-full mt-3 w-80 glass-strong border border-white/10 rounded-3xl p-6 shadow-2xl z-[1000]"
                 >
                   <div className="space-y-6">
+                    <div className="reader-quality-setting">
+                      <p className="text-xs font-semibold text-slate-300">Görüntü netliği</p>
+                      <div className="reader-quality-options" role="group" aria-label="Görüntü netliği">
+                        {READER_QUALITY_OPTIONS.map(option => <button key={option.value} type="button"
+                          aria-pressed={imageQuality === option.value} onClick={() => setImageQuality(option.value)}>
+                          {option.label}
+                        </button>)}
+                      </div>
+                      <small>{READER_QUALITY_OPTIONS.find(option => option.value === imageQuality)?.description}</small>
+                    </div>
+                    <div className="reader-quality-setting">
+                      <p className="text-xs font-semibold text-slate-300">Okuma genişliği</p>
+                      <div className="reader-quality-options" role="group" aria-label="Okuma genişliği">
+                        {[['normal', 'Normal'], ['wide', 'Geniş'], ['cinema', 'Sinema']].map(([value, label]) =>
+                          <button key={value} type="button" aria-pressed={readerWidth === value} onClick={() => setReaderWidth(value)}>{label}</button>)}
+                      </div>
+                      <small>Geniş ekranlarda görsel alanını büyütür.</small>
+                    </div>
                     <div>
                       <p className="text-xs font-black text-slate-500 uppercase tracking-widest mb-3">Parlaklık <span className="reader-brightness-value">{brightness}%</span></p>
                       <input 
@@ -497,9 +546,10 @@ export default function Reader() {
 
       {/* ── READER CONTENT ── */}
       <div
-        className={`mp-reader-stage reader-stage w-full mx-auto shadow-[0_0_100px_rgba(0,0,0,0.5)] transition-all duration-300 ${isChatOpen ? 'max-w-2xl sm:mr-96' : 'max-w-3xl'}`}
+        className={`mp-reader-stage reader-stage w-full mx-auto shadow-[0_0_100px_rgba(0,0,0,0.5)] transition-all duration-300 ${isChatOpen ? 'max-w-2xl sm:mr-96' : `max-w-3xl reader-stage--${readerWidth}`}`}
       >
-        <div ref={readerRef} className="flex flex-col" style={{ filter: `brightness(${brightness}%)` }}>
+        <ReaderQualityFilters/>
+        <div ref={readerRef} className="flex flex-col" style={Number(brightness) === 100 ? undefined : { filter: `brightness(${brightness}%)` }}>
           {loadingPages ? (
             <Loader fullScreen={false} text="Sayfalar Mühürleniyor..." />
           ) : pageError ? (
@@ -520,7 +570,9 @@ export default function Reader() {
           ) : (
             chapterData.pages.map((p, idx) => (
               (readingMode === 'scroll' || idx === Math.min(pageIndex, pageCount - 1)) &&
-              <ReaderImage key={`${chapter}-${idx}`} src={p} idx={idx} readingMode={readingMode} direction={direction} onNavigate={navigateReader} />
+              <ReaderImage key={`${chapter}-${idx}`} src={p} idx={idx}
+                quality={readingMode === 'page' || Math.abs(idx - currentScrollPage) <= 2 ? imageQuality : 'original'}
+                readingMode={readingMode} direction={direction} onNavigate={navigateReader} />
             ))
           )}
         </div>

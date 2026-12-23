@@ -81,3 +81,20 @@
   .reader-page-image, .reader-tap-zones button { transition-duration: .01ms !important; }
   .reader-image-loading span { animation-duration: 2s; }
 }
+
+.reader-quality-filters {
+  position: absolute; width: 0; height: 0; overflow: hidden; pointer-events: none;
+}
+.reader-quality-setting { display: grid; gap: 8px; }
+.reader-quality-options { display: flex; gap: 5px; }
+.reader-quality-options button {
+  flex: 1; padding: 8px 5px; border: 1px solid rgba(212,192,255,.14);
+  border-radius: 9px; background: rgba(255,255,255,.04); color: #c4bcd3;
+  font-size: 11px; font-weight: 700;
+}
+.reader-quality-options button[aria-pressed="true"] {
+  border-color: #aa87f3; background: #6543a9; color: #fff;
+}
+.reader-quality-setting small { color: #a99eb8; font-size: 10px; line-height: 1.45; }
+.reader-stage.reader-stage--wide { max-width: min(1440px, 100%); }
+.reader-stage.reader-stage--cinema { max-width: min(1920px, 100%); }
