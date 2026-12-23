@@ -105,6 +105,10 @@ function CommentNameplateBackdrop({ src, hue = 0, isReply = false }) {
 export default function CommentSystem({ seriesId, chapterNum }) {
   const { user } = useAuth();
   const navigate = useNavigate();
+  const requestSequence = useRef(0);
+  const chapterWasProvided = chapterNum !== undefined && chapterNum !== null && String(chapterNum).trim() !== '';
+  const parsedChapterNum = chapterWasProvided ? Number(chapterNum) : null;
+  const hasChapterScope = chapterWasProvided && Number.isFinite(parsedChapterNum);
 
   const [comments, setComments] = useState([]);
   const [sortMode, setSortMode] = useState('new');
@@ -122,20 +126,30 @@ export default function CommentSystem({ seriesId, chapterNum }) {
 
   // ─── FETCH ────────────────────────────────────────
   const fetchComments = async (showLoading = false) => {
-    if (showLoading) setInitialLoading(true);
+    const requestId = ++requestSequence.current;
+    if (showLoading) {
+      setInitialLoading(true);
+      setComments([]);
+      setLikeCounts({});
+      setLikedByMe(new Set());
+    }
     try {
       const sid = parseInt(seriesId);
       if (isNaN(sid)) return;
+      if (chapterWasProvided && !hasChapterScope) return;
 
       let q = supabase.from('comments').select('*').eq('series_id', sid).order('created_at', { ascending: false });
-      if (chapterNum) q = q.eq('chapter_num', parseInt(chapterNum));
+      if (hasChapterScope) q = q.eq('chapter_num', parsedChapterNum);
+      else q = q.is('chapter_num', null);
 
       const { data: raw, error } = await q;
+      if (requestId !== requestSequence.current) return;
       if (error && !isLocalPreview) { console.error('[C] fetch:', error); return; }
 
       // Profiles
       const remoteComments = raw || [];
-      const localComments = isLocalPreview ? readLocalPreviewComments(sid, chapterNum) : [];
+      const localChapterScope = hasChapterScope ? parsedChapterNum : null;
+      const localComments = isLocalPreview ? readLocalPreviewComments(sid, localChapterScope) : [];
       const uids = [...new Set(remoteComments.map(c => c.user_id).filter(Boolean))];
       let pMap = {};
       if (uids.length) {
@@ -148,28 +162,33 @@ export default function CommentSystem({ seriesId, chapterNum }) {
         const { data: likes } = remoteComments.length
           ? await supabase.from('comment_likes').select('comment_id, user_id').in('comment_id', remoteComments.map(c => c.id))
           : { data: [] };
+        if (requestId !== requestSequence.current) return;
         const cnt = {}, my = new Set();
         (likes || []).forEach(l => {
           cnt[l.comment_id] = (cnt[l.comment_id] || 0) + 1;
           if (!isLocalPreview && user?.id === l.user_id) my.add(l.comment_id);
         });
         if (isLocalPreview) {
-          const localLikeIds = readLocalPreviewLikes(sid, chapterNum, user?.id);
+          const localLikeIds = readLocalPreviewLikes(sid, localChapterScope, user?.id);
           localLikeIds.forEach(id => { cnt[id] = (cnt[id] || 0) + 1; my.add(id); });
         }
         setLikeCounts(cnt);
         setLikedByMe(my);
       } catch(e) { /* table may not exist yet */ }
+      if (requestId !== requestSequence.current) return;
 
       setComments([
         ...remoteComments.map(c => ({ ...c, _profile: pMap[c.user_id] || null })),
         ...localComments.map(c => ({ ...c, _profile: c._profile || { username: c.username, avatar_url: c.avatar_url } }))
       ]);
     } catch (err) { console.error('[C]:', err); }
-    finally { setInitialLoading(false); }
+    finally { if (requestId === requestSequence.current) setInitialLoading(false); }
   };
 
-  useEffect(() => { fetchComments(true); }, [seriesId, chapterNum]);
+  useEffect(() => {
+    fetchComments(true);
+    return () => { requestSequence.current += 1; };
+  }, [seriesId, chapterNum]);
 
   // ─── SUBMIT ───────────────────────────────────────
   const handleSubmit = async (e) => {
@@ -177,11 +196,10 @@ export default function CommentSystem({ seriesId, chapterNum }) {
     if (!user || !text.trim()) return;
     setSubmitting(true);
     try {
-      const p = { user_id: user.id, username: user.username || 'Gezgin', avatar_url: user.avatar_url || '', text: text.trim(), series_id: parseInt(seriesId), is_spoiler: isSpoiler };
-      if (chapterNum) p.chapter_num = parseInt(chapterNum);
+      const p = { user_id: user.id, username: user.username || 'Gezgin', avatar_url: user.avatar_url || '', text: text.trim(), series_id: parseInt(seriesId), chapter_num: hasChapterScope ? parsedChapterNum : null, is_spoiler: isSpoiler };
       if (isLocalPreview) {
         const comment = { ...p, id: `preview-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`, created_at: new Date().toISOString(), _profile: user };
-        saveLocalPreviewComment(seriesId, chapterNum, comment);
+        saveLocalPreviewComment(seriesId, hasChapterScope ? parsedChapterNum : null, comment);
         setComments(current => [comment, ...current]);
         setText(''); setIsSpoiler(false);
         return;
@@ -208,11 +226,10 @@ export default function CommentSystem({ seriesId, chapterNum }) {
     setSubmitting(true);
     try {
       const rootId = getRootParentId(targetComment);
-      const p = { user_id: user.id, username: user.username || 'Gezgin', avatar_url: user.avatar_url || '', text: replyText.trim(), series_id: parseInt(seriesId), parent_id: rootId, is_spoiler: false };
-      if (chapterNum) p.chapter_num = parseInt(chapterNum);
+      const p = { user_id: user.id, username: user.username || 'Gezgin', avatar_url: user.avatar_url || '', text: replyText.trim(), series_id: parseInt(seriesId), chapter_num: hasChapterScope ? parsedChapterNum : null, parent_id: rootId, is_spoiler: false };
       if (isLocalPreview) {
         const reply = { ...p, id: `preview-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`, created_at: new Date().toISOString(), _profile: user };
-        saveLocalPreviewComment(seriesId, chapterNum, reply);
+        saveLocalPreviewComment(seriesId, hasChapterScope ? parsedChapterNum : null, reply);
         setComments(current => [reply, ...current]);
         setReplyText(''); setReplyingTo(null);
         setExpandedReplies(prev => new Set([...prev, rootId]));
@@ -489,7 +506,7 @@ export default function CommentSystem({ seriesId, chapterNum }) {
           <MessageSquare size={28} />
         </div>
         <div>
-          <h2 className="mp-comments-title">Topluluk yorumları</h2>
+          <h2 className="mp-comments-title">{hasChapterScope ? `Bölüm ${parsedChapterNum} yorumları` : 'Seri yorumları'}</h2>
           <div className="flex items-center gap-2 mt-0.5">
             <div className="w-2 h-2 rounded-full bg-green-500 animate-pulse" />
             <p className="text-[10px] text-slate-500 font-black uppercase tracking-[0.2em]">{topLevel.length} YORUM</p>

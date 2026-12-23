@@ -1,5 +1,7 @@
-const storageKey = (seriesId, chapterNum) =>
-  `mahora-local-comments:v1:${Number(seriesId)}:${chapterNum ? Number(chapterNum) : 'all'}`;
+const storageKey = (seriesId, chapterNum) => {
+  const hasChapterScope = chapterNum !== undefined && chapterNum !== null && String(chapterNum).trim() !== '' && Number.isFinite(Number(chapterNum));
+  return `mahora-local-comments:v1:${Number(seriesId)}:${hasChapterScope ? Number(chapterNum) : 'all'}`;
+};
 
 const likesKey = (seriesId, chapterNum, userId) =>
   `${storageKey(seriesId, chapterNum)}:likes:${userId || 'guest'}`;
