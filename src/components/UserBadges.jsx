@@ -65,25 +65,19 @@ export default function UserBadges({ user, showCrown = false, showGem = true, cl
           whileHover={{ scale: 1.2 }}
           whileTap={{ scale: 0.9 }}
           className="relative group cursor-pointer flex items-center justify-center p-0.5 outline-none"
-          title="Premium Üyelik (Tıkla ve Yükselt)"
+          title={getPremiumLabel()}
         >
           {getPremiumIcon()}
-          <div className="absolute -top-10 left-1/2 -translate-x-1/2 bg-card-navy text-white text-[9px] font-black py-1.5 px-3 rounded-lg opacity-0 group-hover:opacity-100 transition-all pointer-events-none uppercase tracking-widest whitespace-nowrap border border-amber-500/50 z-[100] shadow-2xl scale-90 group-hover:scale-100 origin-bottom">
-            {getPremiumLabel()}
-          </div>
         </motion.button>
       )}
 
       {isHeadAdmin && (
         <motion.div
           whileHover={{ scale: 1.2 }}
-          className="relative group cursor-pointer flex items-center justify-center p-0.5 outline-none"
+          className="relative group flex items-center justify-center p-0.5 outline-none"
         >
           <div className="flex items-center justify-center shrink-0" style={{ width: badgeSize + 3, height: badgeSize + 3 }}>
              <img src="/basadminicon.png" alt="Yönetici" className="w-full h-full object-contain drop-shadow-[0_0_7px_rgba(167,139,250,0.55)] mix-blend-screen" />
-          </div>
-          <div className="absolute -top-10 left-1/2 -translate-x-1/2 bg-card-navy text-white text-[9px] font-black py-1.5 px-3 rounded-lg opacity-0 group-hover:opacity-100 transition-all pointer-events-none uppercase tracking-widest whitespace-nowrap border border-violet-400/40 z-[100] shadow-2xl scale-90 group-hover:scale-100 origin-bottom">
-            KURUCU / BAŞ ADMİN
           </div>
         </motion.div>
       )}

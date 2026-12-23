@@ -377,7 +377,7 @@ export default function CommentSystem({ seriesId, chapterNum }) {
                   >
                     {prof?.username || comment.username || 'Gezgin'}
                   </span>
-                  <UserBadges user={prof || comment} showCrown={true} iconSize={isReply ? 14 : 20} />
+                  <UserBadges user={prof || comment} showCrown={true} iconSize={isReply ? 18 : 34} />
                   <div className={`px-3 py-1 rounded-xl border text-[9px] md:text-[10px] font-black uppercase tracking-widest ${s.badge}`}>
                     {prof?.role === 'Moderatör' ? `Moderatör · ${prof?.rank || 'Çaylak'}` :
                      (prof?.is_elite && !(prof?.rank || '').toLowerCase().includes('elite')) ? `Elite ${prof?.rank || 'Çaylak'}` :

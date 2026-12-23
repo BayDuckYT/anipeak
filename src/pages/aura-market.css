@@ -122,6 +122,8 @@
 .market-grid > article > div:first-of-type { min-height: 135px; }
 .market-grid > article > div:last-child { padding: 15px; }
 .market-grid > article > div:last-child h3 { font-size: 12px; }
+.market-grid > article > div:nth-child(2) { min-height: 128px; background: #090811; }
+.market-grid > article > div:nth-child(2) video { object-fit: contain; }
 @media (max-width: 760px) {
   .aura-market-hero { min-height: 0; height: auto; padding-top: 104px; }
   .aura-market-hero::before { width: 68vw; right: -18vw; top: 5%; opacity: .55; }

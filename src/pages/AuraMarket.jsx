@@ -47,12 +47,36 @@ function RarityBadge({ rarity, size = 'sm' }) {
 // ── Efekt Kartı ────────────────────────────────────────────────
 function EffectCard({ item, isOwned, onBuy, user }) {
   const videoRef = useRef(null);
+  const previewRef = useRef(null);
   const [isHovered, setIsHovered] = useState(false);
+  const [isInView, setIsInView] = useState(false);
   const config = item.rarityConfig;
   const isNameplate = item.category === 'nameplates';
   const isNameEffect = item.category === 'name_effects';
   const isProfileEffect = item.category === 'profile_effects';
   const isFlag = item.category === 'flags';
+  const shouldLoadNameplate = isNameplate && (isInView || isHovered);
+
+  useEffect(() => {
+    if (!isNameplate) return undefined;
+    const node = previewRef.current;
+    if (!node) return undefined;
+    if (typeof IntersectionObserver === 'undefined') {
+      setIsInView(true);
+      return undefined;
+    }
+    const observer = new IntersectionObserver(([entry]) => setIsInView(entry.isIntersecting), { rootMargin: '140px 0px' });
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, [isNameplate]);
+
+  useEffect(() => {
+    if (!isNameplate) return;
+    const video = videoRef.current;
+    if (!video) return;
+    if (shouldLoadNameplate) video.play().catch(() => {});
+    else video.pause();
+  }, [isNameplate, shouldLoadNameplate, item.url]);
 
   return (
     <motion.div
@@ -77,13 +101,14 @@ function EffectCard({ item, isOwned, onBuy, user }) {
       />
 
       {/* Preview area */}
-      <div className={`relative ${isNameplate ? 'aspect-[2.5/1]' : isNameEffect ? 'aspect-[2/1]' : 'aspect-square'} flex items-center justify-center overflow-hidden bg-black/40`}>
+      <div ref={previewRef} className={`relative ${isNameplate ? 'aspect-[1.7/1]' : isNameEffect ? 'aspect-[2/1]' : 'aspect-square'} flex items-center justify-center overflow-hidden bg-black/40`}>
         {isNameplate ? (
           <video
             ref={videoRef}
-            src={item.url}
-            className="w-full h-full object-cover opacity-80 group-hover:opacity-100 transition-opacity"
-            muted loop playsInline
+            src={shouldLoadNameplate ? item.url : undefined}
+            autoPlay={shouldLoadNameplate}
+            className="w-full h-full object-contain opacity-90 group-hover:opacity-100 transition-opacity"
+            muted loop playsInline preload="none"
           >
             <track kind="captions" srcLang="tr" label="Efekt" />
           </video>
@@ -139,7 +164,7 @@ function EffectCard({ item, isOwned, onBuy, user }) {
         )}
 
         {/* Gradient overlay */}
-        <div className="absolute inset-0 bg-gradient-to-t from-[#0c0a18] via-transparent to-transparent opacity-80" />
+        <div className={`absolute inset-0 pointer-events-none bg-gradient-to-t from-[#0c0a18] via-transparent to-transparent ${isNameplate ? 'opacity-25' : 'opacity-80'}`} />
 
         {/* Owned badge */}
         {isOwned && (
@@ -230,9 +255,9 @@ function PurchaseModal({ item, isOpen, onClose, onConfirm, userAura, isPurchasin
               </div>
 
               {/* Item preview */}
-              <div className="w-full aspect-[2/1] rounded-2xl bg-black/40 border border-white/5 overflow-hidden mb-6 flex items-center justify-center">
+              <div className="w-full aspect-[16/9] rounded-2xl bg-black/40 border border-white/5 overflow-hidden mb-6 flex items-center justify-center">
                 {item.category === 'nameplates' ? (
-                  <video src={item.url} className="w-full h-full object-cover" muted loop autoPlay playsInline>
+                  <video src={item.url} className="w-full h-full object-contain" muted loop autoPlay playsInline preload="metadata">
                     <track kind="captions" srcLang="tr" label="Efekt" />
                   </video>
                 ) : item.category === 'name_effects' ? (
