@@ -2,6 +2,7 @@ import sharp from 'sharp';
 import { mkdir } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
+import os from 'node:os';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const output = path.join(root, 'public/welcome/quality');
@@ -12,6 +13,8 @@ const scenes = [
 ];
 
 await mkdir(output, { recursive: true });
+const staging = process.env.PEPPER_1080_DIR || path.join(os.tmpdir(), 'mahora-1080');
+await mkdir(staging, { recursive: true });
 for (const scene of scenes) {
   const filename = 'en_Pepper-and-Carrot_by-David-Revoy_E23P' + scene.page + '.jpg';
   // A local directory can be supplied for reproducible offline builds.
@@ -26,15 +29,9 @@ for (const scene of scenes) {
   const { width, height } = await sharp(input).metadata();
   if (width !== 2481 || height !== 3503) throw new Error('Unexpected source dimensions');
   const crop = { left: 120, top: scene.top, width: 2240, height: 1260 };
-  await sharp(input).extract(crop).webp({ quality: 91, effort: 6 })
-    .toFile(path.join(output, scene.id + '-high.webp'));
-  // Simulate a page rendered at 1080 pixels tall, then crop the same area.
-  const page = await sharp(input).resize(765, 1080, { fit: 'fill' }).png().toBuffer();
-  const sx = 765 / width, sy = 1080 / height;
-  const lowCrop = {
-    left: Math.round(crop.left * sx), top: Math.round(crop.top * sy),
-    width: Math.round(crop.width * sx), height: Math.round(crop.height * sy),
-  };
-  await sharp(page).extract(lowCrop).resize(800, 450, { fit: 'fill' })
-    .webp({ quality: 91, effort: 6 }).toFile(path.join(output, scene.id + '-1080.webp'));
+  // Both the displayed baseline and the AI input come from this same 1080p frame.
+  const frame = await sharp(input).extract(crop).resize(1920, 1080, { kernel: 'lanczos3' }).png().toBuffer();
+  await (await import('node:fs/promises')).writeFile(path.join(staging, scene.id + '.png'), frame);
+  await sharp(frame).webp({ quality: 95, effort: 6 }).toFile(path.join(output, scene.id + '-1080.webp'));
 }
+console.log('1080p inputs: ' + staging);
