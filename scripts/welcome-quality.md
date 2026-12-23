@@ -20,3 +20,9 @@ python scripts/upscale-welcome-quality.py --weights C:/path/to/RealESRGAN_x4plus
 Set `PEPPER_SOURCE_DIR` to a directory containing `pepper-04.jpg` and `pepper-05.jpg` to use local originals. Set `PEPPER_1080_DIR` and pass the same directory to the Python command to change the staging location.
 
 The network implementation is adapted from BasicSR and Real-ESRGAN. Their licenses are included in `scripts/licenses`.
+
+## Reader sample
+
+`upscale-reader-sample.py` processes local source pages named `001.img`, `002.img` and so on. It preserves aspect ratio and sets the long edge to 3840 pixels. The output directory can be reused to resume an interrupted run.
+
+The One Piece chapter 1 sample uses a separate R2 prefix, `manga/one-piece-ai-4k-v1/ch_1/`. Original chapter records and images remain unchanged. The reader only enables this sample when the chapter ID and all 51 source paths match the processed set. A failed AI image falls back to its original.

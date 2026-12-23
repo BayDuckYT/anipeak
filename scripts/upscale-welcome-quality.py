@@ -58,7 +58,7 @@ class Network(nn.Module):
 
 
 @torch.inference_mode()
-def upscale(model, image, device, tile):
+def upscale(model, image, device, tile, target_size=(3840, 2160), progress=True):
     src = np.asarray(image.convert("RGB"))
     height, width = src.shape[:2]
     result = np.empty((height * 4, width * 4, 3), dtype=np.uint8)
@@ -76,8 +76,9 @@ def upscale(model, image, device, tile):
             result[y * 4:y1 * 4, x * 4:x1 * 4] = output[
                 (y - top) * 4:(y1 - top) * 4, (x - left) * 4:(x1 - left) * 4
             ]
-        print(f"Processed {min(y + tile, height)}/{height} rows", flush=True)
-    return Image.fromarray(result).resize((3840, 2160), Image.Resampling.LANCZOS)
+        if progress:
+            print(f"Processed {min(y + tile, height)}/{height} rows", flush=True)
+    return Image.fromarray(result).resize(target_size, Image.Resampling.LANCZOS)
 
 
 def main():

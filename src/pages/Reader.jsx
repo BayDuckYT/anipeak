@@ -21,6 +21,7 @@ import Loader from '../components/Loader.jsx';
 import { useImagePreloader } from '../hooks/useImagePreloader';
 import { getChapterNeighbors, parseChapterSlug } from '../lib/readerUtils.js';
 import { READER_QUALITY_OPTIONS, normalizeReaderQuality, readerQualityFilter } from '../lib/readerImageQuality.js';
+import { getOnePieceSampleUrls, normalizeSampleQuality, SAMPLE_QUALITY_OPTION } from '../lib/readerSampleQuality.js';
 
 function ReaderQualityFilters() {
   return <svg className="reader-quality-filters" aria-hidden="true" focusable="false">
@@ -35,10 +36,11 @@ function ReaderQualityFilters() {
   </svg>;
 }
 
-function ReaderImage({ src, idx, quality, readingMode = 'scroll', direction = 'rtl', onNavigate }) {
+function ReaderImage({ src, fallbackSrc, idx, quality, readingMode = 'scroll', direction = 'rtl', onNavigate }) {
   const [attempt, setAttempt] = useState(0);
   const [failed, setFailed] = useState(false);
   const [loaded, setLoaded] = useState(false);
+  const [usingFallback, setUsingFallback] = useState(false);
   const timer = useRef(null);
   const touchStart = useRef(null);
 
@@ -46,11 +48,18 @@ function ReaderImage({ src, idx, quality, readingMode = 'scroll', direction = 'r
     setAttempt(0);
     setFailed(false);
     setLoaded(false);
+    setUsingFallback(false);
     return () => clearTimeout(timer.current);
   }, [src]);
 
   const handleError = () => {
     clearTimeout(timer.current);
+    if (attempt >= 2 && fallbackSrc && !usingFallback) {
+      setUsingFallback(true);
+      setAttempt(0);
+      setLoaded(false);
+      return;
+    }
     if (attempt >= 3) {
       setFailed(true);
       return;
@@ -82,7 +91,8 @@ function ReaderImage({ src, idx, quality, readingMode = 'scroll', direction = 'r
         </div>
       ) : (
         <>
-          <img key={attempt} src={src} alt={`Sayfa ${idx + 1}`} draggable="false" onDragStart={event => event.preventDefault()} onContextMenu={event => event.preventDefault()}
+          {usingFallback && loaded && <small className="reader-quality-fallback" role="status">4K yüklenemedi, orijinal gösteriliyor.</small>}
+          <img key={`${attempt}-${usingFallback}`} src={usingFallback ? fallbackSrc : src} alt={`Sayfa ${idx + 1}`} draggable="false" onDragStart={event => event.preventDefault()} onContextMenu={event => event.preventDefault()}
             style={{ filter: readerQualityFilter(quality) }}
             onError={handleError} onLoad={() => setLoaded(true)}
             loading={idx < 2 ? 'eager' : 'lazy'} fetchPriority={idx < 2 ? 'high' : 'auto'}
@@ -179,6 +189,18 @@ export default function Reader() {
   const recorded = useRef(new Set());
   const contextChapters = useMemo(() => getChapters(manhwa?.id), [getChapters, manhwa?.id]);
   const [chapterData, setChapterData] = useState(null);
+  const [sampleQuality, setSampleQuality] = useState(() => {
+    try { return normalizeSampleQuality(localStorage.getItem('mahora_one_piece_ch1_quality')); }
+    catch { return 'ai4k'; }
+  });
+  useEffect(() => {
+    try { localStorage.setItem('mahora_one_piece_ch1_quality', sampleQuality); } catch {}
+  }, [sampleQuality]);
+  const sampleUrls = useMemo(() => getOnePieceSampleUrls(manhwa?.slug, chapterData), [manhwa?.slug, chapterData]);
+  const activeQuality = sampleUrls ? sampleQuality : imageQuality;
+  const qualityOptions = sampleUrls ? [READER_QUALITY_OPTIONS[0], SAMPLE_QUALITY_OPTION, ...READER_QUALITY_OPTIONS.slice(1)] : READER_QUALITY_OPTIONS;
+  const selectQuality = value => sampleUrls ? setSampleQuality(value) : setImageQuality(value);
+  const displayPages = activeQuality === 'ai4k' && sampleUrls ? sampleUrls : chapterData?.pages;
   const [pageError, setPageError] = useState('');
   const [retry, setRetry] = useState(0);
   const [loadingPages, setLoadingPages] = useState(true);
@@ -187,7 +209,7 @@ export default function Reader() {
     if (manhwa?.id) loadSeriesChapters(manhwa.id);
   }, [manhwa?.id, loadSeriesChapters]);
 
-  useImagePreloader(loadingPages ? null : chapterData?.pages, readerRef, `${readingMode}:${pageIndex}`);
+  useImagePreloader(loadingPages ? null : displayPages, readerRef, `${readingMode}:${pageIndex}`);
 
   useEffect(() => {
     let active = true;
@@ -480,12 +502,12 @@ export default function Reader() {
                     <div className="reader-quality-setting">
                       <p className="text-xs font-semibold text-slate-300">Görüntü netliği</p>
                       <div className="reader-quality-options" role="group" aria-label="Görüntü netliği">
-                        {READER_QUALITY_OPTIONS.map(option => <button key={option.value} type="button"
-                          aria-pressed={imageQuality === option.value} onClick={() => setImageQuality(option.value)}>
+                        {qualityOptions.map(option => <button key={option.value} type="button"
+                          aria-pressed={activeQuality === option.value} onClick={() => selectQuality(option.value)}>
                           {option.label}
                         </button>)}
                       </div>
-                      <small>{READER_QUALITY_OPTIONS.find(option => option.value === imageQuality)?.description}</small>
+                      <small>{qualityOptions.find(option => option.value === activeQuality)?.description}</small>
                     </div>
                     <div className="reader-quality-setting">
                       <p className="text-xs font-semibold text-slate-300">Okuma genişliği</p>
@@ -543,6 +565,14 @@ export default function Reader() {
         <div><span>MAHORA / OKUMA ALANI</span><h1>{manhwa.title}</h1></div>
         <p><BookOpen size={15} /> Bölüm {chapter} {pageCount > 0 && <small> · Sayfa {readingMode === 'page' ? pageIndex + 1 : currentScrollPage + 1}/{pageCount}</small>}</p>
       </div>}
+      {!zenMode && sampleUrls && <div className="reader-sample-quality">
+        <span>Bu bölümde görüntü kalitesi</span>
+        <div role="group" aria-label="Bu bölümde görüntü kalitesi">
+          {[['original', 'Orijinal'], ['ai4k', '4K AI']].map(([value, label]) =>
+            <button key={value} type="button" aria-pressed={activeQuality === value} onClick={() => selectQuality(value)}>{label}</button>)}
+        </div>
+        <small>AI yükseltme ayrıntıları değiştirebilir.</small>
+      </div>}
 
       {/* ── READER CONTENT ── */}
       <div
@@ -570,8 +600,9 @@ export default function Reader() {
           ) : (
             chapterData.pages.map((p, idx) => (
               (readingMode === 'scroll' || idx === Math.min(pageIndex, pageCount - 1)) &&
-              <ReaderImage key={`${chapter}-${idx}`} src={p} idx={idx}
-                quality={readingMode === 'page' || Math.abs(idx - currentScrollPage) <= 2 ? imageQuality : 'original'}
+              <ReaderImage key={`${chapter}-${idx}`} src={activeQuality === 'ai4k' && sampleUrls ? sampleUrls[idx] : p}
+                fallbackSrc={activeQuality === 'ai4k' && sampleUrls ? p : undefined} idx={idx}
+                quality={activeQuality === 'ai4k' ? 'original' : readingMode === 'page' || Math.abs(idx - currentScrollPage) <= 2 ? activeQuality : 'original'}
                 readingMode={readingMode} direction={direction} onNavigate={navigateReader} />
             ))
           )}
