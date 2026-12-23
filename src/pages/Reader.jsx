@@ -190,16 +190,20 @@ export default function Reader() {
   const contextChapters = useMemo(() => getChapters(manhwa?.id), [getChapters, manhwa?.id]);
   const [chapterData, setChapterData] = useState(null);
   const [sampleQuality, setSampleQuality] = useState(() => {
-    try { return normalizeSampleQuality(localStorage.getItem('mahora_one_piece_ch1_quality')); }
+    try { return normalizeSampleQuality(localStorage.getItem('mahora_one_piece_quality') || localStorage.getItem('mahora_one_piece_ch1_quality')); }
     catch { return 'ai4k'; }
   });
   useEffect(() => {
-    try { localStorage.setItem('mahora_one_piece_ch1_quality', sampleQuality); } catch {}
+    try { localStorage.setItem('mahora_one_piece_quality', sampleQuality); } catch {}
   }, [sampleQuality]);
   const sampleUrls = useMemo(() => getOnePieceSampleUrls(manhwa?.slug, chapterData), [manhwa?.slug, chapterData]);
-  const activeQuality = sampleUrls ? sampleQuality : imageQuality;
-  const qualityOptions = sampleUrls ? [READER_QUALITY_OPTIONS[0], SAMPLE_QUALITY_OPTION, ...READER_QUALITY_OPTIONS.slice(1)] : READER_QUALITY_OPTIONS;
-  const selectQuality = value => sampleUrls ? setSampleQuality(value) : setImageQuality(value);
+  const isOnePiece = manhwa?.slug === 'one-piece';
+  const activeQuality = sampleUrls ? sampleQuality : isOnePiece ? 'original' : imageQuality;
+  const qualityOptions = isOnePiece ? [READER_QUALITY_OPTIONS[0], SAMPLE_QUALITY_OPTION] : READER_QUALITY_OPTIONS;
+  const selectQuality = value => {
+    if (sampleUrls) setSampleQuality(value);
+    else if (!isOnePiece) setImageQuality(value);
+  };
   const displayPages = activeQuality === 'ai4k' && sampleUrls ? sampleUrls : chapterData?.pages;
   const [pageError, setPageError] = useState('');
   const [retry, setRetry] = useState(0);
@@ -503,11 +507,13 @@ export default function Reader() {
                       <p className="text-xs font-semibold text-slate-300">Görüntü netliği</p>
                       <div className="reader-quality-options" role="group" aria-label="Görüntü netliği">
                         {qualityOptions.map(option => <button key={option.value} type="button"
+                          disabled={isOnePiece && option.value === 'ai4k' && !sampleUrls}
+                          title={isOnePiece && option.value === 'ai4k' && !sampleUrls ? 'Bu bölümün AI görselleri henüz hazırlanmadı.' : undefined}
                           aria-pressed={activeQuality === option.value} onClick={() => selectQuality(option.value)}>
                           {option.label}
                         </button>)}
                       </div>
-                      <small>{qualityOptions.find(option => option.value === activeQuality)?.description}</small>
+                      <small>{isOnePiece && !sampleUrls ? 'Bu bölümün 4K AI görselleri henüz hazırlanmadı.' : qualityOptions.find(option => option.value === activeQuality)?.description}</small>
                     </div>
                     <div className="reader-quality-setting">
                       <p className="text-xs font-semibold text-slate-300">Okuma genişliği</p>
@@ -565,12 +571,15 @@ export default function Reader() {
         <div><span>MAHORA / OKUMA ALANI</span><h1>{manhwa.title}</h1></div>
         <p><BookOpen size={15} /> Bölüm {chapter} {pageCount > 0 && <small> · Sayfa {readingMode === 'page' ? pageIndex + 1 : currentScrollPage + 1}/{pageCount}</small>}</p>
       </div>}
-      {!zenMode && sampleUrls && <div className="reader-sample-quality">
+      {!zenMode && isOnePiece && <div className="reader-sample-quality">
         <span>Bu bölümde görüntü kalitesi</span>
         <div role="group" aria-label="Bu bölümde görüntü kalitesi">
           {[['original', 'Orijinal'], ['ai4k', '4K AI']].map(([value, label]) =>
-            <button key={value} type="button" aria-pressed={activeQuality === value} onClick={() => selectQuality(value)}>{label}</button>)}
+            <button key={value} type="button" disabled={value === 'ai4k' && !sampleUrls}
+              title={value === 'ai4k' && !sampleUrls ? 'Bu bölümün AI görselleri henüz hazırlanmadı.' : undefined}
+              aria-pressed={activeQuality === value} onClick={() => selectQuality(value)}>{label}</button>)}
         </div>
+        {!sampleUrls && <small>Bu bölümün 4K AI görselleri henüz hazırlanmadı.</small>}
       </div>}
 
       {/* ── READER CONTENT ── */}

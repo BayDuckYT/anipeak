@@ -1,26 +1,33 @@
+import onePieceAi4kManifest from './onePieceAi4kManifest.json';
+
 const SOURCE_HOST = 'pub-56389f4fc14f4af4b80a25136a28126e.r2.dev';
 export const SAMPLE_QUALITY_OPTION = {
   value: 'ai4k',
   label: '4K AI',
-  description: 'Uzun kenarı 3840 piksele AI ile yükseltilmiş kopyalar. Ayrıntılar değişebilir.',
+  description: 'AI ile 3840 piksel uzun kenara yükseltilmiş bölüm kopyaları.',
 };
 
-// Only enable the sample for the exact chapter and source pages that were processed.
+// Only offer AI pages for chapters whose complete output set is in R2.
 export function getOnePieceSampleUrls(slug, chapter) {
-  if (slug !== 'one-piece' || String(chapter?.id) !== '4187' ||
-      Number(chapter.number) !== 1 || !Array.isArray(chapter.pages) || chapter.pages.length !== 51) return null;
-  const urls = chapter.pages.map((source, index) => {
+  const number = String(chapter?.number ?? '');
+  if (slug !== 'one-piece' || !number || !Array.isArray(chapter.pages) ||
+      onePieceAi4kManifest[number] !== chapter.pages.length) return null;
+  const urls = chapter.pages.map(source => {
     try {
       const url = new URL(source);
-      const file = String(index + 1).padStart(3, '0') + '.webp';
+      const sourcePath = decodeURIComponent(url.pathname);
+      const sourcePrefix = '/manga/One Piece/';
+      const relativePath = sourcePath.slice(sourcePrefix.length);
       if (url.protocol !== 'https:' || url.hostname !== SOURCE_HOST ||
-          decodeURIComponent(url.pathname) !== '/manga/One Piece/ch_1/' + file) return null;
-      return url.origin + '/manga/one-piece-ai-4k-v1/ch_1/' + file;
+          !sourcePath.startsWith(sourcePrefix) || !relativePath.startsWith(`ch_${number}/`) ||
+          relativePath.includes('..') || !relativePath.toLowerCase().endsWith('.webp')) return null;
+      const encodedPath = relativePath.split('/').map(encodeURIComponent).join('/');
+      return `${url.origin}/manga/one-piece-ai-4k-v1/${encodedPath}`;
     } catch { return null; }
   });
   return urls.every(Boolean) ? urls : null;
 }
 
 export function normalizeSampleQuality(value) {
-  return ['ai4k', 'original', 'balanced', 'sharp'].includes(value) ? value : 'ai4k';
+  return ['ai4k', 'original'].includes(value) ? value : 'ai4k';
 }
