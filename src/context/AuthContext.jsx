@@ -413,6 +413,8 @@ export function AuthProvider({ children }) {
 
   const updateReadingProgress = useCallback(async (seriesId, chapterNum, readDetails = {}) => {
     if (!user?.id) return;
+    const currentChapter = Number(chapterNum);
+    if (!Number.isFinite(currentChapter) || currentChapter < 0) return;
     
     try {
       const { data: previousHistory, error: previousHistoryError } = await supabase
@@ -423,19 +425,18 @@ export function AuthProvider({ children }) {
         .maybeSingle();
       if (previousHistoryError) throw previousHistoryError;
 
-      const currentChapter = Number(chapterNum);
       const previousChapter = Number(previousHistory?.last_read_chapter);
       const progressAdvanced = Number.isFinite(currentChapter) &&
         (!Number.isFinite(previousChapter) || currentChapter > previousChapter);
 
-      const { error: histError } = await supabase
-        .from('reading_history')
-        .upsert({
-          user_id: user.id,
-          series_id: seriesId,
-          last_read_chapter: chapterNum,
-          updated_at: new Date().toISOString()
-        }, { onConflict: 'user_id, series_id' });
+      const historyValues = {
+        last_read_chapter: Number.isFinite(previousChapter) ? Math.max(previousChapter, currentChapter) : currentChapter,
+        updated_at: new Date().toISOString()
+      };
+      const historyWrite = previousHistory
+        ? supabase.from('reading_history').update(historyValues).eq('user_id', user.id).eq('series_id', seriesId)
+        : supabase.from('reading_history').insert({ user_id: user.id, series_id: seriesId, ...historyValues });
+      const { error: histError } = await historyWrite;
         
       if (histError) throw histError;
 
@@ -480,7 +481,13 @@ export function AuthProvider({ children }) {
         });
       }
     } catch (err) {
-      console.error('[Auth] Reading progress update error:', err);
+      console.error('[Auth] Reading progress update error:', {
+        message: err?.message,
+        code: err?.code,
+        details: err?.details,
+        hint: err?.hint,
+        status: err?.status
+      });
     }
   }, [user, updateXP]);
 

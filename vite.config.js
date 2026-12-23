@@ -1,10 +1,14 @@
 // Build trigger: 2026-05-09 12:18
 import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
+import dotenv from 'dotenv';
+import path from 'node:path';
+
+dotenv.config({ path: path.resolve(process.cwd(), 'scraper', '.env'), override: false });
 
 function adminApiPlugin() {
   const SUPABASE_URL = process.env.VITE_SUPABASE_URL || 'https://yrcrgkdikkaeccikdzvw.supabase.co';
-  const SUPABASE_SERVICE_KEY = process.env.SUPABASE_SERVICE_KEY;
+  const SUPABASE_SERVICE_KEY = process.env.SUPABASE_SERVICE_KEY || process.env.SUPABASE_SERVICE_ROLE_KEY;
 
   async function getAdminAuthorizationStatus(sbAdmin, authorization) {
     const accessToken = authorization?.match(/^Bearer\s+(.+)$/i)?.[1];

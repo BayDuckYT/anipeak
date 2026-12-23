@@ -14,7 +14,7 @@ export async function onRequestPost(context) {
     }
 
     const SUPABASE_URL = env?.VITE_SUPABASE_URL || env?.SUPABASE_URL || 'https://yrcrgkdikkaeccikdzvw.supabase.co';
-    const SUPABASE_SERVICE_KEY = env?.SUPABASE_SERVICE_KEY;
+    const SUPABASE_SERVICE_KEY = env?.SUPABASE_SERVICE_KEY || env?.SUPABASE_SERVICE_ROLE_KEY;
 
     if (!SUPABASE_SERVICE_KEY) {
       return new Response(JSON.stringify({ error: 'Yönetim servisi yapılandırılmadı.' }), { status: 503, headers: { 'Content-Type': 'application/json' } });
