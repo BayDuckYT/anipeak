@@ -49,6 +49,7 @@ const PopularityPage = lazy(() => import('./pages/PopularityPage.jsx'));
 const GuidePage = lazy(() => import('./pages/GuidePage.jsx'));
 const AuraMarket = lazy(() => import('./pages/AuraMarket.jsx'));
 const AppsPage = lazy(() => import('./pages/AppsPage.jsx'));
+const WelcomePage = lazy(() => import('./pages/WelcomePage.jsx'));
 
 // Role-based Route Protection
 function AdminRoute({ children }) {
@@ -136,6 +137,22 @@ function AppContent() {
   const { maintenanceMode } = useApp();
   const { user, loading, isAdmin, isTester, isMod } = useAuth();
   const location = useLocation();
+  const navigate = useNavigate();
+  const [enteredSite, setEnteredSite] = useState(() => {
+    try { return sessionStorage.getItem('mahora-welcome-entered') === '1'; }
+    catch { return false; }
+  });
+
+  const rememberEntry = () => {
+    try { sessionStorage.setItem('mahora-welcome-entered', '1'); } catch { /* Storage may be disabled. */ }
+    setEnteredSite(true);
+  };
+
+  const enterSite = () => {
+    rememberEntry();
+    if (location.pathname !== '/') navigate('/', { replace: true });
+    window.scrollTo(0, 0);
+  };
 
   useEffect(() => {
     // The static splash is only a startup fallback; remove it once React is ready.
@@ -182,20 +199,27 @@ function AppContent() {
   const isMaintenanceBlocked = isLocalPreview
     ? location.pathname === '/bakim'
     : maintenanceMode && !isAdmin && !isTester && !isMod && !isResetPage && !isAuthPage;
+  const isWelcomePage = !isMaintenanceBlocked && (
+    location.pathname === '/karsilama' ||
+    (!maintenanceMode && location.pathname === '/' && !loading && !enteredSite)
+  );
 
   return (
     <>
         {isLocalPreview && <div role="status" className="fixed bottom-3 left-3 z-[9998] rounded-full bg-violet-900 px-4 py-2 text-xs font-semibold text-white shadow-lg">Yerel önizleme</div>}
         <GlobalAuthHandler />
         <ScrollToTop />
-        <GlobalEffects />
-        <XPToast />
-        <NotificationToast />
-        <LiveSupportWidget />
+        {!isWelcomePage && <><GlobalEffects /><XPToast /><NotificationToast /><LiveSupportWidget /></>}
 
         <main id="main-content" className="min-h-screen bg-[#070511]">
           {isMaintenanceBlocked ? (
             <MaintenanceScreen onAuthOpen={handleAuthEvent} />
+          ) : isWelcomePage ? (
+            <ErrorBoundary mini>
+              <Suspense fallback={<Loader fullScreen={true} text="Karşılama yükleniyor..." />}>
+                <WelcomePage onEnter={enterSite} onAuthNavigate={rememberEntry} user={user} />
+              </Suspense>
+            </ErrorBoundary>
           ) : (
             <>
               {maintenanceMode && !isLocalPreview && (
