@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import { X, ExternalLink, ChevronRight } from 'lucide-react';
@@ -9,6 +9,7 @@ import {
   playNotificationSound,
   showBrowserNotification,
   isQuietTime,
+  resolveNotificationLink,
 } from '../lib/notifications.js';
 
 export default function NotificationToast() {
@@ -16,8 +17,12 @@ export default function NotificationToast() {
   const { user, notificationSettings, markNotificationRead } = useAuth();
   const { series = [] } = useApp();
   const navigate = useNavigate();
+  const timersRef = useRef(new Map());
 
   const handleDismiss = useCallback((id) => {
+    const timer = timersRef.current.get(id);
+    if (timer) clearTimeout(timer);
+    timersRef.current.delete(id);
     setToasts((prev) => prev.filter((t) => t.id !== id));
   }, []);
 
@@ -26,24 +31,18 @@ export default function NotificationToast() {
       handleDismiss(item.id);
       if (!item.read) await markNotificationRead(item.id);
 
-      if (item.link) {
-        if (item.link.startsWith('http')) window.open(item.link, '_blank');
-        else navigate(item.link);
-        return;
-      }
-      if (item.seriesId) {
-        const target = series.find((s) => String(s.id) === String(item.seriesId));
-        if (target?.slug) {
-          navigate(`/manga/${target.slug}`);
-          return;
-        }
-      }
-      if (item.source === 'schedule') {
-        navigate('/takvim');
-      }
+      const target = resolveNotificationLink(item, series);
+      if (!target) return;
+      if (/^https?:\/\//i.test(target)) window.open(target, '_blank', 'noopener,noreferrer');
+      else navigate(target);
     },
     [handleDismiss, markNotificationRead, navigate, series]
   );
+
+  useEffect(() => () => {
+    timersRef.current.forEach(clearTimeout);
+    timersRef.current.clear();
+  }, []);
 
   useEffect(() => {
     const onReceived = (e) => {
@@ -58,12 +57,12 @@ export default function NotificationToast() {
         showBrowserNotification(item);
       }
 
-      // Sitede anlık toast gösterimi
-      if (s.toast === false || quiet) return;
-
-      if (s.sound) {
+      if (s.sound && !quiet) {
         playNotificationSound(item.priority);
       }
+
+      // Ses ve tarayıcı bildirimi, site içi kart tercihinden bağımsızdır.
+      if (s.toast === false || quiet || document.visibilityState === 'hidden') return;
 
       setToasts((prev) => {
         const next = [item, ...prev.filter((t) => t.id !== item.id)].slice(0, 3);
@@ -71,14 +70,26 @@ export default function NotificationToast() {
       });
 
       // 6.5 saniye sonra otomatik kaybol
-      setTimeout(() => {
+      const oldTimer = timersRef.current.get(item.id);
+      if (oldTimer) clearTimeout(oldTimer);
+      const timer = setTimeout(() => {
+        timersRef.current.delete(item.id);
         handleDismiss(item.id);
       }, 6500);
+      timersRef.current.set(item.id, timer);
+    };
+
+    const onOpen = (event) => {
+      if (event.detail) handleClick(event.detail);
     };
 
     window.addEventListener('notification-received', onReceived);
-    return () => window.removeEventListener('notification-received', onReceived);
-  }, [notificationSettings, handleDismiss]);
+    window.addEventListener('notification-open', onOpen);
+    return () => {
+      window.removeEventListener('notification-received', onReceived);
+      window.removeEventListener('notification-open', onOpen);
+    };
+  }, [notificationSettings, handleDismiss, handleClick]);
 
   if (!user || toasts.length === 0) return null;
 

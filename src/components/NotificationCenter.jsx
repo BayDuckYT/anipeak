@@ -1,397 +1,195 @@
-import { useState, useMemo } from 'react';
+import { useState, useMemo, useCallback } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { motion, AnimatePresence } from 'framer-motion';
 import {
   Bell, CheckCheck, Trash2, Pin, ExternalLink, Settings,
-  Calendar, Check, Sparkles, BookOpen, Clock, ChevronRight, X
+  Calendar, Check, Clock, ChevronRight, X, RefreshCw, AlertCircle, LoaderCircle,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext.jsx';
 import { useApp } from '../context/AppContext.jsx';
-import {
-  getTypeMeta,
-  NOTIF_TABS,
-  groupByDay,
-  timeAgo,
-} from '../lib/notifications.js';
+import { getTypeMeta, NOTIF_TABS, groupByDay, timeAgo, resolveNotificationLink } from '../lib/notifications.js';
 import { getOptimizedImage, handleImageError } from '../utils/imageOpt.js';
 
 export default function NotificationCenter({ onClose, onAuthOpen }) {
   const [activeTab, setActiveTab] = useState('all');
-  const [hoveredId, setHoveredId] = useState(null);
   const [unreadOnly, setUnreadOnly] = useState(false);
-
   const {
     user,
     notifications = [],
-    unreadCount,
+    unreadCount = 0,
     markAllRead,
     markNotificationRead,
     dismissNotification,
     clearAllNotifications,
     notificationsLoading,
+    notificationsError,
+    fetchNotifications,
   } = useAuth();
-
   const { series = [] } = useApp();
   const navigate = useNavigate();
 
-  // Tab filter
-  const currentTabDef = NOTIF_TABS.find((t) => t.id === activeTab) || NOTIF_TABS[0];
-  const filteredNotifications = useMemo(() => {
-    return notifications.filter(currentTabDef.match).filter(n => !unreadOnly || !n.read);
-  }, [notifications, currentTabDef, unreadOnly]);
+  const currentTab = NOTIF_TABS.find((tab) => tab.id === activeTab) || NOTIF_TABS[0];
+  const filtered = useMemo(
+    () => notifications.filter(currentTab.match).filter((item) => !unreadOnly || !item.read),
+    [notifications, currentTab, unreadOnly]
+  );
+  const groups = useMemo(() => groupByDay(filtered), [filtered]);
 
-  const groups = useMemo(() => {
-    return groupByDay(filteredNotifications);
-  }, [filteredNotifications]);
-
-  const handleItemClick = async (item) => {
-    if (!item.read) {
-      await markNotificationRead(item.id);
-    }
+  const openNotification = useCallback(async (item) => {
+    if (!item.read) await markNotificationRead(item.id);
     onClose?.();
-
-    if (item.link) {
-      if (item.link.startsWith('http')) {
-        window.open(item.link, '_blank');
-      } else {
-        navigate(item.link);
-      }
+    const target = resolveNotificationLink(item, series);
+    if (!target) return;
+    if (/^https?:\/\//i.test(target)) {
+      window.open(target, '_blank', 'noopener,noreferrer');
       return;
     }
+    navigate(target);
+  }, [markNotificationRead, navigate, onClose, series]);
 
-    if (item.seriesId) {
-      const target = series.find((s) => String(s.id) === String(item.seriesId));
-      if (target?.slug) {
-        navigate(`/manga/${target.slug}`);
-        return;
-      }
-    }
-
-    if (item.source === 'schedule') {
-      navigate('/takvim');
-    }
-  };
-
-  const getSeriesCover = (seriesId) => {
-    if (!seriesId) return null;
-    const match = series.find((s) => String(s.id) === String(seriesId));
-    return match?.cover || null;
-  };
+  const coverFor = (seriesId) => series.find((item) => String(item.id) === String(seriesId))?.cover;
 
   return (
-    <div className="mp-notification-center w-[min(26rem,calc(100vw-1.5rem))] flex flex-col max-h-[82vh] overflow-hidden rounded-3xl bg-[#0a0718]/95 backdrop-blur-2xl border border-white/10 shadow-[0_24px_70px_rgba(0,0,0,0.85)] text-slate-200">
-      {/* ── Üst Başlık & Aksiyonlar ── */}
-      <div className="px-5 pt-4 pb-3 border-b border-white/8 bg-white/[0.02]">
-        <div className="flex items-center justify-between gap-3">
-          <div className="flex items-center gap-2.5">
-            <div className="w-8 h-8 rounded-xl bg-gradient-to-br from-red-600 to-purple-600 flex items-center justify-center text-white shadow-md">
-              <Bell size={16} />
+    <section
+      aria-label="Bildirim merkezi"
+      className="mp-notification-center w-[min(35rem,calc(100vw-1rem))] max-h-[min(82vh,48rem)] flex flex-col overflow-hidden rounded-[1.6rem] border border-violet-300/15 bg-[#100c1b]/[.97] text-slate-200 shadow-[0_28px_90px_rgba(0,0,0,.72)] backdrop-blur-2xl"
+    >
+      <header className="relative border-b border-white/[.07] bg-[radial-gradient(ellipse_at_top_left,rgba(139,92,246,.18),transparent_58%)] px-4 pb-3.5 pt-4 sm:px-5">
+        <div className="flex items-start justify-between gap-3">
+          <div className="flex min-w-0 items-center gap-3">
+            <div className="grid h-11 w-11 shrink-0 place-items-center rounded-2xl border border-violet-300/20 bg-gradient-to-br from-violet-500/25 to-fuchsia-500/10 text-violet-200 shadow-[0_8px_25px_rgba(139,92,246,.15)]">
+              <Bell size={19} />
             </div>
-            <div>
-              <div className="flex items-center gap-2">
-                <span className="text-white text-sm font-black tracking-tight">Bildirimler</span>
-                {unreadCount > 0 && (
-                  <span className="px-2 py-0.5 rounded-full text-[10px] font-black bg-red-600/20 text-red-400 border border-red-500/30">
-                    {unreadCount} yeni
-                  </span>
-                )}
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-center gap-2">
+                <h2 className="text-base font-black tracking-tight text-white">Bildirim Merkezi</h2>
+                {unreadCount > 0 && <span className="rounded-full border border-fuchsia-300/20 bg-fuchsia-500/15 px-2 py-0.5 text-[10px] font-extrabold text-fuchsia-200">{unreadCount} okunmamış</span>}
               </div>
-              <p className="text-[10px] text-slate-500 font-semibold">
-                {notifications.length} bildirim kaydı
-              </p>
+              <p className="mt-0.5 text-[11px] text-slate-400">Duyurular, seri güncellemeleri ve topluluk hareketleri</p>
             </div>
           </div>
-
-          {user && notifications.length > 0 && (
-            <div className="flex items-center gap-1">
-              {unreadCount > 0 && (
-                <button
-                  type="button"
-                  onClick={() => markAllRead()}
-                  className="px-2.5 py-1.5 rounded-lg text-[11px] font-bold text-purple-300 hover:text-white hover:bg-white/5 border border-purple-500/20 hover:border-purple-500/40 transition-all flex items-center gap-1 active:scale-95"
-                  title="Tümünü okundu işaretle"
-                >
-                  <CheckCheck size={13} />
-                  <span className="hidden sm:inline">Tümü Okundu</span>
-                </button>
-              )}
-              <button
-                type="button"
-                onClick={() => { if (window.confirm('Tüm bildirimler silinsin mi?')) clearAllNotifications(); }}
-                className="p-1.5 rounded-lg text-slate-400 hover:text-red-400 hover:bg-red-500/10 transition-colors"
-                title="Tümünü temizle"
-                aria-label="Tümünü temizle"
-              >
-                <Trash2 size={14} />
+          <div className="flex shrink-0 items-center gap-1">
+            {user && unreadCount > 0 && (
+              <button type="button" onClick={() => markAllRead()} title="Tümünü okundu işaretle" aria-label="Tümünü okundu işaretle" className="grid h-9 w-9 place-items-center rounded-xl text-violet-200 transition hover:bg-violet-400/10 hover:text-white">
+                <CheckCheck size={16} />
               </button>
-            </div>
-          )}
+            )}
+            {user && notifications.length > 0 && (
+              <button type="button" onClick={() => { if (window.confirm('Sabitlenmişler dışındaki bildirimler kaldırılsın mı?')) clearAllNotifications(); }} title="Bildirimleri temizle" aria-label="Bildirimleri temizle" className="grid h-9 w-9 place-items-center rounded-xl text-slate-400 transition hover:bg-rose-500/10 hover:text-rose-300">
+                <Trash2 size={15} />
+              </button>
+            )}
+            {user && (
+              <button type="button" onClick={() => fetchNotifications()} disabled={notificationsLoading} title="Yenile" aria-label="Bildirimleri yenile" className="grid h-9 w-9 place-items-center rounded-xl text-slate-400 transition hover:bg-white/[.06] hover:text-white disabled:opacity-50">
+                <RefreshCw size={15} className={notificationsLoading ? 'animate-spin' : ''} />
+              </button>
+            )}
+            <button type="button" onClick={onClose} title="Kapat" aria-label="Bildirim merkezini kapat" className="grid h-9 w-9 place-items-center rounded-xl text-slate-400 transition hover:bg-white/[.08] hover:text-white">
+              <X size={17} />
+            </button>
+          </div>
         </div>
 
-        {user && <button type="button" className="mp-notif-unread" aria-pressed={unreadOnly} onClick={() => setUnreadOnly(v => !v)}>
-          <CheckCheck size={14} /> Yalnızca okunmamış
-        </button>}
-        {/* ── Sekmeler ── */}
         {user && (
-          <div className="flex items-center gap-1 mt-3 p-1 rounded-xl bg-black/40 border border-white/5">
-            {NOTIF_TABS.map((tab) => {
-              const count = notifications.filter(tab.match).filter((n) => !n.read).length;
-              const isActive = activeTab === tab.id;
-              return (
-                <button
-                  key={tab.id}
-                  type="button"
-                  onClick={() => setActiveTab(tab.id)}
-                  className={`flex-1 py-1.5 px-2 rounded-lg text-xs font-bold transition-all relative flex items-center justify-center gap-1.5 ${
-                    isActive
-                      ? 'bg-gradient-to-r from-purple-600/30 to-red-600/30 text-white border border-white/10 shadow-sm'
-                      : 'text-slate-400 hover:text-slate-200 hover:bg-white/5'
-                  }`}
-                >
-                  <span>{tab.label}</span>
-                  {count > 0 && (
-                    <span className="w-4 h-4 rounded-full bg-red-600 text-white text-[9px] font-black flex items-center justify-center">
-                      {count}
-                    </span>
-                  )}
-                </button>
-              );
-            })}
+          <div className="mt-4 flex items-center justify-between gap-3">
+            <div role="tablist" aria-label="Bildirim kategorisi" className="flex min-w-0 flex-1 gap-1 overflow-x-auto rounded-xl border border-white/[.06] bg-black/25 p-1">
+              {NOTIF_TABS.map((tab) => {
+                const count = notifications.filter(tab.match).filter((item) => !item.read).length;
+                const selected = activeTab === tab.id;
+                return (
+                  <button key={tab.id} type="button" role="tab" aria-selected={selected} onClick={() => setActiveTab(tab.id)} className={`flex shrink-0 items-center justify-center gap-1.5 rounded-lg px-3 py-2 text-[11px] font-bold transition ${selected ? 'bg-violet-400/15 text-white shadow-sm ring-1 ring-violet-300/15' : 'text-slate-400 hover:bg-white/[.04] hover:text-slate-200'}`}>
+                    {tab.label}{count > 0 && <span className={`min-w-4 rounded-full px-1 text-[9px] leading-4 ${selected ? 'bg-violet-300/20 text-violet-100' : 'bg-white/[.07] text-slate-400'}`}>{count}</span>}
+                  </button>
+                );
+              })}
+            </div>
+            <button type="button" onClick={() => setUnreadOnly((value) => !value)} aria-pressed={unreadOnly} className={`flex shrink-0 items-center gap-1.5 rounded-lg px-2 py-2 text-[10px] font-bold transition ${unreadOnly ? 'bg-violet-400/15 text-violet-200' : 'text-slate-500 hover:text-slate-200'}`}>
+              <CheckCheck size={13} /> <span className="hidden sm:inline">Okunmamış</span>
+            </button>
           </div>
         )}
-      </div>
+      </header>
 
-      {/* ── Liste İçeriği ── */}
-      <div className="flex-1 overflow-y-auto custom-scrollbar divide-y divide-white/5 min-h-[220px]">
-        {!user ? (
-          <div className="p-8 text-center">
-            <div className="w-14 h-14 rounded-2xl bg-gradient-to-br from-red-600/20 to-purple-600/20 border border-white/10 flex items-center justify-center mx-auto mb-3 text-red-400">
-              <Bell size={26} />
-            </div>
-            <h4 className="text-white text-sm font-bold mb-1">Bildirimleri Görmek İçin Giriş Yap</h4>
-            <p className="text-slate-400 text-xs mb-5 leading-relaxed">
-              Takip ettiğin serilerin yeni bölümleri ve sistem duyuruları burada toplanır.
-            </p>
-            <div className="flex gap-2">
-              <button
-                type="button"
-                onClick={() => {
-                  onClose?.();
-                  onAuthOpen?.('login');
-                }}
-                className="flex-1 py-2.5 rounded-xl text-xs font-black bg-gradient-to-r from-red-600 to-rose-600 text-white shadow-lg active:scale-95 transition-all"
-              >
-                Giriş Yap
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  onClose?.();
-                  onAuthOpen?.('register');
-                }}
-                className="flex-1 py-2.5 rounded-xl text-xs font-black bg-white/10 hover:bg-white/15 text-white border border-white/10 active:scale-95 transition-all"
-              >
-                Kayıt Ol
-              </button>
-            </div>
-          </div>
-        ) : filteredNotifications.length === 0 ? (
-          <div className="p-10 text-center flex flex-col items-center justify-center">
-            <div className="w-12 h-12 rounded-2xl bg-white/5 border border-white/10 flex items-center justify-center text-slate-500 mb-3">
-              <Check size={22} className="text-emerald-400" />
-            </div>
-            <p className="text-white text-xs font-bold mb-1">Tertemiz!</p>
-            <p className="text-slate-500 text-[11px] max-w-xs leading-relaxed">
-              {activeTab === 'all'
-                ? 'Okunacak yeni bir bildirim bulunmuyor.'
-                : `${currentTabDef.label} kategorisinde henüz bildirim yok.`}
-            </p>
-          </div>
-        ) : (
-          groups.map((grp) => (
-            <div key={grp.id} className="py-2">
-              <div className="px-5 py-1.5 flex items-center justify-between">
-                <span className="text-[10px] font-black uppercase tracking-widest text-slate-500">
-                  {grp.label}
-                </span>
-                <span className="text-[10px] font-bold text-slate-600">
-                  {grp.items.length}
-                </span>
-              </div>
-
-              <div className="divide-y divide-white/5">
-                {grp.items.map((n) => {
-                  const meta = getTypeMeta(n.type);
-                  const Icon = meta.icon;
-                  const cover = n.imageUrl || getSeriesCover(n.seriesId);
-                  const isHovered = hoveredId === n.id;
-
-                  return (
-                    <div
-                      key={n.id}
-                      onMouseEnter={() => setHoveredId(n.id)}
-                      onMouseLeave={() => setHoveredId(null)}
-                      tabIndex={0}
-                      role="button"
-                      onKeyDown={e => { if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); handleItemClick(n); } }}
-                      onClick={() => handleItemClick(n)}
-                      className={`relative flex items-start gap-3 px-5 py-3.5 transition-all cursor-pointer group ${
-                        !n.read
-                          ? 'bg-gradient-to-r from-purple-500/10 via-transparent to-transparent'
-                          : 'hover:bg-white/[0.03]'
-                      }`}
-                    >
-                      {/* Sol Okunmadı İndikatörü */}
-                      {!n.read && (
-                        <div
-                          className="absolute left-1.5 top-5 w-1.5 h-1.5 rounded-full"
-                          style={{ backgroundColor: meta.accent }}
-                        />
-                      )}
-
-                      {/* İkon / Kapak Görseli */}
-                      <div className="relative shrink-0 mt-0.5">
-                        {cover ? (
-                          <div className="relative w-10 h-13 rounded-lg overflow-hidden border border-white/15 bg-black">
-                            <img
-                              src={getOptimizedImage(cover, 80)}
-                              alt="Kapak"
-                              onError={handleImageError}
-                              className="w-full h-full object-cover group-hover:scale-105 transition-transform"
-                            />
-                            <div
-                              className="absolute bottom-0 right-0 p-1 rounded-tl bg-black/80 text-white"
-                              style={{ color: meta.accent }}
-                            >
-                              <Icon size={10} />
-                            </div>
-                          </div>
-                        ) : (
-                          <div
-                            className={`w-10 h-10 rounded-xl flex items-center justify-center text-white shadow-md bg-gradient-to-br ${meta.gradient}`}
-                          >
-                            <Icon size={18} />
-                          </div>
-                        )}
-                        {n.pinned && (
-                          <div className="absolute -top-1 -right-1 w-4 h-4 rounded-full bg-amber-500 text-black flex items-center justify-center shadow">
-                            <Pin size={9} />
-                          </div>
-                        )}
-                      </div>
-
-                      {/* Metin ve Detaylar */}
-                      <div className="min-w-0 flex-1">
-                        <div className="flex items-center justify-between gap-2 mb-0.5">
-                          <div className="flex items-center gap-1.5 flex-wrap">
-                            <span
-                              className="text-[10px] font-black uppercase tracking-wider"
-                              style={{ color: meta.accent }}
-                            >
-                              {meta.label}
-                            </span>
-                            {n.tracked && (
-                              <span className="px-1.5 py-0.2 rounded text-[9px] font-black bg-purple-500/20 text-purple-300 border border-purple-500/30">
-                                Takipte
-                              </span>
-                            )}
-                            {n.priority === 'high' && (
-                              <span className="px-1.5 py-0.2 rounded text-[9px] font-black bg-red-500/20 text-red-400 border border-red-500/30">
-                                Önemli
-                              </span>
-                            )}
-                          </div>
-                          <span className="text-[10px] text-slate-500 shrink-0 font-medium">
-                            {timeAgo(n.createdAt)}
-                          </span>
-                        </div>
-
-                        {n.title && (
-                          <h5 className="text-white text-xs font-bold line-clamp-1 mb-0.5">
-                            {n.title}
-                          </h5>
-                        )}
-
-                        <p className={`text-xs leading-relaxed ${!n.read ? 'text-slate-200 font-medium' : 'text-slate-400'} line-clamp-2`}>
-                          {n.text}
-                        </p>
-
-                        <div className="flex items-center justify-between gap-2 mt-1.5">
-                          <div className="flex items-center gap-2">
-                            {n.chapterNum && (
-                              <span className="text-[10px] font-bold text-emerald-400 bg-emerald-500/10 px-1.5 py-0.5 rounded">
-                                Bölüm {n.chapterNum}
-                              </span>
-                            )}
-                            {n.link && (
-                              <span className="text-[10px] text-sky-400 flex items-center gap-0.5 hover:underline">
-                                <ExternalLink size={10} /> Link
-                              </span>
-                            )}
-                          </div>
-
-                          {/* Hover Aksiyonları */}
-                          <div
-                            className={`flex items-center gap-1 transition-opacity ${
-                              isHovered ? 'opacity-100' : 'opacity-0 sm:opacity-0'
-                            }`}
-                            onClick={(e) => e.stopPropagation()}
-                          >
-                            {!n.read && (
-                              <button
-                                type="button"
-                                onClick={() => markNotificationRead(n.id)}
-                                className="p-1 rounded text-slate-400 hover:text-white hover:bg-white/10 transition-colors"
-                                title="Okundu işaretle"
-                              >
-                                <Check size={12} />
-                              </button>
-                            )}
-                            {!n.pinned && (
-                              <button
-                                type="button"
-                                onClick={(e) => { e.stopPropagation(); dismissNotification(n.id); }}
-                                className="p-1 rounded text-slate-400 hover:text-red-400 hover:bg-red-500/10 transition-colors"
-                                title="Kaldır"
-                              >
-                                <X size={12} />
-                              </button>
-                            )}
-                          </div>
-                        </div>
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-            </div>
-          ))
-        )}
-      </div>
-
-      {/* ── Alt Çubuk (Hızlı Ayarlar & Takvim) ── */}
-      {user && (
-        <div className="p-3 border-t border-white/8 bg-black/40 flex items-center justify-between text-xs font-bold">
-          <Link
-            to="/takvim"
-            onClick={onClose}
-            className="flex items-center gap-1.5 text-slate-400 hover:text-purple-300 transition-colors py-1 px-2 rounded-lg hover:bg-white/5"
-          >
-            <Calendar size={13} className="text-purple-400" />
-            <span>Yayın Takvimi</span>
-          </Link>
-
-          <Link
-            to="/settings"
-            onClick={onClose}
-            className="flex items-center gap-1.5 text-slate-400 hover:text-white transition-colors py-1 px-2 rounded-lg hover:bg-white/5"
-          >
-            <Settings size={13} className="text-slate-400" />
-            <span>Bildirim Ayarları</span>
-            <ChevronRight size={12} />
-          </Link>
+      {notificationsError && user && (
+        <div role="alert" className="mx-3 mt-3 flex items-start gap-2.5 rounded-xl border border-amber-400/20 bg-amber-400/[.07] px-3 py-2.5 text-amber-100 sm:mx-4">
+          <AlertCircle size={16} className="mt-0.5 shrink-0 text-amber-300" />
+          <div className="min-w-0 flex-1"><p className="text-xs font-bold">Bildirim eşitlemesi tamamlanamadı</p><p className="mt-0.5 text-[11px] leading-relaxed text-amber-100/70">{notificationsError}</p></div>
+          <button type="button" onClick={() => fetchNotifications()} disabled={notificationsLoading} className="shrink-0 rounded-lg border border-amber-300/15 px-2 py-1 text-[10px] font-bold hover:bg-amber-300/10 disabled:opacity-50">Yenile</button>
         </div>
       )}
-    </div>
+
+      <div className="min-h-[17rem] flex-1 overflow-y-auto overscroll-contain">
+        {!user ? (
+          <div className="flex min-h-[19rem] flex-col items-center justify-center px-7 py-10 text-center">
+            <div className="mb-4 grid h-16 w-16 place-items-center rounded-[1.4rem] border border-violet-300/15 bg-violet-400/10 text-violet-200"><Bell size={27} /></div>
+            <h3 className="text-sm font-black text-white">Bildirimlerini yanında tut</h3>
+            <p className="mt-2 max-w-xs text-xs leading-relaxed text-slate-400">Seri güncellemelerini, yorum yanıtlarını ve duyuruları görmek için hesabına giriş yap.</p>
+            <div className="mt-5 flex w-full max-w-xs gap-2">
+              <button type="button" onClick={() => { onClose?.(); onAuthOpen?.('login'); }} className="flex-1 rounded-xl bg-gradient-to-r from-violet-500 to-fuchsia-500 px-4 py-2.5 text-xs font-black text-white shadow-lg shadow-violet-900/20">Giriş Yap</button>
+              <button type="button" onClick={() => { onClose?.(); onAuthOpen?.('register'); }} className="flex-1 rounded-xl border border-white/10 bg-white/[.04] px-4 py-2.5 text-xs font-bold text-slate-200 hover:bg-white/[.08]">Kayıt Ol</button>
+            </div>
+          </div>
+        ) : notificationsLoading && notifications.length === 0 ? (
+          <div className="space-y-3 p-4" aria-label="Bildirimler yükleniyor">
+            {[0, 1, 2].map((item) => <div key={item} className="flex animate-pulse gap-3 rounded-2xl border border-white/[.05] bg-white/[.025] p-3"><div className="h-11 w-11 rounded-xl bg-white/[.07]" /><div className="flex-1 space-y-2 pt-1"><div className="h-2.5 w-1/3 rounded bg-white/[.08]" /><div className="h-3 w-4/5 rounded bg-white/[.07]" /><div className="h-2.5 w-1/2 rounded bg-white/[.05]" /></div></div>)}
+          </div>
+        ) : filtered.length === 0 ? (
+          <div className="flex min-h-[17rem] flex-col items-center justify-center px-6 py-10 text-center">
+            <div className="mb-3 grid h-12 w-12 place-items-center rounded-2xl border border-emerald-300/10 bg-emerald-400/[.07] text-emerald-300"><Check size={22} /></div>
+            <h3 className="text-sm font-bold text-slate-200">{unreadOnly ? 'Hepsi güncel' : 'Şimdilik sessiz'}</h3>
+            <p className="mt-1.5 max-w-xs text-xs leading-relaxed text-slate-500">{unreadOnly ? 'Okunmamış bildirim kalmadı.' : activeTab === 'all' ? 'Yeni bir hareket olduğunda burada göreceksin.' : `${currentTab.label} kategorisinde henüz bildirim yok.`}</p>
+            {notificationsLoading && <LoaderCircle size={16} className="mt-4 animate-spin text-violet-300" />}
+          </div>
+        ) : (
+          <div className="px-2 pb-2 pt-1 sm:px-3">
+            {groups.map((group) => (
+              <section key={group.id} aria-label={group.label} className="mt-2">
+                <div className="flex items-center justify-between px-2 pb-1.5 pt-2"><h3 className="text-[10px] font-black uppercase tracking-[.16em] text-slate-500">{group.label}</h3><span className="text-[10px] font-bold text-slate-600">{group.items.length}</span></div>
+                <div className="space-y-1">
+                  {group.items.map((item) => {
+                    const meta = getTypeMeta(item.type);
+                    const Icon = meta.icon;
+                    const cover = item.imageUrl || coverFor(item.seriesId);
+                    return (
+                      <article key={item.id} className={`group relative rounded-2xl border transition ${item.read ? 'border-transparent hover:border-white/[.06] hover:bg-white/[.025]' : 'border-violet-300/[.10] bg-violet-400/[.045] hover:border-violet-300/20 hover:bg-violet-400/[.07]'}`}>
+                        <button type="button" onClick={() => openNotification(item)} className="flex w-full items-start gap-3 rounded-2xl px-3 py-3 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-300/60">
+                          {!item.read && <span aria-label="Okunmamış" className="absolute -left-0.5 top-5 h-2 w-2 rounded-full ring-4 ring-[#100c1b]" style={{ backgroundColor: meta.accent }} />}
+                          <div className="relative mt-0.5 h-11 w-11 shrink-0 overflow-hidden rounded-xl border border-white/10 bg-black/30">
+                            {cover ? <img src={getOptimizedImage(cover, 100)} alt="" onError={handleImageError} className="h-full w-full object-cover" /> : <div className={`grid h-full w-full place-items-center bg-gradient-to-br ${meta.gradient} text-white`}><Icon size={18} /></div>}
+                            {cover && <span className="absolute bottom-0 right-0 rounded-tl-md bg-black/80 p-1" style={{ color: meta.accent }}><Icon size={11} /></span>}
+                            {item.pinned && <span className="absolute -right-0.5 -top-0.5 rounded-full bg-amber-300 p-1 text-slate-950"><Pin size={9} /></span>}
+                          </div>
+                          <div className="min-w-0 flex-1">
+                            <div className="flex items-center gap-2"><span className="truncate text-[9px] font-black uppercase tracking-[.13em]" style={{ color: meta.accent }}>{meta.label}</span>{item.tracked && <span className="rounded-md border border-violet-300/15 bg-violet-400/10 px-1.5 py-0.5 text-[9px] font-bold text-violet-200">Takipte</span>}<span className="ml-auto flex shrink-0 items-center gap-1 text-[10px] text-slate-500"><Clock size={10} />{timeAgo(item.createdAt)}</span></div>
+                            {item.title && <h4 className={`mt-1 line-clamp-1 text-[13px] font-bold ${item.read ? 'text-slate-200' : 'text-white'}`}>{item.title}</h4>}
+                            <p className={`mt-0.5 line-clamp-2 text-xs leading-relaxed ${item.read ? 'text-slate-400' : 'text-slate-200'}`}>{item.text}</p>
+                            <div className="mt-2 flex items-center gap-2">
+                              {item.chapterNum !== null && item.chapterNum !== undefined && item.chapterNum !== '' && <span className="rounded-md bg-emerald-400/[.08] px-1.5 py-0.5 text-[9px] font-bold text-emerald-300">Bölüm {item.chapterNum}</span>}
+                              {item.priority === 'high' && <span className="rounded-md bg-rose-400/[.08] px-1.5 py-0.5 text-[9px] font-bold text-rose-300">Önemli</span>}
+                              {resolveNotificationLink(item, series) && <span className="ml-auto flex items-center gap-1 text-[10px] font-bold text-violet-300 opacity-75 transition group-hover:opacity-100">Aç <ChevronRight size={12} /></span>}
+                            </div>
+                          </div>
+                        </button>
+                        <div className="absolute bottom-2 right-2 flex gap-1 opacity-0 transition group-hover:opacity-100 group-focus-within:opacity-100">
+                          {!item.read && <button type="button" onClick={() => markNotificationRead(item.id)} aria-label="Okundu işaretle" title="Okundu işaretle" className="grid h-7 w-7 place-items-center rounded-lg border border-white/[.08] bg-[#171224] text-slate-400 hover:text-emerald-300"><Check size={13} /></button>}
+                          {!item.pinned && <button type="button" onClick={() => dismissNotification(item.id)} aria-label="Bildirimi kaldır" title="Bildirimi kaldır" className="grid h-7 w-7 place-items-center rounded-lg border border-white/[.08] bg-[#171224] text-slate-400 hover:text-rose-300"><X size={13} /></button>}
+                          {item.link && /^https?:\/\//i.test(item.link) && <ExternalLink size={12} className="sr-only" />}
+                        </div>
+                      </article>
+                    );
+                  })}
+                </div>
+              </section>
+            ))}
+          </div>
+        )}
+      </div>
+
+      {user && (
+        <footer className="flex items-center justify-between border-t border-white/[.07] bg-black/20 px-3 py-2.5 sm:px-4">
+          <Link to="/takvim" onClick={onClose} className="flex items-center gap-2 rounded-lg px-2 py-1.5 text-[11px] font-bold text-slate-400 transition hover:bg-white/[.04] hover:text-violet-200"><Calendar size={14} className="text-violet-300" /> Yayın takvimi</Link>
+          <Link to="/settings?tab=bildirimler" onClick={onClose} className="flex items-center gap-1.5 rounded-lg px-2 py-1.5 text-[11px] font-bold text-slate-400 transition hover:bg-white/[.04] hover:text-white"><Settings size={14} /> Bildirim ayarları <ChevronRight size={13} /></Link>
+        </footer>
+      )}
+    </section>
   );
 }

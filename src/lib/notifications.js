@@ -70,6 +70,10 @@ export function resolveNotifSettings(raw) {
   return {
     ...DEFAULT_NOTIF_SETTINGS,
     ...src,
+    // `schedule` eski arayüzde takvim hatırlatıcısı anahtarıydı.
+    scheduleReminders: typeof src.scheduleReminders === 'boolean'
+      ? src.scheduleReminders
+      : src.schedule !== false,
     scheduleSeriesIds: Array.isArray(src.scheduleSeriesIds) ? src.scheduleSeriesIds.map(String) : [],
     quietHours: { ...DEFAULT_NOTIF_SETTINGS.quietHours, ...(src.quietHours || {}) },
   };
@@ -106,15 +110,16 @@ export function shouldShowNotification(n, ctx) {
       return true;
     case 'chapter': {
       const isTracked = n.seriesId && tracked.has(String(n.seriesId));
-      if (isTracked && s.schedule !== false) return true;
       if (s.newChapter === false) return false;
-      if (s.onlyTracked) return false;
+      if (s.onlyTracked && !isTracked) return false;
       return true;
     }
     case 'series':   return s.newSeries !== false;
     case 'social':   return s.replies !== false;
     case 'event':    return s.events !== false;
-    case 'schedule': return s.schedule !== false && s.scheduleReminders !== false;
+    case 'schedule':
+      if (s.scheduleReminders === false) return false;
+      return !n.seriesId || tracked.has(String(n.seriesId));
     case 'system':
     default:
       return s.system !== false;
@@ -169,6 +174,24 @@ export function normalizePersonal(p) {
     chapterNum: p.chapter_num ?? null,
     fromUsername: p.from_username || null,
   };
+}
+
+/** Bildirime ait en doğru iç sayfa bağlantısını üretir. */
+export function resolveNotificationLink(notification, seriesList = []) {
+  if (/^https?:\/\//i.test(notification?.link || '') || String(notification?.link || '').startsWith('/')) {
+    return notification.link;
+  }
+  const target = notification?.seriesId
+    ? seriesList.find((item) => String(item.id) === String(notification.seriesId))
+    : null;
+  if (target?.slug) {
+    if (notification.chapterNum !== null && notification.chapterNum !== undefined && notification.chapterNum !== '') {
+      return `/manga/${target.slug}/bolum-${notification.chapterNum}`;
+    }
+    if (notification.category === 'social') return `/manga/${target.slug}#comments-section`;
+    return `/manga/${target.slug}`;
+  }
+  return notification?.source === 'schedule' ? '/takvim' : null;
 }
 
 const normalizeName = (v) => String(v || '').trim().toLocaleLowerCase('tr-TR');
@@ -325,7 +348,9 @@ export function playNotificationSound(priority = 'normal') {
 }
 
 // ── Tarayıcı Bildirimi ─────────────────────────────────────────────────────
-export const browserPushSupported = () => typeof window !== 'undefined' && 'Notification' in window;
+export const browserPushSupported = () => typeof window !== 'undefined'
+  && 'Notification' in window
+  && (window.isSecureContext || ['localhost', '127.0.0.1'].includes(window.location.hostname));
 
 export async function requestBrowserPermission() {
   if (!browserPushSupported()) return 'unsupported';
@@ -342,7 +367,11 @@ export function showBrowserNotification(n) {
       icon: n.imageUrl || '/favicon.ico',
       tag: n.id,
     });
-    notif.onclick = () => { window.focus(); notif.close(); };
+    notif.onclick = () => {
+      window.focus();
+      window.dispatchEvent(new CustomEvent('notification-open', { detail: n }));
+      notif.close();
+    };
   } catch { /* bazı mobil tarayıcılar desteklemez */ }
 }
 

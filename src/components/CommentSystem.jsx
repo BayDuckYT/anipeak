@@ -2,6 +2,7 @@ import React, { useState, useEffect, useRef, memo } from 'react';
 import { supabase } from '../lib/supabaseClient';
 import { trackActivity } from '../lib/achievementService';
 import { useAuth } from '../context/AuthContext';
+import { useApp } from '../context/AppContext.jsx';
 import { isLocalPreview } from '../lib/localPreview';
 import { readLocalPreviewComments, readLocalPreviewLikes, removeLocalPreviewComment, saveLocalPreviewComment, toggleLocalPreviewLike } from '../lib/localPreviewComments';
 import { motion, AnimatePresence } from 'framer-motion';
@@ -104,11 +105,35 @@ function CommentNameplateBackdrop({ src, hue = 0, isReply = false }) {
 
 export default function CommentSystem({ seriesId, chapterNum }) {
   const { user } = useAuth();
+  const { series = [] } = useApp();
   const navigate = useNavigate();
   const requestSequence = useRef(0);
   const chapterWasProvided = chapterNum !== undefined && chapterNum !== null && String(chapterNum).trim() !== '';
   const parsedChapterNum = chapterWasProvided ? Number(chapterNum) : null;
   const hasChapterScope = chapterWasProvided && Number.isFinite(parsedChapterNum);
+  const currentSeries = series.find((item) => String(item.id) === String(seriesId));
+  const commentLink = currentSeries?.slug
+    ? (hasChapterScope
+      ? `/manga/${currentSeries.slug}/bolum-${parsedChapterNum}#comments-section`
+      : `/manga/${currentSeries.slug}#comments-section`)
+    : null;
+  const scopeLabel = hasChapterScope ? `Bölüm ${parsedChapterNum} · ` : '';
+
+  const createPersonalNotification = async (payload) => {
+    try {
+      const { error } = await supabase.from('notifications').insert([payload]);
+      if (!error) return;
+      if (!/column|schema cache/i.test(error.message || '')) throw error;
+      const fallback = { ...payload };
+      delete fallback.title;
+      delete fallback.link;
+      delete fallback.chapter_num;
+      const { error: fallbackError } = await supabase.from('notifications').insert([fallback]);
+      if (fallbackError) throw fallbackError;
+    } catch (error) {
+      console.warn('[Comments] Bildirim gönderilemedi:', error?.message || error);
+    }
+  };
 
   const [comments, setComments] = useState([]);
   const [sortMode, setSortMode] = useState('new');
@@ -240,7 +265,18 @@ export default function CommentSystem({ seriesId, chapterNum }) {
       trackActivity(user.id, 'comment');
       // Notify the person being replied to
       if (targetComment.user_id && targetComment.user_id !== user.id) {
-        await supabase.from('notifications').insert([{ user_id: targetComment.user_id, from_user_id: user.id, from_username: user.username, type: 'reply', comment_id: targetComment.id, series_id: parseInt(seriesId), message: `${user.username} yorumuna yanıt verdi` }]).catch(() => {});
+        void createPersonalNotification({
+          user_id: targetComment.user_id,
+          from_user_id: user.id,
+          from_username: user.username,
+          type: 'reply',
+          title: `${scopeLabel}Yorumuna yanıt geldi`,
+          comment_id: targetComment.id,
+          series_id: parseInt(seriesId),
+          chapter_num: hasChapterScope ? parsedChapterNum : null,
+          link: commentLink,
+          message: `${user.username} yorumuna yanıt verdi`,
+        });
       }
       if (ins?.[0]) processMentions(ins[0]);
       setReplyText(''); setReplyingTo(null);
@@ -255,10 +291,21 @@ export default function CommentSystem({ seriesId, chapterNum }) {
     const mentions = (comment.text || '').match(/@(\w+)/g);
     if (!mentions) return;
     for (const m of [...new Set(mentions.map(x => x.slice(1)))]) {
-      if (m === user.username) continue;
+      if (m.toLocaleLowerCase('tr-TR') === String(user.username || '').toLocaleLowerCase('tr-TR')) continue;
       const { data } = await supabase.from('profiles').select('id').eq('username', m).limit(1);
       if (data?.[0]) {
-        await supabase.from('notifications').insert([{ user_id: data[0].id, from_user_id: user.id, from_username: user.username, type: 'mention', comment_id: comment.id, series_id: parseInt(seriesId), message: `${user.username} seni etiketledi` }]).catch(() => {});
+        void createPersonalNotification({
+          user_id: data[0].id,
+          from_user_id: user.id,
+          from_username: user.username,
+          type: 'mention',
+          title: `${scopeLabel}Bir yorumda etiketlendin`,
+          comment_id: comment.id,
+          series_id: parseInt(seriesId),
+          chapter_num: hasChapterScope ? parsedChapterNum : null,
+          link: commentLink,
+          message: `${user.username} seni etiketledi`,
+        });
       }
     }
   };
@@ -285,6 +332,21 @@ export default function CommentSystem({ seriesId, chapterNum }) {
         const { error } = await supabase.from('comment_likes').insert([{ user_id: user.id, comment_id: cid }]);
         if (error) throw error;
         trackActivity(user.id, 'like');
+        const target = comments.find((comment) => String(comment.id) === String(cid));
+        if (target?.user_id && target.user_id !== user.id) {
+          void createPersonalNotification({
+            user_id: target.user_id,
+            from_user_id: user.id,
+            from_username: user.username,
+            type: 'like',
+            title: `${scopeLabel}Yorumun beğenildi`,
+            comment_id: target.id,
+            series_id: parseInt(seriesId),
+            chapter_num: hasChapterScope ? parsedChapterNum : null,
+            link: commentLink,
+            message: `${user.username} yorumunu beğendi`,
+          });
+        }
       }
     } catch(e) { /* revert */ setLikedByMe(p => { const n = new Set(p); liked ? n.add(cid) : n.delete(cid); return n; }); }
   };

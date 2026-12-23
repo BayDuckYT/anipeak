@@ -588,7 +588,7 @@ export default function Reader() {
 
         {/* ── REAL-TIME COMMENTS SECTION ── */}
         {!zenMode && (
-          <div ref={commentsRef} className="reader-comments w-full max-w-5xl mx-auto pb-20 px-4">
+          <div id="comments-section" ref={commentsRef} className="reader-comments w-full max-w-5xl mx-auto pb-20 px-4 scroll-mt-24">
              <CommentSystem seriesId={manhwa.id} chapterNum={chapter} />
           </div>
         )}

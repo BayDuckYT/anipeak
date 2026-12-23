@@ -15,6 +15,20 @@ function getLocalDateString(date = new Date()) {
   return `${y}-${m}-${d}`;
 }
 
+function getChapterNumber(chapterInfo) {
+  const text = String(chapterInfo || '').trim();
+  const match = text.match(/^(?:bölüm\s*)(\d+(?:[.,]\d+)?)/i) || text.match(/^(\d+(?:[.,]\d+)?)$/);
+  if (!match) return null;
+  const value = Number(match[1].replace(',', '.'));
+  return Number.isFinite(value) ? value : null;
+}
+
+function getScheduleLink(slug, chapterInfo) {
+  if (!slug) return '/takvim';
+  const chapter = getChapterNumber(chapterInfo);
+  return chapter === null ? `/manga/${slug}` : `/manga/${slug}/bolum-${chapter}`;
+}
+
 export default function AdminSchedulePanel({ showToast }) {
   const { sortedSeries = [], addAnnouncement } = useApp();
   const { sendNotification } = useAuth();
@@ -177,12 +191,14 @@ export default function AdminSchedulePanel({ showToast }) {
       if (formData.notify_followers) {
         try {
           const targetSlug = matchedSeries?.slug || '';
+          const chapterNum = getChapterNumber(payload.chapter_info);
           await sendNotification?.({
             title: `📅 ${payload.series_name} Takvime Eklendi!`,
             message: `${payload.chapter_info} ${payload.release_date} saat ${payload.release_time.slice(0, 5)} için planlandı. Kaçırma!`,
             type: 'schedule',
-            link: targetSlug ? `/manga/${targetSlug}` : '/takvim',
-            series_id: payload.series_id
+            link: getScheduleLink(targetSlug, payload.chapter_info),
+            series_id: payload.series_id,
+            chapter_num: chapterNum
           });
         } catch (notifErr) {
           console.warn('[AdminSchedule] Notification dispatch error:', notifErr);
@@ -232,7 +248,8 @@ export default function AdminSchedulePanel({ showToast }) {
         (item.series_id && String(s.id) === String(item.series_id)) ||
         s.title?.toLowerCase() === item.series_name?.toLowerCase()
       );
-      const link = matched?.slug ? `/manga/${matched.slug}` : '/takvim';
+      const chapterNum = getChapterNumber(item.chapter_info);
+      const link = getScheduleLink(matched?.slug, item.chapter_info);
 
       // 3. Dispatch high-priority notification to followers
       await sendNotification?.({
@@ -241,7 +258,7 @@ export default function AdminSchedulePanel({ showToast }) {
         type: 'chapter',
         link,
         series_id: item.series_id || matched?.id,
-        chapter_num: item.chapter_info
+        chapter_num: chapterNum
       });
 
       showToast?.(`"${item.series_name}" yayında olarak işaretlendi ve bildirim gönderildi!`, 'success');

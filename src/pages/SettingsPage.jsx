@@ -69,7 +69,13 @@ const getCroppedImg = async (imageSrc, pixelCrop, targetSize = null) => {
 export default function SettingsPage() {
   const { user, updateProfile, updatePassword, clearAllNotifications, logout } = useAuth();
   const { series = [] } = useApp();
-  const [activeTab, setActiveTab] = useState('hesap');
+  const [activeTab, setActiveTab] = useState(() => {
+    if (typeof window === 'undefined') return 'hesap';
+    const requestedTab = new URLSearchParams(window.location.search).get('tab');
+    return ['hesap', 'bildirimler', 'guvenlik', 'gorunum', 'gizlilik', 'mal', 'danger'].includes(requestedTab)
+      ? requestedTab
+      : 'hesap';
+  });
   const [isSaving, setIsSaving] = useState(false);
   const [showToast, setShowToast] = useState(false);
   const [toastMsg, setToastMsg] = useState('Ayarlar Kaydedildi');
@@ -103,6 +109,13 @@ export default function SettingsPage() {
   const [usernameInput, setUsernameInput] = useState('');
   const [emailInput, setEmailInput] = useState('');
   const [passwords, setPasswords] = useState({ current: '', next: '', confirm: '' });
+
+  useEffect(() => {
+    const syncPermission = () => setBrowserPermission(browserPushSupported() ? Notification.permission : 'unsupported');
+    syncPermission();
+    document.addEventListener('visibilitychange', syncPermission);
+    return () => document.removeEventListener('visibilitychange', syncPermission);
+  }, []);
 
   useEffect(() => {
     if (user) {
@@ -732,7 +745,7 @@ export default function SettingsPage() {
                         <EpicToggle
                           icon={Bookmark}
                           title="Yalnızca Takip Ettiğim Seriler"
-                          desc="Aktif edildiğinde, yalnızca okuma listenizde veya favorilerinizde olan seriler için bölüm bildirimi alırsınız."
+                          desc="Açıkken yeni bölüm duyuruları yalnızca takvimde takip listene eklediğin serilerden gelir."
                           enabled={notifSettings.onlyTracked}
                           onToggle={() => updateNotifSetting('onlyTracked', !notifSettings.onlyTracked)}
                         />
@@ -748,9 +761,9 @@ export default function SettingsPage() {
                         <EpicToggle
                           icon={CalendarClock}
                           title="Haftalık Yayın Takvimi Hatırlatıcıları"
-                          desc="Takip ettiğiniz serilerin haftalık yayın günlerinde saat yaklaşınca sistem hatırlatması alın."
-                          enabled={notifSettings.schedule}
-                          onToggle={() => updateNotifSetting('schedule', !notifSettings.schedule)}
+                          desc="Takvimde takip ettiğin serilerin yayın günü ve saatine göre hatırlatma al."
+                          enabled={notifSettings.scheduleReminders}
+                          onToggle={() => updateNotifSetting('scheduleReminders', !notifSettings.scheduleReminders)}
                         />
                       </div>
                     </div>
@@ -846,39 +859,47 @@ export default function SettingsPage() {
                           </div>
                         </div>
 
-                        {/* Web Push */}
+                        {/* Tarayıcı bildirimi: gerçek web push değildir, site açıkken çalışır. */}
                         <div className="flex flex-col sm:flex-row sm:items-center justify-between p-6 rounded-2xl bg-black/40 border border-white/5 hover:border-white/15 transition gap-4">
                           <div className="flex items-center gap-4">
                             <div className="w-12 h-12 rounded-xl bg-cyan-500/10 border border-cyan-500/20 text-cyan-300 flex items-center justify-center">
                               <Laptop size={20} />
                             </div>
                             <div>
-                              <h4 className="text-xs font-black uppercase text-white">Tarayıcı Masaüstü / Web Push</h4>
-                              <p className="text-[10px] text-gray-400 mt-0.5">Sekme arka plandayken veya simge durumundayken sistem bildirimi alın</p>
+                              <h4 className="text-xs font-black uppercase text-white">Tarayıcı Bildirimleri</h4>
+                              <p className="text-[10px] text-gray-400 mt-0.5">MahoraPeak açıkken, başka sekmedeyken masaüstü bildirimi gösterir.</p>
                             </div>
                           </div>
 
                           <div className="self-end sm:self-auto">
-                            {browserPermission !== 'granted' && browserPushSupported() ? (
+                            {browserPermission === 'default' && browserPushSupported() ? (
                               <button
                                 onClick={async () => {
                                   const perm = await requestBrowserPermission();
                                   setBrowserPermission(perm);
-                                  if (perm === 'granted') {
-                                    await updateNotifSetting('browserPush', true, 'Tarayıcı Bildirim İzni Verildi');
-                                  }
+                                  if (perm === 'granted') updateNotifSetting('browserPush', true);
                                 }}
                                 className="px-4 py-2 bg-gradient-to-r from-cyan-600 to-blue-600 hover:from-cyan-500 hover:to-blue-500 text-white font-bold text-xs rounded-xl transition shadow-lg shadow-cyan-900/30"
                               >
-                                Bildirim İzni İste
+                                İzin Ver
                               </button>
                             ) : browserPermission === 'granted' ? (
-                              <span className="text-[10px] font-black px-3 py-1.5 rounded-xl bg-emerald-500/20 text-emerald-400 border border-emerald-500/30 flex items-center gap-1.5">
-                                <CheckCircle2 size={12} /> İzin Aktif
+                              <button
+                                type="button"
+                                role="switch"
+                                aria-checked={Boolean(notifSettings.browserPush)}
+                                onClick={() => updateNotifSetting('browserPush', !notifSettings.browserPush)}
+                                className={`px-4 py-2 rounded-xl border text-xs font-black transition ${notifSettings.browserPush ? 'bg-emerald-500/15 border-emerald-500/30 text-emerald-300' : 'bg-white/5 border-white/10 text-slate-400'}`}
+                              >
+                                {notifSettings.browserPush ? 'Açık' : 'Kapalı'}
+                              </button>
+                            ) : browserPermission === 'denied' ? (
+                              <span className="max-w-52 text-right text-[10px] leading-relaxed font-bold px-3 py-1.5 rounded-xl bg-amber-500/10 text-amber-300 border border-amber-500/20">
+                                Tarayıcı ayarlarından bu siteye bildirim izni ver.
                               </span>
                             ) : (
-                              <span className="text-[10px] font-bold px-3 py-1.5 rounded-xl bg-red-500/10 text-red-400 border border-red-500/20">
-                                Desteklenmiyor
+                              <span className="text-[10px] font-bold px-3 py-1.5 rounded-xl bg-white/5 text-slate-400 border border-white/10">
+                                Bu tarayıcı desteklemiyor
                               </span>
                             )}
                           </div>

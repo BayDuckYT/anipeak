@@ -31,11 +31,14 @@ export function AuthProvider({ children }) {
   const [scheduleToday, setScheduleToday]       = useState([]);
   const [readAnnIds, setReadAnnIds]             = useState([]);
   const [readLocalIds, setReadLocalIds]         = useState([]);
+  const [readPersonalIds, setReadPersonalIds]   = useState([]);
   const [dismissedIds, setDismissedIds]         = useState([]);
   const [notificationsLoading, setNotificationsLoading] = useState(false);
+  const [notificationsError, setNotificationsError] = useState('');
   const [notifClock, setNotifClock]             = useState(() => Date.now());
   const seenNotifIdsRef = useRef(null);
   const notifFetchedRef = useRef(false);
+  const notifRequestRef = useRef(0);
   const profileChannelRef = useRef(null);
   const profileRequestRef = useRef(0);
   const activeAuthUserIdRef = useRef(null);
@@ -107,6 +110,7 @@ export function AuthProvider({ children }) {
         wallet_history: data?.wallet_history || [],
         appearance_settings: data?.appearance_settings || null,
         notification_settings: data?.notification_settings || null,
+        read_notifications: Array.isArray(data?.read_notifications) ? data.read_notifications : [],
         privacy_settings: data?.privacy_settings || null,
       };
 
@@ -160,7 +164,7 @@ export function AuthProvider({ children }) {
       const payload = typeof content === 'string'
         ? { text: content.trim(), type: maybeType }
         : {
-            text: (content.text || '').trim(),
+            text: String(content.text || content.message || content.body || '').trim(),
             type: content.type || maybeType || 'system',
             title: content.title || null,
             link: content.link || null,
@@ -220,12 +224,17 @@ export function AuthProvider({ children }) {
     seenNotifIdsRef.current = null;
     notifFetchedRef.current = false;
     if (!user?.id) {
+      notifRequestRef.current++;
+      setNotificationsLoading(false);
       setRawAnnouncements([]); setRawPersonal([]); setScheduleToday([]);
-      setReadAnnIds([]); setReadLocalIds([]); setDismissedIds([]);
+      setReadAnnIds([]); setReadLocalIds([]); setReadPersonalIds([]); setDismissedIds([]);
+      setNotificationsError('');
       return;
     }
     setReadLocalIds(loadLocalList(user.id, 'read'));
+    setReadPersonalIds(loadLocalList(user.id, 'readPersonal').map(String));
     setDismissedIds(loadLocalList(user.id, 'dismissed'));
+    setReadAnnIds(loadLocalList(user.id, 'readAnn').map(Number).filter(Number.isFinite));
   }, [user?.id]);
 
   // Sunucudaki okundu listesiyle birleştir (diğer cihazlardan gelen okumalar)
@@ -237,19 +246,38 @@ export function AuthProvider({ children }) {
 
   const fetchNotifications = useCallback(async () => {
     if (!user?.id) return;
+    const userId = user.id;
+    const requestId = ++notifRequestRef.current;
     setNotificationsLoading(true);
+    setNotificationsError('');
     try {
       const [annRes, notifRes] = await Promise.all([
         supabase.from('announcements').select('*').order('created_at', { ascending: false }).limit(40),
-        supabase.from('notifications').select('*').eq('user_id', user.id).order('created_at', { ascending: false }).limit(50),
+        supabase.from('notifications').select('*').eq('user_id', userId).order('created_at', { ascending: false }).limit(50),
       ]);
+      if (requestId !== notifRequestRef.current || user?.id !== userId) return;
+      const errors = [];
       if (!annRes.error) setRawAnnouncements(annRes.data || []);
-      else console.warn('[Notif] Duyurular alınamadı:', annRes.error.message);
+      else {
+        errors.push('Duyurular alınamadı.');
+        console.warn('[Notif] Duyurular alınamadı:', annRes.error.message);
+      }
       if (!notifRes.error) setRawPersonal(notifRes.data || []);
-      else console.warn('[Notif] Kişisel bildirimler alınamadı:', notifRes.error.message);
+      else {
+        errors.push('Kişisel bildirimler alınamadı.');
+        console.warn('[Notif] Kişisel bildirimler alınamadı:', notifRes.error.message);
+      }
+      setNotificationsError(errors.join(' '));
+    } catch (err) {
+      if (requestId === notifRequestRef.current && user?.id === userId) {
+        setNotificationsError('Bildirimlere bağlanılamadı. İnternet bağlantını kontrol edip yeniden dene.');
+        console.warn('[Notif] Bildirim isteği başarısız:', err?.message || err);
+      }
     } finally {
-      notifFetchedRef.current = true;
-      setNotificationsLoading(false);
+      if (requestId === notifRequestRef.current && user?.id === userId) {
+        notifFetchedRef.current = true;
+        setNotificationsLoading(false);
+      }
     }
   }, [user?.id]);
 
@@ -272,6 +300,9 @@ export function AuthProvider({ children }) {
       .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'notifications', filter: `user_id=eq.${user.id}` }, (p) => {
         setRawPersonal(prev => [p.new, ...prev.filter(n => n.id !== p.new.id)].slice(0, 80));
       })
+      .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'notifications', filter: `user_id=eq.${user.id}` }, (p) => {
+        setRawPersonal(prev => prev.map(n => (n.id === p.new.id ? { ...n, ...p.new } : n)));
+      })
       .on('postgres_changes', { event: 'DELETE', schema: 'public', table: 'notifications', filter: `user_id=eq.${user.id}` }, (p) => {
         setRawPersonal(prev => prev.filter(n => n.id !== p.old?.id));
       })
@@ -280,10 +311,13 @@ export function AuthProvider({ children }) {
     // Sekmeye geri dönünce tazele (realtime kopmuş olabilir)
     const onVisible = () => { if (document.visibilityState === 'visible') fetchNotifications(); };
     document.addEventListener('visibilitychange', onVisible);
+    // Realtime bağlantısı kesilirse açık sekmeler de bildirimleri alabilsin.
+    const refresh = setInterval(fetchNotifications, 90_000);
 
     return () => {
       supabase.removeChannel(channel);
       document.removeEventListener('visibilitychange', onVisible);
+      clearInterval(refresh);
     };
   }, [user?.id, fetchNotifications]);
 
@@ -325,7 +359,10 @@ export function AuthProvider({ children }) {
     const dismissed = new Set(dismissedIds);
     const list = [
       ...rawAnnouncements.map(a => normalizeAnnouncement(a, readAnnIds)),
-      ...rawPersonal.map(normalizePersonal),
+      ...rawPersonal.map((item) => ({
+        ...normalizePersonal(item),
+        read: Boolean(item.is_read) || readPersonalIds.includes(String(item.id)),
+      })),
       ...buildScheduleReminders(scheduleToday, trackedSeriesIds, allSeries, readLocalIds, notifClock),
     ]
       .filter(n => !dismissed.has(n.id))
@@ -333,7 +370,7 @@ export function AuthProvider({ children }) {
       .map(n => ({ ...n, tracked: Boolean(n.seriesId && ctx.tracked.has(String(n.seriesId))) }));
     return sortNotifications(list).slice(0, 60);
   }, [user?.id, user?.role, user?.is_elite, notificationSettings, trackedSeriesIds, dismissedIds,
-      rawAnnouncements, rawPersonal, scheduleToday, allSeries, readAnnIds, readLocalIds, notifClock]);
+      rawAnnouncements, rawPersonal, scheduleToday, allSeries, readAnnIds, readLocalIds, readPersonalIds, notifClock]);
 
   const unreadCount = useMemo(() => notifications.filter(n => !n.read).length, [notifications]);
 
@@ -497,6 +534,8 @@ export function AuthProvider({ children }) {
     const { error } = await supabase.from('profiles').update({ read_notifications: nextIds }).eq('id', user.id);
     if (error) {
       console.error('[Notif] Okundu bilgisi kaydedilemedi:', error);
+      saveLocalList(user.id, 'readAnn', nextIds.map(String));
+      setNotificationsError('Okundu bilgisi sunucuya yazılamadı; bu cihazda saklandı.');
       return false;
     }
     setUser(prev => {
@@ -524,6 +563,11 @@ export function AuthProvider({ children }) {
     if (personalIds.length) {
       const set = new Set(personalIds);
       setRawPersonal(prev => prev.map(p => (set.has(p.id) ? { ...p, is_read: true } : p)));
+      setReadPersonalIds(prev => {
+        const next = Array.from(new Set([...prev, ...personalIds.map(String)]));
+        saveLocalList(user.id, 'readPersonal', next);
+        return next;
+      });
     }
     if (localIds.length) {
       setReadLocalIds(prev => {
@@ -537,7 +581,13 @@ export function AuthProvider({ children }) {
     if (annIds.length) jobs.push(persistAnnouncementReads(nextAnn));
     if (personalIds.length) {
       jobs.push(supabase.from('notifications').update({ is_read: true }).in('id', personalIds).eq('user_id', user.id)
-        .then(({ error }) => { if (error) console.error('[Notif] Kişisel okundu hatası:', error); return !error; }));
+        .then(({ error }) => {
+          if (error) {
+            console.error('[Notif] Kişisel okundu hatası:', error);
+            setNotificationsError('Okundu bilgisi sunucuya yazılamadı; bu cihazda saklandı.');
+          }
+          return !error;
+        }));
     }
     const results = await Promise.all(jobs);
     return results.every(Boolean);
@@ -857,6 +907,7 @@ export function AuthProvider({ children }) {
     unreadCount,
     notificationsLoading,
     fetchNotifications,
+    notificationsError,
     notificationSettings,
     trackedSeriesIds,
     sendNotification,
