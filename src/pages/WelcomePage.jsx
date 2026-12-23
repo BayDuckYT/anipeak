@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { ArrowDown, ArrowLeft, ArrowRight, BookOpen, CalendarDays, ChevronDown, Compass, Layers3, Search, Sparkles, Users, WandSparkles } from 'lucide-react';
+import { ArrowDown, ArrowLeft, ArrowRight, BookOpen, CalendarDays, ChevronDown, Compass, Layers3, Pause, Play, Search, Sparkles, Users, WandSparkles } from 'lucide-react';
 import { useApp } from '../context/AppContext.jsx';
 import { getOptimizedImage, handleImageError } from '../utils/imageOpt.js';
 import './welcome-page.css';
@@ -29,14 +29,35 @@ const FAQ = [
 const normalize = (value) => String(value || '').toLocaleLowerCase('tr-TR').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/ı/g, 'i');
 
 function Brand() {
-  return <span className="mw-brand"><svg viewBox="0 0 36 36" aria-hidden="true"><path d="M2 29 7 6l11 15L29 6l5 23h-7l-2-10-7 10-7-10-2 10Z" fill="currentColor" /></svg><span>Mahora<span>Peak</span></span></span>;
+  return <span className="mw-brand"><img src="/welcome/logo.webp" alt="MahoraPeak"/></span>;
 }
 
 export default function WelcomePage({ onEnter, onAuthNavigate, user }) {
   const { sortedSeries = [], loading } = useApp();
   const [mood, setMood] = useState('Tümü');
   const [selected, setSelected] = useState(0);
+  const [heroIndex, setHeroIndex] = useState(0);
+  const [playing, setPlaying] = useState(() => !window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+  const [visible, setVisible] = useState(() => !document.hidden);
+  const heroPicks = PICKS.slice(0, 2);
+  const hero = heroPicks[heroIndex];
   const root = useRef(null);
+  useEffect(() => {
+    const updateVisibility = () => setVisible(!document.hidden);
+    const motion = window.matchMedia('(prefers-reduced-motion: reduce)');
+    const updateMotion = () => { if (motion.matches) setPlaying(false); };
+    document.addEventListener('visibilitychange', updateVisibility);
+    motion.addEventListener('change', updateMotion);
+    return () => {
+      document.removeEventListener('visibilitychange', updateVisibility);
+      motion.removeEventListener('change', updateMotion);
+    };
+  }, []);
+  useEffect(() => {
+    if (!playing || !visible) return undefined;
+    const timer = window.setTimeout(() => setHeroIndex(i => (i + 1) % 2), 9000);
+    return () => window.clearTimeout(timer);
+  }, [heroIndex, playing, visible]);
   useEffect(() => {
     if (!('IntersectionObserver' in window) || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return undefined;
     const headings = root.current?.querySelectorAll('.mw-section h2');
@@ -55,37 +76,53 @@ export default function WelcomePage({ onEnter, onAuthNavigate, user }) {
   const recent = useMemo(() => [...sortedSeries].filter(s => s.slug && s.cover && !s.is_deleted)
     .sort((a,b) => (Date.parse(b.updated_at || b.created_at) || 0) - (Date.parse(a.updated_at || a.created_at) || 0)).slice(0, 6), [sortedSeries]);
   const move = (direction) => setSelected(n => (n + direction + choices.length) % choices.length);
-  const enter = (e) => { e.preventDefault(); onEnter(); };
 
   return <div className="mw-page" id="mw-top" ref={root}>
     <div className="mw-opening">
+      <div className="mw-hero-art" aria-hidden="true" key={hero.slug}>
+        <img src={heroIndex === 0 ? '/welcome/one-piece-2400.webp' : '/welcome/jujutsu-kaisen-2400.webp'} alt="" fetchPriority={heroIndex === 0 ? 'high' : 'auto'}/>
+      </div>
+      <div className="mw-hero-overlay" aria-hidden="true"/>
       <header className="mw-header">
         <a href="#mw-top" aria-label="MahoraPeak karşılama"><Brand /></a>
+        <nav className="mw-header-nav" aria-label="Karşılama menüsü">
+          <a href="#mw-discover">Keşfet</a><a href="#mw-features">Özellikler</a><a href="#mw-faq">Sık sorulanlar</a>
+        </nav>
         <div className="mw-header-actions">
-          <Link to="/elite-upgrade" className="mw-premium"><Sparkles size={14}/> Premium</Link>
           {user ? <button className="mw-small" onClick={onEnter}>Ana sayfa</button> :
             <Link className="mw-small" to="/auth?mode=login&next=%2F" onClick={onAuthNavigate}>Giriş yap</Link>}
+          {!user && <Link className="mw-primary mw-header-join" to="/auth?mode=register&next=%2F" onClick={onAuthNavigate}>Üye ol <ArrowRight size={15}/></Link>}
         </div>
       </header>
-      <div className="mw-hero-copy">
-        <div className="mw-kicker"><i/> MAHORAPEAK EVRENİ</div>
-        <h1>Bir sonraki hikâyen.<br/><span>MahoraPeak’te.</span></h1>
-        <p>Manga ve manhwa dünyasını keşfet. Serilerini takip et, kaldığın yerden devam et ve kendi okuma alanını oluştur.</p>
-        <div className="mw-hero-actions">
-          {!user && <Link className="mw-primary" to="/auth?mode=register&next=%2F" onClick={onAuthNavigate}>Üye ol <ArrowRight size={17}/></Link>}
-          <button className="mw-secondary" onClick={onEnter}>Siteye göz at <ArrowRight size={16}/></button>
+      <div className="mw-hero-content">
+        <div className="mw-hero-copy">
+          <div className="mw-kicker"><Sparkles size={15}/> MAHORAPEAK EVRENİ</div>
+          <h1>Hikâyeler burada<br/><span>can bulur.</span></h1>
+          <p>Manga ve manhwa dünyalarını keşfet. Serilerini takip et, kaldığın yerden devam et ve kendi okuma alanını oluştur.</p>
+          <div className="mw-hero-actions">
+            <button className="mw-primary" onClick={onEnter}><BookOpen size={18}/> Siteye göz at <ArrowRight size={17}/></button>
+            <a href="#mw-discover" className="mw-secondary"><Compass size={17}/> Seçkiyi keşfet</a>
+          </div>
         </div>
-        <a href="#mw-discover" className="mw-scroll"><ArrowDown size={14}/> Keşfetmek için kaydır</a>
       </div>
-      <div className="mw-filmstrip" aria-hidden="true">
-        <div className="mw-filmstrip-track">{PICKS.map(p => <div key={p.slug}><img src={p.art} alt=""/></div>)}</div>
+      <div className="mw-hero-bottom">
+        <a href="#mw-features" className="mw-scroll"><span><ArrowDown size={15}/></span> Aşağı kaydır</a>
+        <div className="mw-spotlight">
+          <div className="mw-spotlight-info"><div className="mw-kicker"><i/> ÖNE ÇIKAN SERİ</div><Link to={'/manga/' + hero.slug}>{hero.title} <ArrowRight size={15}/></Link></div>
+          <div className="mw-spotlight-controls" aria-label="Öne çıkan seriler">
+            {heroPicks.map((p, i) => <button key={p.slug} className="mw-hero-thumb" aria-label={p.title} aria-pressed={heroIndex === i} onClick={() => {setHeroIndex(i); setPlaying(false);}}><img src={p.art} alt=""/></button>)}
+            <button className="mw-play" aria-label={playing ? 'Slaytları duraklat' : 'Slaytları oynat'} onClick={() => setPlaying(p => !p)}>{playing ? <Pause size={15}/> : <Play size={15}/>}</button>
+          </div>
+        </div>
       </div>
     </div>
 
-    <section className="mw-section mw-features">
+    <section className="mw-section mw-features" id="mw-features">
       <div className="mw-container">
-        <div className="mw-eyebrow">MahoraPeak’te</div>
-        <h2>Okuma deneyiminin her parçası.</h2>
+        <div className="mw-section-head">
+          <div><div className="mw-eyebrow">MahoraPeak’te</div><h2>Keşfet, oku, takip et.</h2></div>
+          <p>Bir sonraki favorini bulmak için ihtiyaç duyduğun her şey.</p>
+        </div>
         <div className="mw-feature-grid">
           {FEATURES.map(({icon: Icon, title, text, to, art}) => <Link key={title} to={to} className="mw-feature">
             <div className="mw-feature-art"><img src={art} loading="lazy" alt=""/><span><Icon size={20}/></span></div>
@@ -148,7 +185,7 @@ export default function WelcomePage({ onEnter, onAuthNavigate, user }) {
       </div>
     </section>
 
-    <section className="mw-section mw-faq">
+    <section className="mw-section mw-faq" id="mw-faq">
       <div className="mw-narrow"><div className="mw-centered"><div className="mw-eyebrow">Rehber</div><h2>Sık sorulanlar.</h2></div>
         <div className="mw-questions">{FAQ.map(([q,a]) => <details key={q}><summary>{q}<ChevronDown size={18}/></summary><p>{a}</p></details>)}</div>
       </div>
