@@ -96,9 +96,6 @@
 .reader-sample-quality > div { display: flex; gap: 5px; }
 .reader-sample-quality button { padding: 6px 12px; border: 1px solid #75628d; border-radius: 9px; }
 .reader-sample-quality button[aria-pressed="true"] { background: #6843a4; border-color: #b993ff; }
-.reader-sample-quality .reader-sample-color-boost { border-color: #8e6f27; color: #ffe1a0; }
-.reader-sample-quality .reader-sample-color-boost[aria-pressed="true"] { background: #493819; border-color: #f1c56a; color: #fff1c9; }
-.reader-sample-quality small { color: #c1b5d3; }
 .reader-quality-fallback { display: block; padding: 7px; color: #e9d5ff; text-align: center; background: #38234e; }
 .reader-quality-options button {
   flex: 1; padding: 8px 5px; border: 1px solid rgba(212,192,255,.14);
