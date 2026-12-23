@@ -41,6 +41,10 @@ function SectionScene({ scene }) {
   </div>;
 }
 
+function SectionLight() {
+  return <span className="mw-transition-light" aria-hidden="true"/>;
+}
+
 export default function WelcomePage({ onEnter, onAuthNavigate, user }) {
   const { sortedSeries = [], loading } = useApp();
   const [mood, setMood] = useState('Tümü');
@@ -104,6 +108,7 @@ export default function WelcomePage({ onEnter, onAuthNavigate, user }) {
     </section>
 
     <section className="mw-section mw-discover" id="mw-discover">
+      <SectionLight/>
       <div className="mw-container">
         <div className="mw-centered" data-mw-reveal>
           <div className="mw-eyebrow">Bugün ne okuyalım?</div><h2>Ruh hâlini seç.</h2>
@@ -138,6 +143,7 @@ export default function WelcomePage({ onEnter, onAuthNavigate, user }) {
     </section>
 
     <section className="mw-section mw-features mw-wall-section" id="mw-features">
+      <SectionLight/>
       <CoverWall/>
       <div className="mw-container mw-layer">
         <div className="mw-section-head" data-mw-reveal>
@@ -154,6 +160,7 @@ export default function WelcomePage({ onEnter, onAuthNavigate, user }) {
     </section>
 
     <section className="mw-section mw-library mw-wall-section">
+      <SectionLight/>
       <SectionScene scene="library"/>
       <div className="mw-container mw-layer">
         <div className="mw-section-head" data-mw-reveal>
@@ -174,6 +181,7 @@ export default function WelcomePage({ onEnter, onAuthNavigate, user }) {
     </section>
 
     <section className="mw-section mw-premium-section mw-wall-section">
+      <SectionLight/>
       <SectionScene scene="premium"/>
       <div className="mw-container mw-layer">
         <div className="mw-premium-panel" data-mw-reveal>
@@ -185,6 +193,7 @@ export default function WelcomePage({ onEnter, onAuthNavigate, user }) {
     </section>
 
     <section className="mw-section mw-community mw-wall-section">
+      <SectionLight/>
       <SectionScene scene="community"/>
       <div className="mw-container mw-community-grid mw-layer" data-mw-reveal>
         <div><div className="mw-eyebrow">Topluluk</div><h2>Hikâyeler birlikte güzel.</h2><p>Seriler üzerine konuş, profilini kişiselleştir ve MahoraPeak topluluğuna katıl.</p></div>
@@ -197,19 +206,20 @@ export default function WelcomePage({ onEnter, onAuthNavigate, user }) {
     </section>
 
     <section className="mw-section mw-faq" id="mw-faq">
+      <SectionLight/>
       <div className="mw-narrow" data-mw-reveal>
         <div className="mw-centered"><div className="mw-eyebrow">Rehber</div><h2>Sık sorulanlar.</h2></div>
         <div className="mw-questions">{FAQ.map(([q,a]) => <details key={q}><summary>{q}<ChevronDown size={18}/></summary><p>{a}</p></details>)}</div>
       </div>
     </section>
     <footer className="mw-footer mw-wall-section">
+      <SectionLight/>
       <SectionScene scene="closing"/>
       <div className="mw-container mw-layer">
         <div className="mw-centered" data-mw-reveal><h2>Hikâyene şimdi başla.</h2>
           <div className="mw-hero-actions">{!user && <Link to="/auth?mode=register&next=%2F" onClick={onAuthNavigate} className="mw-primary">Üye ol <ArrowRight size={17}/></Link>}
           <button className="mw-secondary" onClick={onEnter}>Siteye göz at</button></div></div>
         <div className="mw-footer-bottom"><Brand/><span>© {new Date().getFullYear()} MahoraPeak</span>
-          <a href="https://www.ghibli.jp/info/013344/" target="_blank" rel="noreferrer">Sahne görselleri © Studio Ghibli</a>
           <Link to="/iletisim">İletişim</Link></div>
       </div>
     </footer>

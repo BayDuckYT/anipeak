@@ -334,6 +334,99 @@ html:has(.mw-page) { scroll-behavior: smooth; }
     }
   }
 }
+
+/* Blend section edges into a shared color while keeping artwork and controls crisp. */
+.mw-page {
+  --scene-seam: #0b0c16;
+  --scene-light: 157, 107, 255;
+}
+.mw-section, .mw-footer { position: relative; isolation: isolate; }
+.mw-section { overflow: clip; }
+.mw-section > .mw-container, .mw-section > .mw-narrow { position: relative; z-index: 1; }
+.mw-features, .mw-community, .mw-footer { border: 0; }
+.mw-section::before, .mw-section::after, .mw-footer::before, .mw-opening::after {
+  content: ''; position: absolute; left: 0; right: 0; z-index: 0; pointer-events: none;
+}
+.mw-section::before, .mw-footer::before {
+  top: 0; height: clamp(72px, 10vw, 170px);
+  background: linear-gradient(to bottom, var(--scene-seam), transparent);
+}
+.mw-section::after, .mw-opening::after {
+  bottom: 0; height: clamp(72px, 10vw, 170px);
+  background: linear-gradient(to top, var(--scene-seam), transparent);
+}
+.mw-discover { --scene-light: 130, 113, 255; }
+.mw-features { --scene-light: 90, 193, 239; }
+.mw-library { --scene-light: 87, 154, 245; }
+.mw-premium-section { --scene-light: 181, 107, 255; }
+.mw-community { --scene-light: 232, 118, 157; }
+.mw-faq { --scene-light: 103, 190, 243; }
+.mw-footer { --scene-light: 92, 199, 245; }
+.mw-transition-light {
+  position: absolute; z-index: 0; pointer-events: none;
+  top: 0; left: 12%; width: 76%; height: clamp(100px, 15vw, 230px);
+  background: linear-gradient(112deg, transparent 30%, rgba(var(--scene-light), .12) 46%,
+      rgba(132, 215, 255, .12) 49%, rgba(var(--scene-light), .08) 53%, transparent 68%),
+    radial-gradient(ellipse at 50% 40%, rgba(var(--scene-light), .25), transparent 64%);
+  mask-image: linear-gradient(to bottom, transparent, #000 38%, transparent 95%);
+}
+.mw-scene::before {
+  content: ''; position: absolute; z-index: 1; inset: 0; pointer-events: none;
+  background: linear-gradient(115deg, transparent 32%, rgba(151, 116, 255, .10) 47%,
+    rgba(109, 214, 255, .13) 50%, transparent 65%);
+  mask-image: linear-gradient(to bottom, transparent, #000 32%, #000 65%, transparent);
+}
+.mw-community .mw-transition-light, .mw-footer .mw-transition-light { left: 28%; }
+.mw-premium-section .mw-transition-light, .mw-library .mw-transition-light { left: 0; }
+
+@media (prefers-reduced-motion: no-preference) {
+  @supports (background-clip: text) or (-webkit-background-clip: text) {
+    .mw-will-reveal.mw-revealed h2 {
+      color: var(--text);
+      background: linear-gradient(105deg, var(--text) 0%, var(--text) 35%, #b9edff 45%, #d2adff 51%, var(--text) 63%, var(--text) 100%);
+      background-size: 240% 100%;
+      background-clip: text; -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      animation: mw-title-rise .8s cubic-bezier(.2,.7,.2,1) both,
+        mw-title-glint 1.15s .18s ease-in-out both;
+    }
+  }
+  @supports (animation-timeline: view()) {
+    .mw-transition-light {
+      animation: mw-light-pass linear both;
+      animation-timeline: view();
+      animation-range: entry 0% entry 100%;
+    }
+    .mw-scene::before {
+      animation: mw-scene-light-pass linear both;
+      animation-timeline: view();
+      animation-range: entry 0% exit 100%;
+    }
+  }
+}
+@keyframes mw-title-rise {
+  from { opacity: 0; transform: translateY(.25em); filter: blur(3px); }
+  60% { filter: blur(0) drop-shadow(0 0 12px #9c80ff40); }
+  to { opacity: 1; transform: none; filter: none; }
+}
+@keyframes mw-title-glint {
+  from { background-position: 100% 50%; }
+  to { background-position: 0% 50%; }
+}
+@keyframes mw-light-pass {
+  from { opacity: .3; transform: translateX(-10%); }
+  55% { opacity: 1; }
+  to { opacity: .55; transform: translateX(10%); }
+}
+@keyframes mw-scene-light-pass {
+  from { opacity: .25; transform: translateX(-12%); }
+  50% { opacity: .9; }
+  to { opacity: .25; transform: translateX(12%); }
+}
+@media (forced-colors: active) {
+  .mw-will-reveal.mw-revealed h2 { color: CanvasText; -webkit-text-fill-color: currentColor; background: none; }
+  .mw-transition-light { display: none; }
+}
 @media (max-width: 800px) {
   .mw-scene--premium img { right: 0; width: 60%; opacity: .65; }
   .mw-premium-panel > div { max-width: 78%; }
