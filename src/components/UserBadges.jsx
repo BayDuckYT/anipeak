@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { motion } from 'framer-motion';
 import { Crown, Gem, Ghost, Trophy, Sparkles, Shield } from 'lucide-react';
 import aetheIconV2 from '../assets/aetheiconv2.png';
@@ -6,6 +6,7 @@ import { useNavigate } from 'react-router-dom';
 
 export default function UserBadges({ user, showCrown = false, showGem = true, className = '', iconSize = 12 }) {
   const navigate = useNavigate();
+  const [hoveredBadge, setHoveredBadge] = useState(null);
   if (!user) return null;
 
   // Handle both flat user objects and nested profile objects
@@ -66,11 +67,17 @@ export default function UserBadges({ user, showCrown = false, showGem = true, cl
           whileTap={{ scale: 0.9 }}
           className="relative group cursor-pointer flex items-center justify-center p-0.5 outline-none"
           title={getPremiumLabel()}
+          onMouseEnter={() => setHoveredBadge('plan')}
+          onMouseLeave={() => setHoveredBadge(null)}
+          onFocus={() => setHoveredBadge('plan')}
+          onBlur={() => setHoveredBadge(null)}
         >
           {getPremiumIcon()}
-          <span className="pointer-events-none absolute left-1/2 top-[calc(100%+6px)] z-[100] -translate-x-1/2 whitespace-nowrap rounded-lg border border-violet-300/30 bg-[#171323] px-2.5 py-1.5 text-[10px] font-extrabold uppercase tracking-wide text-violet-100 opacity-0 shadow-xl transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100">
-            {getPremiumLabel()}
-          </span>
+          {hoveredBadge === 'plan' && (
+            <span className="pointer-events-none absolute left-1/2 top-[calc(100%+6px)] z-[100] -translate-x-1/2 whitespace-nowrap rounded-lg border border-violet-300/30 bg-[#171323] px-2.5 py-1.5 text-[10px] font-extrabold uppercase tracking-wide text-violet-100 shadow-xl">
+              {getPremiumLabel()}
+            </span>
+          )}
         </motion.button>
       )}
 
@@ -79,13 +86,20 @@ export default function UserBadges({ user, showCrown = false, showGem = true, cl
           whileHover={{ scale: 1.2 }}
           className="relative group flex items-center justify-center p-0.5 outline-none"
           title="Baş yönetici rozeti"
+          onMouseEnter={() => setHoveredBadge('admin')}
+          onMouseLeave={() => setHoveredBadge(null)}
+          onFocus={() => setHoveredBadge('admin')}
+          onBlur={() => setHoveredBadge(null)}
+          tabIndex={0}
         >
           <div className="flex items-center justify-center shrink-0" style={{ width: badgeSize + 3, height: badgeSize + 3 }}>
              <img src="/basadminicon.png" alt="Yönetici" className="w-full h-full object-contain drop-shadow-[0_0_7px_rgba(167,139,250,0.55)] mix-blend-screen" />
           </div>
-          <span className="pointer-events-none absolute left-1/2 top-[calc(100%+6px)] z-[100] -translate-x-1/2 whitespace-nowrap rounded-lg border border-violet-300/30 bg-[#171323] px-2.5 py-1.5 text-[10px] font-extrabold uppercase tracking-wide text-violet-100 opacity-0 shadow-xl transition-opacity group-hover:opacity-100">
-            Baş yönetici rozeti
-          </span>
+          {hoveredBadge === 'admin' && (
+            <span className="pointer-events-none absolute left-1/2 top-[calc(100%+6px)] z-[100] -translate-x-1/2 whitespace-nowrap rounded-lg border border-violet-300/30 bg-[#171323] px-2.5 py-1.5 text-[10px] font-extrabold uppercase tracking-wide text-violet-100 shadow-xl">
+              Baş yönetici rozeti
+            </span>
+          )}
         </motion.div>
       )}
 
