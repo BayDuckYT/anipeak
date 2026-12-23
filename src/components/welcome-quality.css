@@ -59,6 +59,10 @@
 .mw-compare-labels .is-4k { margin-left: auto; background: #56369de8; }
 .mw-compare-bottom { margin-top: 14px; }
 .mw-compare-bottom p { color: var(--muted); font-size: 12px; }
+.mw-compare-credit { margin-top: 12px; color: var(--muted); font-size: 12px; }
+.mw-compare-credit summary { cursor: pointer; width: fit-content; }
+.mw-compare-credit p { margin-top: 8px; line-height: 1.6; }
+.mw-compare-credit a { color: #c6b0ff; text-decoration: underline; }
 @media (max-width: 520px) {
   .mw-compare-toolbar button, .mw-compare-modes button { padding: 7px 10px; font-size: 11px; }
   .mw-compare-divider span { width: 36px; height: 36px; }
