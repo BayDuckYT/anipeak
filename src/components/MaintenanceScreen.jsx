@@ -2,10 +2,6 @@ import { useReducedMotion } from 'framer-motion';
 import { motion } from 'framer-motion';
 import { ArrowUpRight, BookOpen, LockKeyhole, Snowflake, Sparkles, Wrench } from 'lucide-react';
 
-const coverPaths = Array.from({ length: 28 }, (_, index) => `/welcome/covers/${String(index + 1).padStart(2, '0')}.webp`);
-const wallRows = Array.from({ length: 4 }, (_, row) =>
-  Array.from({ length: 18 }, (_, column) => coverPaths[(row * 7 + column) % coverPaths.length]),
-);
 const snow = Array.from({ length: 34 }, (_, index) => ({
   id: index,
   left: `${(index * 29 + 7) % 100}%`,
@@ -14,7 +10,6 @@ const snow = Array.from({ length: 34 }, (_, index) => ({
   delay: `${-(index % 17)}s`,
   drift: `${(index % 2 ? 1 : -1) * (18 + (index % 5) * 11)}px`,
 }));
-const bulbs = Array.from({ length: 17 }, (_, index) => index);
 
 export default function MaintenanceScreen({ onAuthOpen }) {
   const reduceMotion = useReducedMotion();
@@ -45,12 +40,9 @@ export default function MaintenanceScreen({ onAuthOpen }) {
           font-family: Inter, 'Segoe UI', system-ui, sans-serif;
         }
         .mp-holiday *, .mp-holiday *::before, .mp-holiday *::after { box-sizing: border-box; }
-        .mp-holiday-wall { position: absolute; inset: -11%; z-index: -3; display: flex; flex-direction: column; justify-content: center; gap: 15px; overflow: hidden; transform: rotate(-5deg) scale(1.13); opacity: .68; }
-        .mp-holiday-wall-row { display: flex; width: max-content; gap: 13px; animation: mp-holiday-pan 88s linear infinite; }
-        .mp-holiday-wall-row:nth-child(even) { animation-direction: reverse; animation-duration: 104s; }
-        .mp-holiday-wall-row img { display: block; width: clamp(120px, 11vw, 195px); height: clamp(160px, 15vw, 250px); border: 1px solid rgba(211, 195, 255, .25); border-radius: 12px; object-fit: cover; filter: saturate(.82) brightness(.72); }
-        @keyframes mp-holiday-pan { to { transform: translateX(-20%); } }
-        .mp-holiday-vignette { position: absolute; inset: 0; z-index: -2; background: linear-gradient(180deg, rgba(7,6,12,.64), rgba(7,6,12,.36) 26%, rgba(7,6,12,.55) 70%, rgba(7,6,12,.88)), radial-gradient(ellipse at 50% 48%, rgba(18,12,33,.18), rgba(7,6,12,.72) 78%); }
+        .mp-holiday-photo-bg { position: absolute; inset: -3%; z-index: -3; background: url('/seasonal/snowy-arch.webp') center 52% / cover no-repeat; filter: brightness(.68) saturate(.72); animation: mp-holiday-photo-drift 36s ease-in-out infinite alternate; }
+        @keyframes mp-holiday-photo-drift { to { transform: scale(1.045); } }
+        .mp-holiday-vignette { position: absolute; inset: 0; z-index: -2; background: linear-gradient(180deg, rgba(7,6,12,.57), rgba(7,6,12,.5) 26%, rgba(7,6,12,.63) 70%, rgba(7,6,12,.9)), linear-gradient(115deg, rgba(51,31,88,.23), rgba(7,6,12,.15) 48%, rgba(19,50,70,.24)); }
         .mp-holiday-glow { position: absolute; z-index: -1; width: min(82vw, 960px); aspect-ratio: 1; left: 50%; top: 47%; transform: translate(-50%,-50%); border-radius: 50%; pointer-events: none; background: radial-gradient(circle, rgba(102,62,171,.28), rgba(59,44,112,.14) 38%, transparent 70%); filter: blur(16px); animation: mp-holiday-breathe 8s ease-in-out infinite; }
         @keyframes mp-holiday-breathe { 50% { opacity: .65; transform: translate(-50%,-50%) scale(1.08); } }
         .mp-holiday-snow { position: absolute; z-index: 0; inset: 0; overflow: hidden; pointer-events: none; }
@@ -60,16 +52,11 @@ export default function MaintenanceScreen({ onAuthOpen }) {
         .mp-holiday-logo { display: block; width: clamp(178px, 19vw, 255px); height: auto; filter: drop-shadow(0 0 19px rgba(160,111,255,.45)); }
         .mp-holiday-topnote { display: flex; align-items: center; gap: 9px; color: #ded5ef; font-size: 12px; font-weight: 700; letter-spacing: .14em; text-transform: uppercase; }
         .mp-holiday-topnote svg { color: var(--holiday-cyan); filter: drop-shadow(0 0 9px rgba(143,233,255,.7)); }
-        .mp-holiday-garland { position: absolute; z-index: 2; top: 0; left: 0; width: 100%; height: 105px; overflow: hidden; pointer-events: none; }
-        .mp-holiday-wire { position: absolute; top: -34px; left: -4%; width: 108%; height: 100px; border-bottom: 2px solid rgba(211,190,255,.74); border-radius: 0 0 50% 50%; filter: drop-shadow(0 0 5px rgba(181,154,255,.5)); }
-        .mp-holiday-bulb { position: absolute; width: 8px; height: 11px; border-radius: 50%; background: #d8f8ff; box-shadow: 0 0 8px 3px rgba(143,233,255,.65), 0 0 20px 5px rgba(143,233,255,.22); animation: mp-holiday-glint 2.4s ease-in-out infinite; }
-        .mp-holiday-bulb:nth-child(3n) { background: #d7bdff; box-shadow: 0 0 9px 3px rgba(194,149,255,.7), 0 0 21px 5px rgba(194,149,255,.22); }
+        .mp-holiday-garland-photo { position: absolute; z-index: 2; top: 0; left: 0; width: 100%; height: clamp(130px, 19vh, 220px); background: linear-gradient(180deg, rgba(7,6,12,.16), rgba(7,6,12,.06) 48%, transparent), url('/seasonal/winter-garland.webp') center 45% / cover no-repeat; opacity: .8; filter: brightness(.76) saturate(.78); mask-image: linear-gradient(to bottom, #000 0%, #000 62%, transparent 100%); pointer-events: none; }
         @keyframes mp-holiday-glint { 50% { opacity: .48; transform: scale(.78); } }
-        .mp-holiday-ornaments { position: absolute; z-index: 1; top: 46px; left: 0; right: 0; display: flex; justify-content: space-around; padding: 0 2vw; pointer-events: none; }
-        .mp-holiday-ornament { position: relative; width: clamp(22px, 3vw, 39px); aspect-ratio: 1; border: 1px solid rgba(226,208,255,.62); border-radius: 50%; background: radial-gradient(circle at 32% 26%, #e9dcff, #8c61d0 30%, #36204f 75%); box-shadow: 0 0 22px rgba(178,130,255,.36), inset -5px -6px 10px rgba(5,3,11,.45); animation: mp-holiday-sway 5s ease-in-out infinite; }
-        .mp-holiday-ornament::before { content: ''; position: absolute; top: -17px; left: 50%; width: 1px; height: 17px; background: rgba(216,197,255,.65); }
-        .mp-holiday-ornament:nth-child(even) { margin-top: 27px; animation-delay: -2s; background: radial-gradient(circle at 32% 26%, #d8fcff, #4da8c4 34%, #142a42 78%); }
-        @keyframes mp-holiday-sway { 50% { transform: rotate(7deg); } }
+        .mp-holiday-corner-photo { position: absolute; z-index: 1; bottom: -14px; width: clamp(210px, 24vw, 390px); height: clamp(160px, 29vh, 320px); object-fit: cover; opacity: .54; filter: brightness(.46) saturate(.78) contrast(1.04); mask-image: linear-gradient(to top, #000 20%, rgba(0,0,0,.8) 60%, transparent 100%); pointer-events: none; }
+        .mp-holiday-corner-left { left: -20px; object-position: left center; mask-image: linear-gradient(to top, #000 8%, rgba(0,0,0,.82) 55%, transparent 100%), linear-gradient(to right, #000 65%, transparent 100%); mask-composite: intersect; }
+        .mp-holiday-corner-right { right: -20px; object-position: right center; mask-image: linear-gradient(to top, #000 8%, rgba(0,0,0,.82) 55%, transparent 100%), linear-gradient(to left, #000 65%, transparent 100%); mask-composite: intersect; }
         .mp-holiday-content { position: relative; z-index: 2; width: min(100%, 700px); margin: auto; text-align: center; }
         .mp-holiday-status { display: inline-flex; align-items: center; gap: 9px; padding: 9px 14px; border: 1px solid rgba(191,164,255,.3); border-radius: 999px; background: rgba(16,12,28,.66); box-shadow: 0 0 30px rgba(135,87,213,.16), inset 0 1px rgba(255,255,255,.06); color: #e5dafa; font-size: 11px; font-weight: 800; letter-spacing: .14em; text-transform: uppercase; backdrop-filter: blur(15px); }
         .mp-holiday-status svg { color: var(--holiday-cyan); }
@@ -96,11 +83,8 @@ export default function MaintenanceScreen({ onAuthOpen }) {
           .mp-holiday-top { padding: 17px 18px; }
           .mp-holiday-logo { width: 166px; }
           .mp-holiday-topnote { display: none; }
-          .mp-holiday-garland { height: 81px; }
-          .mp-holiday-wire { top: -52px; }
-          .mp-holiday-bulb { top: 19px; width: 6px; height: 8px; }
-          .mp-holiday-ornaments { top: 36px; }
-          .mp-holiday-ornament:nth-child(n+4) { display: none; }
+          .mp-holiday-garland-photo { height: 106px; background-position: center 35%; }
+          .mp-holiday-corner-photo { width: 170px; height: 160px; opacity: .28; }
           .mp-holiday-content { margin-top: 13px; }
           .mp-holiday-title { margin-top: 19px; font-size: clamp(40px, 11vw, 62px); }
           .mp-holiday-lead { font-size: 14px; }
@@ -123,13 +107,7 @@ export default function MaintenanceScreen({ onAuthOpen }) {
         }
       `}</style>
 
-      <div className="mp-holiday-wall" aria-hidden="true">
-        {wallRows.map((row, rowIndex) => (
-          <div className="mp-holiday-wall-row" key={rowIndex}>
-            {row.map((src, index) => <img key={`${rowIndex}-${index}`} src={src} alt="" loading="eager" />)}
-          </div>
-        ))}
-      </div>
+      <div className="mp-holiday-photo-bg" aria-hidden="true" />
       <div className="mp-holiday-vignette" aria-hidden="true" />
       <div className="mp-holiday-glow" aria-hidden="true" />
 
@@ -139,13 +117,9 @@ export default function MaintenanceScreen({ onAuthOpen }) {
         ))}
       </div>
 
-      <div className="mp-holiday-garland" aria-hidden="true">
-        <div className="mp-holiday-wire" />
-        {bulbs.map((index) => <i key={index} className="mp-holiday-bulb" style={{ left: `${4 + index * 5.75}%`, top: `${24 + (index % 3) * 5}px`, animationDelay: `${index * -0.19}s` }} />)}
-      </div>
-      <div className="mp-holiday-ornaments" aria-hidden="true">
-        {bulbs.slice(0, 5).map((index) => <i key={index} className="mp-holiday-ornament" />)}
-      </div>
+      <div className="mp-holiday-garland-photo" aria-hidden="true" />
+      <img className="mp-holiday-corner-photo mp-holiday-corner-left" src="/seasonal/stockings.jpg" alt="" aria-hidden="true" />
+      <img className="mp-holiday-corner-photo mp-holiday-corner-right" src="/seasonal/stockings.jpg" alt="" aria-hidden="true" />
 
       <header className="mp-holiday-top">
         <motion.img {...reveal()} className="mp-holiday-logo" src="/mahorapeaklogov2.webp" alt="MahoraPeak" />
