@@ -1,215 +1,164 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
-import {
-  ArrowDown, ArrowRight, BookOpen, CalendarDays, ChevronLeft, ChevronRight,
-  Compass, Layers3, Moon, Pause, Play, Radio, Sparkles, Star, WandSparkles,
-} from 'lucide-react';
+import { ArrowDown, ArrowLeft, ArrowRight, BookOpen, CalendarDays, ChevronDown, Compass, Layers3, Search, Sparkles, Users, WandSparkles } from 'lucide-react';
 import { useApp } from '../context/AppContext.jsx';
 import { getOptimizedImage, handleImageError } from '../utils/imageOpt.js';
 import './welcome-page.css';
 
-const SPOTLIGHTS = [
-  {
-    title: 'One Piece',
-    image: 'one-piece',
-    position: '65% center',
-    note: 'Maceranın başlangıcı',
-    color: '#62d5ff',
-  },
-  {
-    title: 'Jujutsu Kaisen',
-    image: 'jujutsu-kaisen',
-    position: '65% center',
-    note: 'Karanlık hikâyeler',
-    color: '#b497ff',
-  },
+const PICKS = [
+  { title: 'One Piece', slug: 'one-piece', art: '/welcome/one-piece-1600.webp', tags: ['Aksiyon', 'Macera'], description: 'Luffy ve ekibiyle denizlerin ötesindeki büyük maceraya katıl.' },
+  { title: 'Jujutsu Kaisen', slug: 'jujutsu-kaisen', art: '/welcome/jujutsu-kaisen-1600.webp', tags: ['Aksiyon', 'Gizem'], description: 'Lanetlerin ve büyücülerin dünyasında karanlık bir hikâye keşfet.' },
+  { title: 'Solo Leveling', slug: 'solo-leveling', art: '/welcome/solo-leveling-banner.webp', tags: ['Aksiyon', 'Fantastik'], description: 'Güçsüz bir avcının sıra dışı yükselişine tanık ol.' },
+  { title: 'Coffee thief', slug: 'coffee-thief', art: '/welcome/coffee-thief-banner.webp', tags: ['Fantastik', 'Gizem'], description: 'Farklı dünyalara açılan yeni bir okuma seçkisi.' },
 ];
 
-const MOODS = [
-  { id: 'all', label: 'Karışık', genres: [] },
-  { id: 'action', label: 'Aksiyon', genres: ['aksiyon', 'dövüş', 'macera'] },
-  { id: 'fantasy', label: 'Fantastik', genres: ['fantastik', 'doğaüstü', 'büyü'] },
-  { id: 'romance', label: 'Romantik', genres: ['romantik', 'romance', 'aşk'] },
-  { id: 'mystery', label: 'Gizem', genres: ['gizem', 'gerilim', 'psikolojik'] },
-];
-
+const MOODS = ['Tümü', 'Aksiyon', 'Fantastik', 'Macera', 'Gizem'];
 const FEATURES = [
-  { icon: BookOpen, label: 'Okuma alanı', text: 'Serileri keşfet, bölümler arasında rahatça ilerle ve kaldığın yere dön.', to: '/kutuphane', tone: 'cyan' },
-  { icon: CalendarDays, label: 'Yayın takvimi', text: 'Takip ettiğin serileri takvime ekle ve yayın günlerini bir arada gör.', to: '/takvim', tone: 'violet' },
-  { icon: WandSparkles, label: 'Oracle', text: 'Ruh haline ve sevdiğin türlere göre yeni okumalar keşfet.', to: '/oracle', tone: 'pink' },
-  { icon: Layers3, label: 'Aura Market', text: 'Profilini çerçeveler, isim plakaları ve efektlerle kişiselleştir.', to: '/auth?mode=login&next=%2Fmarket', tone: 'gold', member: true },
+  { icon: Compass, title: 'Geniş kütüphane', text: 'Manga ve manhwa serilerini türlerine göre keşfet.', to: '/kutuphane', art: PICKS[0].art },
+  { icon: BookOpen, title: 'Rahat okuma', text: 'Bölümler arasında ilerle, kaldığın yere geri dön.', to: '/kutuphane', art: PICKS[1].art },
+  { icon: CalendarDays, title: 'Yayın takvimi', text: 'Yeni bölümlerin yayın günlerini takip et.', to: '/takvim', art: PICKS[2].art },
+  { icon: WandSparkles, title: 'Oracle', text: 'Sevdiğin türlere göre yeni seriler bul.', to: '/oracle', art: PICKS[3].art },
 ];
-
 const FAQ = [
-  ['MahoraPeak nedir?', 'Manga ve manhwa serilerini keşfedebileceğin, okuyabileceğin ve toplulukla konuşabileceğin bir platform.'],
-  ['Üye olmadan serilere bakabilir miyim?', 'Evet. Kütüphaneyi ve seri sayfalarını gezebilirsin. Yorum, kişisel ayarlar ve bazı özellikler için giriş gerekir.'],
-  ['Kaldığım bölümü nasıl bulurum?', 'Hesabına giriş yaptığında okuma geçmişini profilinde görebilir ve kaldığın bölümden devam edebilirsin.'],
-  ['Yayın günlerini nasıl takip ederim?', 'Yayın takviminden serileri takip listene ekleyebilir, bildirim tercihlerini ayarlarından yönetebilirsin.'],
+  ['MahoraPeak’te neler okuyabilirim?', 'Kütüphanedeki manga ve manhwa serilerine göz atabilir, mevcut bölümlerini okuyabilirsin.'],
+  ['Üye olmadan kullanabilir miyim?', 'Kütüphaneyi ve seri sayfalarını gezebilirsin. Yorumlar ve kişisel özellikler için giriş yapman gerekir.'],
+  ['Kaldığım bölümü nasıl bulurum?', 'Hesabına giriş yaptıktan sonra profilindeki okuma geçmişinden devam edebilirsin.'],
+  ['Yeni bölümleri nasıl takip ederim?', 'Yayın takviminden serilerin günlerini görebilir ve bildirim tercihlerini ayarlayabilirsin.'],
+  ['Profilimi nasıl kişiselleştiririm?', 'Giriş yaptıktan sonra Aura Market’ten kozmetikleri inceleyebilir ve profilinde kullanabilirsin.'],
 ];
-
 const normalize = (value) => String(value || '').toLocaleLowerCase('tr-TR').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/ı/g, 'i');
-const findSpotlight = (series, title) => series.find((item) => normalize(item.title) === normalize(title) && !item.is_deleted);
+
+function Brand() {
+  return <span className="mw-brand"><svg viewBox="0 0 36 36" aria-hidden="true"><path d="M2 29 7 6l11 15L29 6l5 23h-7l-2-10-7 10-7-10-2 10Z" fill="currentColor" /></svg><span>Mahora<span>Peak</span></span></span>;
+}
 
 export default function WelcomePage({ onEnter, onAuthNavigate, user }) {
-  const { series = [], sortedSeries = [], loading } = useApp();
-  const [slide, setSlide] = useState(0);
-  const [playing, setPlaying] = useState(() => typeof window !== 'undefined' && !window.matchMedia('(prefers-reduced-motion: reduce)').matches);
-  const [mood, setMood] = useState('all');
-  const [visible, setVisible] = useState(true);
-  const active = SPOTLIGHTS[slide];
-  const featuredSeries = useMemo(() => findSpotlight(series, active.title), [series, active]);
-
+  const { sortedSeries = [], loading } = useApp();
+  const [mood, setMood] = useState('Tümü');
+  const [selected, setSelected] = useState(0);
+  const root = useRef(null);
   useEffect(() => {
-    const onVisibility = () => setVisible(!document.hidden);
-    document.addEventListener('visibilitychange', onVisibility);
-    return () => document.removeEventListener('visibilitychange', onVisibility);
+    if (!('IntersectionObserver' in window) || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return undefined;
+    const headings = root.current?.querySelectorAll('.mw-section h2');
+    if (!headings?.length) return undefined;
+    const observer = new IntersectionObserver(entries => entries.forEach(entry => {
+      if (entry.isIntersecting) {
+        entry.target.classList.add('mw-revealed');
+        observer.unobserve(entry.target);
+      }
+    }), { threshold: .1 });
+    headings.forEach(heading => { heading.classList.add('mw-reveal'); observer.observe(heading); });
+    return () => observer.disconnect();
   }, []);
+  const choices = useMemo(() => PICKS.filter(p => mood === 'Tümü' || p.tags.includes(mood)), [mood]);
+  const active = choices[selected % choices.length] || PICKS[0];
+  const recent = useMemo(() => [...sortedSeries].filter(s => s.slug && s.cover && !s.is_deleted)
+    .sort((a,b) => (Date.parse(b.updated_at || b.created_at) || 0) - (Date.parse(a.updated_at || a.created_at) || 0)).slice(0, 6), [sortedSeries]);
+  const move = (direction) => setSelected(n => (n + direction + choices.length) % choices.length);
+  const enter = (e) => { e.preventDefault(); onEnter(); };
 
-  useEffect(() => {
-    if (!playing || !visible) return undefined;
-    const timer = window.setInterval(() => setSlide((current) => (current + 1) % SPOTLIGHTS.length), 14000);
-    return () => window.clearInterval(timer);
-  }, [playing, visible, slide]);
-
-  const changeSlide = (direction) => {
-    setSlide((current) => (current + direction + SPOTLIGHTS.length) % SPOTLIGHTS.length);
-    setPlaying(false);
-  };
-
-  const picks = useMemo(() => {
-    const selected = MOODS.find((item) => item.id === mood) || MOODS[0];
-    const available = sortedSeries.filter((item) => item.slug && item.cover && !item.is_deleted);
-    if (!selected.genres.length) return available.slice(0, 5);
-    const genres = selected.genres.map(normalize);
-    return available.filter((item) => {
-      const values = Array.isArray(item.genre) ? item.genre : [item.genre];
-      return values.some((value) => genres.some((genre) => normalize(value).includes(genre)));
-    }).slice(0, 5);
-  }, [sortedSeries, mood]);
-
-  const enter = (event) => { event.preventDefault(); onEnter(); };
-
-  return (
-    <div className="mp-welcome">
-      <section className="mp-welcome-hero" aria-label="MahoraPeak karşılama">
-        <div className="mp-welcome-art" key={active.image} aria-hidden="true">
-          <img
-            src={`/welcome/${active.image}-1600.webp`}
-            srcSet={`/welcome/${active.image}-960.webp 960w, /welcome/${active.image}-1600.webp 1600w, /welcome/${active.image}-2400.webp 2400w`}
-            sizes="100vw"
-            alt=""
-            fetchPriority={slide === 0 ? 'high' : 'auto'}
-            style={{ objectPosition: active.position }}
-          />
+  return <div className="mw-page" id="mw-top" ref={root}>
+    <div className="mw-opening">
+      <header className="mw-header">
+        <a href="#mw-top" aria-label="MahoraPeak karşılama"><Brand /></a>
+        <div className="mw-header-actions">
+          <Link to="/elite-upgrade" className="mw-premium"><Sparkles size={14}/> Premium</Link>
+          {user ? <button className="mw-small" onClick={onEnter}>Ana sayfa</button> :
+            <Link className="mw-small" to="/auth?mode=login&next=%2F" onClick={onAuthNavigate}>Giriş yap</Link>}
         </div>
-        <div className="mp-welcome-shade" aria-hidden="true" />
-        <div className="mp-welcome-grain" aria-hidden="true" />
-
-        <header className="mp-welcome-header">
-          <a href="#welcome-top" className="mp-welcome-logo" aria-label="MahoraPeak karşılama" id="welcome-top">
-            <img src="/welcome/logo.webp" alt="MahoraPeak" width="230" height="84" />
-          </a>
-          <nav className="mp-welcome-nav" aria-label="Karşılama bölümleri">
-            <a href="#kesfet">Keşfet</a>
-            <a href="#ozellikler">Özellikler</a>
-            <a href="#sik-sorulanlar">Sık sorulanlar</a>
-          </nav>
-          <div className="mp-welcome-header-actions">
-            {user ? <button type="button" className="mp-welcome-header-login" onClick={onEnter}>Ana sayfa</button> : (
-              <Link className="mp-welcome-header-login" to="/auth?mode=login&next=%2F" onClick={onAuthNavigate}>Giriş yap</Link>
-            )}
-            <a href="/" onClick={enter} className="mp-welcome-header-enter">Siteye gir <ArrowRight size={15} /></a>
-          </div>
-        </header>
-
-        <div className="mp-welcome-hero-body">
-          <div className="mp-welcome-intro">
-            <div className="mp-welcome-kicker"><span className="mp-welcome-kicker-dot" /> MAHORAPEAK EVRENİ</div>
-            <h1>Hikâyelerin<br /><span>ötesine geç.</span></h1>
-            <p>Manga ve manhwa dünyasını keşfet. Sevdiğin serilere dön, yeni hikâyeler bul ve toplulukla aynı sayfada buluş.</p>
-            <div className="mp-welcome-actions">
-              <a href="/" onClick={enter} className="mp-welcome-primary"><Compass size={19} /> Siteyi keşfet <ArrowRight size={18} /></a>
-              {!user && <Link to="/auth?mode=register&next=%2F" onClick={onAuthNavigate} className="mp-welcome-secondary">Ücretsiz kayıt ol <ArrowRight size={16} /></Link>}
-            </div>
-          </div>
+      </header>
+      <div className="mw-hero-copy">
+        <div className="mw-kicker"><i/> MAHORAPEAK EVRENİ</div>
+        <h1>Bir sonraki hikâyen.<br/><span>MahoraPeak’te.</span></h1>
+        <p>Manga ve manhwa dünyasını keşfet. Serilerini takip et, kaldığın yerden devam et ve kendi okuma alanını oluştur.</p>
+        <div className="mw-hero-actions">
+          {!user && <Link className="mw-primary" to="/auth?mode=register&next=%2F" onClick={onAuthNavigate}>Üye ol <ArrowRight size={17}/></Link>}
+          <button className="mw-secondary" onClick={onEnter}>Siteye göz at <ArrowRight size={16}/></button>
         </div>
-
-        <div className="mp-welcome-hero-footer">
-          <a href="#kesfet" className="mp-welcome-scroll"><span><ArrowDown size={16} /></span> Aşağı kaydır</a>
-          <div className="mp-welcome-spotlight" style={{ '--spotlight-color': active.color }}>
-            <div className="mp-welcome-spotlight-copy" key={active.title}>
-              <span><i /> {active.note}</span>
-              <strong>{active.title}</strong>
-            </div>
-            {featuredSeries && <Link to={`/manga/${featuredSeries.slug}`} className="mp-welcome-spotlight-link" aria-label={`${active.title} seri detayları`}><ArrowRight size={16} /></Link>}
-            <div className="mp-welcome-slide-controls">
-              <button type="button" onClick={() => changeSlide(-1)} aria-label="Önceki görsel"><ChevronLeft size={17} /></button>
-              <span className="mp-welcome-slide-count">{String(slide + 1).padStart(2, '0')} / {String(SPOTLIGHTS.length).padStart(2, '0')}</span>
-              <button type="button" onClick={() => changeSlide(1)} aria-label="Sonraki görsel"><ChevronRight size={17} /></button>
-              <button type="button" onClick={() => setPlaying((value) => !value)} aria-label={playing ? 'Görsel geçişlerini duraklat' : 'Görsel geçişlerini başlat'}>{playing ? <Pause size={14} /> : <Play size={14} />}</button>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      <section id="kesfet" className="mp-welcome-section mp-welcome-discover">
-        <div className="mp-welcome-container">
-          <div className="mp-welcome-section-heading">
-            <div><div className="mp-welcome-label"><Sparkles size={15} /> KATALOG KEŞFİ</div><h2>Bugün ne okumak istersin?</h2></div>
-            <Link to="/kutuphane" className="mp-welcome-text-link">Kütüphaneyi aç <ArrowRight size={16} /></Link>
-          </div>
-          <div className="mp-welcome-moods" aria-label="Tür seçimi">
-            {MOODS.map((item) => <button key={item.id} type="button" aria-pressed={mood === item.id} onClick={() => setMood(item.id)}>{item.label}</button>)}
-          </div>
-          {picks.length ? (
-            <div className="mp-welcome-picks">
-              {picks.map((item, index) => (
-                <Link key={item.id} to={`/manga/${item.slug}`} className="mp-welcome-pick">
-                  <div className="mp-welcome-pick-image">
-                    <img src={getOptimizedImage(item.cover, 360)} alt="" loading="lazy" decoding="async" onError={handleImageError} />
-                    <span className="mp-welcome-pick-number">{String(index + 1).padStart(2, '0')}</span>
-                    <span className="mp-welcome-pick-arrow"><ArrowRight size={17} /></span>
-                  </div>
-                  <strong>{item.title}</strong>
-                  <span>{Array.isArray(item.genre) ? item.genre.slice(0, 2).join(' · ') : item.genre || 'Seri'}</span>
-                </Link>
-              ))}
-            </div>
-          ) : <div className="mp-welcome-empty">{loading ? 'Seriler yükleniyor…' : 'Bu türde gösterilecek seri bulunamadı.'} <Link to="/kutuphane">Kütüphaneye git <ArrowRight size={14} /></Link></div>}
-        </div>
-      </section>
-
-      <section id="ozellikler" className="mp-welcome-section mp-welcome-features">
-        <div className="mp-welcome-container">
-          <div className="mp-welcome-section-heading">
-            <div><div className="mp-welcome-label"><Radio size={15} /> MAHORAPEAK ÖZELLİKLERİ</div><h2>Her hikâyeye bir yol.</h2></div>
-          </div>
-          <div className="mp-welcome-feature-grid">
-            {FEATURES.map(({ icon: Icon, label, text, to, tone, member }) => (
-              <Link key={label} to={member && user ? '/market' : to} className={`mp-welcome-feature mp-welcome-feature--${tone}`}>
-                <div className="mp-welcome-feature-top"><span><Icon size={25} /></span><ArrowRight size={18} /></div>
-                <h3>{label}</h3><p>{text}</p>
-              </Link>
-            ))}
-          </div>
-        </div>
-      </section>
-
-      <section id="sik-sorulanlar" className="mp-welcome-section mp-welcome-faq">
-        <div className="mp-welcome-container mp-welcome-faq-layout">
-          <div><div className="mp-welcome-label"><Moon size={15} /> MERAK EDİLENLER</div><h2>Sık sorulanlar.</h2><p>Başlamadan önce bilmek isteyebileceklerin.</p></div>
-          <div className="mp-welcome-questions">
-            {FAQ.map(([question, answer]) => <details key={question}><summary>{question}<span aria-hidden="true">+</span></summary><p>{answer}</p></details>)}
-          </div>
-        </div>
-      </section>
-
-      <footer className="mp-welcome-end">
-        <div className="mp-welcome-container">
-          <div className="mp-welcome-end-cta"><div><div className="mp-welcome-label"><Star size={15} /> MAHORAPEAK</div><h2>Bir sonraki hikâyen burada.</h2></div><button type="button" className="mp-welcome-primary" onClick={onEnter}>Siteyi keşfet <ArrowRight size={18} /></button></div>
-          <div className="mp-welcome-end-bottom"><span>© {new Date().getFullYear()} MahoraPeak</span><Link to="/iletisim">İletişim</Link></div>
-        </div>
-      </footer>
+        <a href="#mw-discover" className="mw-scroll"><ArrowDown size={14}/> Keşfetmek için kaydır</a>
+      </div>
+      <div className="mw-filmstrip" aria-hidden="true">
+        <div className="mw-filmstrip-track">{PICKS.map(p => <div key={p.slug}><img src={p.art} alt=""/></div>)}</div>
+      </div>
     </div>
-  );
+
+    <section className="mw-section mw-features">
+      <div className="mw-container">
+        <div className="mw-eyebrow">MahoraPeak’te</div>
+        <h2>Okuma deneyiminin her parçası.</h2>
+        <div className="mw-feature-grid">
+          {FEATURES.map(({icon: Icon, title, text, to, art}) => <Link key={title} to={to} className="mw-feature">
+            <div className="mw-feature-art"><img src={art} loading="lazy" alt=""/><span><Icon size={20}/></span></div>
+            <div className="mw-feature-body"><strong>{title}</strong><p>{text}</p></div>
+          </Link>)}
+        </div>
+      </div>
+    </section>
+
+    <section className="mw-section mw-discover" id="mw-discover">
+      <div className="mw-container">
+        <div className="mw-centered"><div className="mw-eyebrow">Bugün ne okuyalım?</div><h2>Ruh hâlini seç.</h2><p>Türünü seç, seçkideki hikâyelere göz at.</p></div>
+        <div className="mw-moods" aria-label="Tür seçimi">{MOODS.map(m => <button key={m} aria-pressed={mood === m} onClick={() => {setMood(m); setSelected(0);}}>{m}</button>)}</div>
+        <div className="mw-stage" key={active.slug}>
+          <img className="mw-stage-bg" src={active.art} alt=""/>
+          <div className="mw-stage-shade"/>
+          <div className="mw-stage-copy">
+            <div className="mw-kicker"><i/> SERİ SEÇKİSİ</div>
+            <h3>{active.title}</h3><p>{active.description}</p>
+            <div className="mw-tags">{active.tags.map(t => <span key={t}>{t}</span>)}</div>
+            <Link to={'/manga/' + active.slug} className="mw-primary">Seriyi incele <ArrowRight size={16}/></Link>
+          </div>
+          <div className="mw-stage-controls">
+            <button onClick={() => move(-1)} aria-label="Önceki seri"><ArrowLeft size={17}/></button>
+            <span>{String(selected % choices.length + 1).padStart(2,'0')} / {String(choices.length).padStart(2,'0')}</span>
+            <button onClick={() => move(1)} aria-label="Sonraki seri"><ArrowRight size={17}/></button>
+          </div>
+        </div>
+        <div className="mw-pick-tabs" aria-label="Seçkiden seri seç">{choices.map((p,i) => <button key={p.slug} aria-pressed={p.slug === active.slug} onClick={() => setSelected(i)}>{p.title}</button>)}</div>
+      </div>
+    </section>
+
+    <section className="mw-section">
+      <div className="mw-container">
+        <div className="mw-section-head"><div><div className="mw-eyebrow">Kütüphaneden</div><h2>Son güncellenen seriler.</h2></div>
+          <Link className="mw-secondary" to="/kutuphane"><Search size={16}/> Kütüphaneyi aç</Link></div>
+        {recent.length ? <div className="mw-recent">{recent.map(s => <Link key={s.id} to={'/manga/' + s.slug}>
+          <div><img src={getOptimizedImage(s.cover, 360)} alt="" loading="lazy" onError={handleImageError}/></div>
+          <strong>{s.title}</strong><small>{Array.isArray(s.genre) ? s.genre.slice(0,2).join(' · ') : s.genre || 'Seri'}</small>
+        </Link>)}</div> : <p className="mw-muted">{loading ? 'Kütüphane yükleniyor…' : 'Serilere kütüphaneden göz atabilirsin.'}</p>}
+      </div>
+    </section>
+
+    <section className="mw-section mw-premium-section">
+      <div className="mw-container mw-premium-panel">
+        <div><div className="mw-eyebrow">MahoraPeak Premium</div><h2>Okuma alanını kişiselleştir.</h2>
+          <p>Premium seçeneklerini ve hesabına özel avantajları keşfet.</p></div>
+        <Link className="mw-primary" to="/elite-upgrade">Premium’u incele <ArrowRight size={17}/></Link>
+      </div>
+    </section>
+
+    <section className="mw-section mw-community">
+      <div className="mw-container mw-community-grid">
+        <div><div className="mw-eyebrow">Topluluk</div><h2>Hikâyeler birlikte güzel.</h2><p>Seriler üzerine konuş, profilini kişiselleştir ve MahoraPeak topluluğuna katıl.</p></div>
+        <div className="mw-community-links">
+          <Link to="/oracle"><WandSparkles size={21}/> Oracle ile keşfet <ArrowRight size={17}/></Link>
+          <Link to={user ? '/market' : '/auth?mode=login&next=%2Fmarket'} onClick={!user ? onAuthNavigate : undefined}><Layers3 size={21}/> Aura Market <ArrowRight size={17}/></Link>
+          <a href="https://discord.gg/mahorapeak" target="_blank" rel="noreferrer"><Users size={21}/> Discord topluluğu <ArrowRight size={17}/></a>
+        </div>
+      </div>
+    </section>
+
+    <section className="mw-section mw-faq">
+      <div className="mw-narrow"><div className="mw-centered"><div className="mw-eyebrow">Rehber</div><h2>Sık sorulanlar.</h2></div>
+        <div className="mw-questions">{FAQ.map(([q,a]) => <details key={q}><summary>{q}<ChevronDown size={18}/></summary><p>{a}</p></details>)}</div>
+      </div>
+    </section>
+    <footer className="mw-footer">
+      <div className="mw-container"><div className="mw-centered"><h2>Hikâyene şimdi başla.</h2>
+        <div className="mw-hero-actions">{!user && <Link to="/auth?mode=register&next=%2F" onClick={onAuthNavigate} className="mw-primary">Üye ol <ArrowRight size={17}/></Link>}
+        <button className="mw-secondary" onClick={onEnter}>Siteye göz at</button></div></div>
+        <div className="mw-footer-bottom"><Brand/><span>© {new Date().getFullYear()} MahoraPeak</span><Link to="/iletisim">İletişim</Link></div>
+      </div>
+    </footer>
+  </div>;
 }
