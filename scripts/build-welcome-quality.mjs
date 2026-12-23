@@ -17,6 +17,6 @@ for (const scene of scenes) {
   await sharp(input).extract(scene.crop).resize(1920, 1080, { kernel: 'lanczos3' })
     .webp({ quality: 88, effort: 6 }).toFile(path.join(output, scene.name + '-1080.webp'));
   await sharp(input).extract(scene.crop).resize(3840, 2160, { kernel: 'lanczos3' })
-    .sharpen({ sigma: 0.7, m1: 0, m2: 1 })
-    .webp({ quality: 88, effort: 6 }).toFile(path.join(output, scene.name + '-4k.webp'));
+    .sharpen({ sigma: 0.8, m1: 0, m2: 1.8 })
+    .webp({ quality: 88, effort: 6 }).toFile(path.join(output, scene.name + '-4k-detail.webp'));
 }

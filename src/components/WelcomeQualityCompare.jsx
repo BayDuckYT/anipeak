@@ -1,10 +1,10 @@
 import { useState } from 'react';
-import { MoveHorizontal, ZoomIn, ZoomOut } from 'lucide-react';
+import { MoveHorizontal, Scan, ZoomIn } from 'lucide-react';
 import './welcome-quality.css';
 
 const SCENES = [
-  { id: 'one-piece', title: 'One Piece', focus: '65% 48%', alt: 'Denizde ilerleyen korsan gemisi' },
-  { id: 'jujutsu-kaisen', title: 'Jujutsu Kaisen', focus: '50% 44%', alt: 'Jujutsu Kaisen karakterleri' },
+  { id: 'jujutsu-kaisen', title: 'Jujutsu Kaisen', focus: [51, 40], alt: 'Jujutsu Kaisen karakterleri' },
+  { id: 'one-piece', title: 'One Piece', focus: [65, 51], alt: 'Denizde ilerleyen korsan gemisi' },
 ];
 const MODES = [['compare', 'Karşılaştır'], ['standard', '1080p'], ['enhanced', '4K yükseltme']];
 const clamp = value => Math.min(100, Math.max(0, value));
@@ -13,9 +13,10 @@ export default function WelcomeQualityCompare() {
   const [sceneIndex, setSceneIndex] = useState(0);
   const [mode, setMode] = useState('compare');
   const [position, setPosition] = useState(50);
-  const [zoomed, setZoomed] = useState(false);
+  const [zoom, setZoom] = useState(3);
   const scene = SCENES[sceneIndex];
-  const image = size => `/welcome/quality/${scene.id}-${size}.webp`;
+  const origin = zoom === 1 ? 'center' : scene.focus.map(point => `${clamp((point * zoom - 50) / (zoom - 1))}%`).join(' ');
+  const image = size => `/welcome/quality/${scene.id}-${size === '4k' ? '4k-detail' : size}.webp`;
   const moveDivider = event => {
     const bounds = event.currentTarget.getBoundingClientRect();
     if (bounds.width) setPosition(clamp((event.clientX - bounds.left) / bounds.width * 100));
@@ -27,7 +28,7 @@ export default function WelcomeQualityCompare() {
       <div className="mw-centered" data-mw-reveal>
         <div className="mw-eyebrow">4K · 2160p</div>
         <h2 id="mw-quality-title">Aynı sahne. İki çözünürlük.</h2>
-        <p>Çizgileri ve renkleri yakından incele. Ayırıcıyı sürükle veya iki sahne arasında geçiş yap.</p>
+        <p>Yakın planda çizgileri karşılaştır. Ayırıcıyı sürükle veya kadrajı değiştir.</p>
       </div>
       <div className="mw-compare-content" data-mw-reveal>
         <div className="mw-compare-toolbar">
@@ -35,12 +36,15 @@ export default function WelcomeQualityCompare() {
             {SCENES.map((item, index) => <button key={item.id} type="button" aria-pressed={sceneIndex === index}
               onClick={() => { setSceneIndex(index); setPosition(50); }}>{item.title}</button>)}
           </div>
-          <button type="button" className="mw-compare-zoom" aria-pressed={zoomed} onClick={() => setZoomed(value => !value)}>
-            {zoomed ? <ZoomOut size={17}/> : <ZoomIn size={17}/>} {zoomed ? 'Tam kadraj' : 'Detaya yaklaş'}
-          </button>
+          <div className="mw-compare-zoom" role="group" aria-label="Yakınlaştırma">
+            {[[1, 'Tam kadraj'], [2, '2×'], [3, '3×']].map(([value, label]) =>
+              <button key={value} type="button" aria-pressed={zoom === value} onClick={() => setZoom(value)}>
+                {value === 1 ? <Scan size={15}/> : value === 3 ? <ZoomIn size={15}/> : null} {label}
+              </button>)}
+          </div>
         </div>
-        <div className={`mw-compare-view ${zoomed ? 'is-zoomed' : ''} ${mode === 'compare' ? 'is-comparing' : ''}`}
-          style={{ '--compare-focus': scene.focus }}
+        <div className={`mw-compare-view ${mode === 'compare' ? 'is-comparing' : ''}`}
+          style={{ '--compare-origin': origin, '--compare-scale': zoom }}
           onPointerDown={event => {
             if (mode !== 'compare' || event.button !== 0 || !event.isPrimary) return;
             event.currentTarget.setPointerCapture(event.pointerId);
@@ -77,7 +81,7 @@ export default function WelcomeQualityCompare() {
             {MODES.map(([value, label]) => <button key={value} type="button" aria-pressed={mode === value}
               onClick={() => setMode(value)}>{label}</button>)}
           </div>
-          <p>4K sürüm, aynı kaynaktan 3840 × 2160 boyutuna yükseltildi.</p>
+          <p>{zoom === 1 ? 'Tam kadraj' : `${zoom}× yakın plan`} · 4K sürüm aynı kaynaktan yükseltildi.</p>
         </div>
       </div>
     </div>
