@@ -189,9 +189,11 @@ try {
     const uploaded = await listKeys('manga/one-piece-ai-4k-v1/');
     const missing = pages.filter((page) => !uploaded.has(page.targetKey));
     if (missing.length) throw new Error(`R2 is missing ${missing.length} generated AI pages; manifest was not written`);
-    const manifest = Object.fromEntries(chapters.map((chapter) => [String(chapter.number), chapter.pages.length]));
+    const manifestPath = path.join(ROOT, 'src', 'lib', 'readerAi4kManifest.json');
+    const manifest = JSON.parse(await fs.readFile(manifestPath, 'utf8'));
+    manifest['one-piece'] = Object.fromEntries(chapters.map((chapter) => [String(chapter.number), chapter.pages.length]));
     await fs.writeFile(
-      path.join(ROOT, 'src', 'lib', 'onePieceAi4kManifest.json'),
+      manifestPath,
       `${JSON.stringify(manifest, null, 2)}\n`,
       'utf8',
     );

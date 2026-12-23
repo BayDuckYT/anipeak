@@ -21,7 +21,7 @@ import Loader from '../components/Loader.jsx';
 import { useImagePreloader } from '../hooks/useImagePreloader';
 import { getChapterNeighbors, parseChapterSlug } from '../lib/readerUtils.js';
 import { READER_QUALITY_OPTIONS, normalizeReaderQuality, readerQualityFilter } from '../lib/readerImageQuality.js';
-import { getOnePieceSampleUrls, normalizeSampleQuality, SAMPLE_QUALITY_OPTION } from '../lib/readerSampleQuality.js';
+import { getReaderAi4kUrls, normalizeSampleQuality, AI4K_QUALITY_OPTION } from '../lib/readerSampleQuality.js';
 
 function ReaderQualityFilters() {
   return <svg className="reader-quality-filters" aria-hidden="true" focusable="false">
@@ -190,19 +190,19 @@ export default function Reader() {
   const contextChapters = useMemo(() => getChapters(manhwa?.id), [getChapters, manhwa?.id]);
   const [chapterData, setChapterData] = useState(null);
   const [sampleQuality, setSampleQuality] = useState(() => {
-    try { return normalizeSampleQuality(localStorage.getItem('mahora_one_piece_quality') || localStorage.getItem('mahora_one_piece_ch1_quality')); }
+    try { return normalizeSampleQuality(localStorage.getItem('mahora_reader_ai4k_quality') || localStorage.getItem('mahora_one_piece_quality') || localStorage.getItem('mahora_one_piece_ch1_quality')); }
     catch { return 'ai4k'; }
   });
   useEffect(() => {
-    try { localStorage.setItem('mahora_one_piece_quality', sampleQuality); } catch {}
+    try { localStorage.setItem('mahora_reader_ai4k_quality', sampleQuality); } catch {}
   }, [sampleQuality]);
-  const sampleUrls = useMemo(() => getOnePieceSampleUrls(manhwa?.slug, chapterData), [manhwa?.slug, chapterData]);
-  const isOnePiece = manhwa?.slug === 'one-piece';
-  const activeQuality = sampleUrls ? sampleQuality : isOnePiece ? 'original' : imageQuality;
-  const qualityOptions = isOnePiece ? [READER_QUALITY_OPTIONS[0], SAMPLE_QUALITY_OPTION] : READER_QUALITY_OPTIONS;
+  const sampleUrls = useMemo(() => getReaderAi4kUrls(manhwa?.slug, chapterData), [manhwa?.slug, chapterData]);
+  const isAi4kSeries = ['one-piece', 'jujutsu-kaisen'].includes(manhwa?.slug);
+  const activeQuality = sampleUrls ? sampleQuality : isAi4kSeries ? 'original' : imageQuality;
+  const qualityOptions = isAi4kSeries ? [READER_QUALITY_OPTIONS[0], AI4K_QUALITY_OPTION] : READER_QUALITY_OPTIONS;
   const selectQuality = value => {
     if (sampleUrls) setSampleQuality(value);
-    else if (!isOnePiece) setImageQuality(value);
+    else if (!isAi4kSeries) setImageQuality(value);
   };
   const displayPages = activeQuality === 'ai4k' && sampleUrls ? sampleUrls : chapterData?.pages;
   const [pageError, setPageError] = useState('');
@@ -507,13 +507,13 @@ export default function Reader() {
                       <p className="text-xs font-semibold text-slate-300">Görüntü netliği</p>
                       <div className="reader-quality-options" role="group" aria-label="Görüntü netliği">
                         {qualityOptions.map(option => <button key={option.value} type="button"
-                          disabled={isOnePiece && option.value === 'ai4k' && !sampleUrls}
-                          title={isOnePiece && option.value === 'ai4k' && !sampleUrls ? 'Bu bölümün AI görselleri henüz hazırlanmadı.' : undefined}
+                          disabled={isAi4kSeries && option.value === 'ai4k' && !sampleUrls}
+                          title={isAi4kSeries && option.value === 'ai4k' && !sampleUrls ? 'Bu bölümün AI görselleri henüz hazırlanmadı.' : undefined}
                           aria-pressed={activeQuality === option.value} onClick={() => selectQuality(option.value)}>
                           {option.label}
                         </button>)}
                       </div>
-                      <small>{isOnePiece && !sampleUrls ? 'Bu bölümün 4K AI görselleri henüz hazırlanmadı.' : qualityOptions.find(option => option.value === activeQuality)?.description}</small>
+                      <small>{isAi4kSeries && !sampleUrls ? 'Bu bölümün 4K AI görselleri henüz hazırlanmadı.' : qualityOptions.find(option => option.value === activeQuality)?.description}</small>
                     </div>
                     <div className="reader-quality-setting">
                       <p className="text-xs font-semibold text-slate-300">Okuma genişliği</p>
@@ -571,7 +571,7 @@ export default function Reader() {
         <div><span>MAHORA / OKUMA ALANI</span><h1>{manhwa.title}</h1></div>
         <p><BookOpen size={15} /> Bölüm {chapter} {pageCount > 0 && <small> · Sayfa {readingMode === 'page' ? pageIndex + 1 : currentScrollPage + 1}/{pageCount}</small>}</p>
       </div>}
-      {!zenMode && isOnePiece && <div className="reader-sample-quality">
+      {!zenMode && isAi4kSeries && <div className="reader-sample-quality">
         <span>Bu bölümde görüntü kalitesi</span>
         <div role="group" aria-label="Bu bölümde görüntü kalitesi">
           {[['original', 'Orijinal'], ['ai4k', '4K AI']].map(([value, label]) =>
