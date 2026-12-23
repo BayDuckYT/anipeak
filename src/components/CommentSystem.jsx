@@ -90,9 +90,10 @@ function CommentNameplateBackdrop({ src, hue = 0, isReply = false }) {
         loop
         playsInline
         preload="none"
-        className="absolute inset-0 h-full w-full object-cover object-center opacity-75"
+        className="absolute inset-0 h-full w-full object-fill opacity-75"
         style={{
           filter: `hue-rotate(${Number(hue) || 0}deg)`,
+          objectFit: 'fill',
           objectPosition: 'center center'
         }}
       />
@@ -377,7 +378,7 @@ export default function CommentSystem({ seriesId, chapterNum }) {
                   >
                     {prof?.username || comment.username || 'Gezgin'}
                   </span>
-                  <UserBadges user={prof || comment} showCrown={true} iconSize={isReply ? 18 : 34} />
+                  <UserBadges user={prof || comment} showCrown={true} iconSize={isReply ? 20 : 42} />
                   <div className={`px-3 py-1 rounded-xl border text-[9px] md:text-[10px] font-black uppercase tracking-widest ${s.badge}`}>
                     {prof?.role === 'Moderatör' ? `Moderatör · ${prof?.rank || 'Çaylak'}` :
                      (prof?.is_elite && !(prof?.rank || '').toLowerCase().includes('elite')) ? `Elite ${prof?.rank || 'Çaylak'}` :

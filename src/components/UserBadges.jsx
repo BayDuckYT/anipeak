@@ -68,6 +68,9 @@ export default function UserBadges({ user, showCrown = false, showGem = true, cl
           title={getPremiumLabel()}
         >
           {getPremiumIcon()}
+          <span className="pointer-events-none absolute left-1/2 top-[calc(100%+6px)] z-[100] -translate-x-1/2 whitespace-nowrap rounded-lg border border-violet-300/30 bg-[#171323] px-2.5 py-1.5 text-[10px] font-extrabold uppercase tracking-wide text-violet-100 opacity-0 shadow-xl transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100">
+            {getPremiumLabel()}
+          </span>
         </motion.button>
       )}
 
@@ -75,10 +78,14 @@ export default function UserBadges({ user, showCrown = false, showGem = true, cl
         <motion.div
           whileHover={{ scale: 1.2 }}
           className="relative group flex items-center justify-center p-0.5 outline-none"
+          title="Baş yönetici rozeti"
         >
           <div className="flex items-center justify-center shrink-0" style={{ width: badgeSize + 3, height: badgeSize + 3 }}>
              <img src="/basadminicon.png" alt="Yönetici" className="w-full h-full object-contain drop-shadow-[0_0_7px_rgba(167,139,250,0.55)] mix-blend-screen" />
           </div>
+          <span className="pointer-events-none absolute left-1/2 top-[calc(100%+6px)] z-[100] -translate-x-1/2 whitespace-nowrap rounded-lg border border-violet-300/30 bg-[#171323] px-2.5 py-1.5 text-[10px] font-extrabold uppercase tracking-wide text-violet-100 opacity-0 shadow-xl transition-opacity group-hover:opacity-100">
+            Baş yönetici rozeti
+          </span>
         </motion.div>
       )}
 
