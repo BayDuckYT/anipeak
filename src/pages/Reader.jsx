@@ -36,7 +36,7 @@ function ReaderQualityFilters() {
   </svg>;
 }
 
-function ReaderImage({ src, fallbackSrc, idx, quality, readingMode = 'scroll', direction = 'rtl', onNavigate }) {
+function ReaderImage({ src, fallbackSrc, idx, quality, sampleColorBoost = false, readingMode = 'scroll', direction = 'rtl', onNavigate }) {
   const [attempt, setAttempt] = useState(0);
   const [failed, setFailed] = useState(false);
   const [loaded, setLoaded] = useState(false);
@@ -93,7 +93,7 @@ function ReaderImage({ src, fallbackSrc, idx, quality, readingMode = 'scroll', d
         <>
           {usingFallback && loaded && <small className="reader-quality-fallback" role="status">4K yüklenemedi, orijinal gösteriliyor.</small>}
           <img key={`${attempt}-${usingFallback}`} src={usingFallback ? fallbackSrc : src} alt={`Sayfa ${idx + 1}`} draggable="false" onDragStart={event => event.preventDefault()} onContextMenu={event => event.preventDefault()}
-            style={{ filter: readerQualityFilter(quality) }}
+            style={{ filter: sampleColorBoost ? 'saturate(1.12) contrast(1.04)' : readerQualityFilter(quality) }}
             onError={handleError} onLoad={() => setLoaded(true)}
             loading={idx < 2 ? 'eager' : 'lazy'} fetchPriority={idx < 2 ? 'high' : 'auto'}
             decoding="async" referrerPolicy="no-referrer" className={`reader-page-image w-full block ${loaded ? 'is-loaded' : ''}`} />
@@ -193,9 +193,16 @@ export default function Reader() {
     try { return normalizeSampleQuality(localStorage.getItem('mahora_one_piece_ch1_quality')); }
     catch { return 'ai4k'; }
   });
+  const [sampleColorBoost, setSampleColorBoost] = useState(() => {
+    try { return localStorage.getItem('mahora_one_piece_ch1_color_boost') !== 'false'; }
+    catch { return true; }
+  });
   useEffect(() => {
     try { localStorage.setItem('mahora_one_piece_ch1_quality', sampleQuality); } catch {}
   }, [sampleQuality]);
+  useEffect(() => {
+    try { localStorage.setItem('mahora_one_piece_ch1_color_boost', String(sampleColorBoost)); } catch {}
+  }, [sampleColorBoost]);
   const sampleUrls = useMemo(() => getOnePieceSampleUrls(manhwa?.slug, chapterData), [manhwa?.slug, chapterData]);
   const activeQuality = sampleUrls ? sampleQuality : imageQuality;
   const qualityOptions = sampleUrls ? [READER_QUALITY_OPTIONS[0], SAMPLE_QUALITY_OPTION, ...READER_QUALITY_OPTIONS.slice(1)] : READER_QUALITY_OPTIONS;
@@ -571,7 +578,11 @@ export default function Reader() {
           {[['original', 'Orijinal'], ['ai4k', '4K AI']].map(([value, label]) =>
             <button key={value} type="button" aria-pressed={activeQuality === value} onClick={() => selectQuality(value)}>{label}</button>)}
         </div>
-        <small>AI yükseltme ayrıntıları değiştirebilir.</small>
+        {activeQuality === 'ai4k' && <button className="reader-sample-color-boost" type="button" aria-pressed={sampleColorBoost}
+          onClick={() => setSampleColorBoost(value => !value)}>
+          Renk desteği: {sampleColorBoost ? 'Açık' : 'Kapalı'}
+        </button>}
+        <small>AI ile 3840 px uzun kenara büyütülür; renk desteği ayrıca açılıp kapanabilir. Kaynakta olmayan gerçek tarama ayrıntısını eklemez.</small>
       </div>}
 
       {/* ── READER CONTENT ── */}
@@ -602,6 +613,7 @@ export default function Reader() {
               (readingMode === 'scroll' || idx === Math.min(pageIndex, pageCount - 1)) &&
               <ReaderImage key={`${chapter}-${idx}`} src={activeQuality === 'ai4k' && sampleUrls ? sampleUrls[idx] : p}
                 fallbackSrc={activeQuality === 'ai4k' && sampleUrls ? p : undefined} idx={idx}
+                sampleColorBoost={activeQuality === 'ai4k' && sampleColorBoost}
                 quality={activeQuality === 'ai4k' ? 'original' : readingMode === 'page' || Math.abs(idx - currentScrollPage) <= 2 ? activeQuality : 'original'}
                 readingMode={readingMode} direction={direction} onNavigate={navigateReader} />
             ))
