@@ -1,206 +1,193 @@
-import { useEffect, useState } from 'react';
+import { useReducedMotion } from 'framer-motion';
 import { motion } from 'framer-motion';
-import { Lock, Wrench, CalendarClock, BookOpen, Zap, Heart, Instagram, Sparkles } from 'lucide-react';
+import { ArrowUpRight, BookOpen, LockKeyhole, Snowflake, Sparkles, Wrench } from 'lucide-react';
 
-/**
- * Açılış zamanı. Bir tarih verirsen (ör. '2026-12-01T18:00:00+03:00') canlı geri sayım gösterilir.
- * null bırakırsan "Açılış Yılı 2026" kartı gösterilir.
- */
-const LAUNCH_AT = null;
-const LAUNCH_YEAR = 2026;
-
-function useCountdown(target) {
-  const [now, setNow] = useState(() => Date.now());
-  useEffect(() => {
-    if (!target) return;
-    const id = setInterval(() => setNow(Date.now()), 1000);
-    return () => clearInterval(id);
-  }, [target]);
-  if (!target) return null;
-  const diff = Math.max(0, new Date(target).getTime() - now);
-  return {
-    d: Math.floor(diff / 86400000),
-    h: Math.floor(diff / 3600000) % 24,
-    m: Math.floor(diff / 60000) % 60,
-    s: Math.floor(diff / 1000) % 60,
-  };
-}
-
-const pad = (n) => String(n).padStart(2, '0');
-
-function TimeCell({ value, label }) {
-  return (
-    <div className="mp-cell">
-      <span key={value} className="mp-digit">{pad(value)}</span>
-      <span className="mp-cell-label">{label}</span>
-    </div>
-  );
-}
-
-const STATIC_PETALS = Array.from({ length: 22 }, (_, i) => ({
-  id: i,
-  left: ((i * 37) % 94) + 3,
-  size: 6 + ((i * 13) % 10),
-  dur: 9 + ((i * 7) % 10),
-  delay: -((i * 11) % 18),
-  drift: ((i % 2 === 0 ? 1 : -1) * (60 + ((i * 19) % 130))),
+const coverPaths = Array.from({ length: 28 }, (_, index) => `/welcome/covers/${String(index + 1).padStart(2, '0')}.webp`);
+const wallRows = Array.from({ length: 4 }, (_, row) =>
+  Array.from({ length: 18 }, (_, column) => coverPaths[(row * 7 + column) % coverPaths.length]),
+);
+const snow = Array.from({ length: 34 }, (_, index) => ({
+  id: index,
+  left: `${(index * 29 + 7) % 100}%`,
+  size: `${3 + (index % 4)}px`,
+  duration: `${11 + (index % 12)}s`,
+  delay: `${-(index % 17)}s`,
+  drift: `${(index % 2 ? 1 : -1) * (18 + (index % 5) * 11)}px`,
 }));
-
-const STATIC_STARS = Array.from({ length: 40 }, (_, i) => ({
-  id: i,
-  left: ((i * 47) % 96) + 2,
-  top: ((i * 23) % 55) + 3,
-  size: 1 + ((i * 7) % 3),
-  delay: ((i * 13) % 50) / 10,
-}));
+const bulbs = Array.from({ length: 17 }, (_, index) => index);
 
 export default function MaintenanceScreen({ onAuthOpen }) {
-  const countdown = useCountdown(LAUNCH_AT);
+  const reduceMotion = useReducedMotion();
+  const reveal = (delay = 0) => reduceMotion
+    ? { initial: false }
+    : { initial: { opacity: 0, y: 18 }, animate: { opacity: 1, y: 0 }, transition: { duration: 0.65, delay, ease: 'easeOut' } };
 
   return (
-    <div className="mp-root">
+    <main className="mp-holiday">
       <style>{`
-        .mp-root { position:relative; min-height:100vh; overflow:hidden; background:#06040f; color:#fff; font-family:'Inter',system-ui,sans-serif; display:flex; align-items:center; }
-        .mp-bg { position:absolute; inset:0; background-size:cover; background-position:70% center; animation: mp-zoom 30s ease-in-out infinite alternate; }
-        @keyframes mp-zoom { from { transform:scale(1); } to { transform:scale(1.08); } }
-        .mp-shade { position:absolute; inset:0; background: linear-gradient(90deg, rgba(6,4,15,.92) 0%, rgba(6,4,15,.7) 38%, rgba(6,4,15,.05) 70%), linear-gradient(0deg, rgba(6,4,15,.85) 0%, transparent 35%); }
-        .mp-moon-glow { position:absolute; right:12%; top:8%; width:34vw; height:34vw; max-width:520px; max-height:520px; border-radius:50%; background: radial-gradient(circle, rgba(192,132,252,.45), rgba(168,85,247,.15) 45%, transparent 70%); filter:blur(30px); animation: mp-moon 5s ease-in-out infinite; mix-blend-mode:screen; pointer-events:none; }
-        @keyframes mp-moon { 0%,100% { opacity:.55; transform:scale(1); } 50% { opacity:1; transform:scale(1.12); } }
-        .mp-star { position:absolute; border-radius:50%; background:#e9d5ff; box-shadow:0 0 8px #c084fc; animation: mp-twinkle 3s ease-in-out infinite; }
-        @keyframes mp-twinkle { 0%,100% { opacity:.1; transform:scale(.6); } 50% { opacity:1; transform:scale(1.2); } }
-        .mp-petal { position:absolute; top:-5vh; background: linear-gradient(135deg,#f0abfc,#a855f7); border-radius:150% 0 150% 0; opacity:.8; box-shadow:0 0 10px rgba(217,70,239,.6); animation: mp-fall linear infinite; pointer-events:none; }
-        @keyframes mp-fall { 0% { transform: translate3d(0,0,0) rotate(0deg); opacity:0; } 10% { opacity:.9; } 100% { transform: translate3d(var(--drift),110vh,0) rotate(540deg); opacity:0; } }
-
-        .mp-btn { display:inline-flex; align-items:center; gap:.5rem; padding:.65rem 1.1rem; border-radius:.85rem; background:rgba(19,14,38,.7); backdrop-filter:blur(14px); border:1px solid rgba(168,85,247,.35); color:#fff; font-weight:600; font-size:.85rem; transition:all .25s; position:relative; overflow:hidden; cursor:pointer; }
-        .mp-btn:hover { border-color:#c084fc; box-shadow:0 0 24px rgba(168,85,247,.55); transform:translateY(-2px); }
-        .mp-btn::after { content:''; position:absolute; top:0; left:-120%; width:60%; height:100%; background:linear-gradient(100deg,transparent,rgba(255,255,255,.25),transparent); transform:skewX(-20deg); animation: mp-sheen 3.5s ease-in-out infinite; }
-        @keyframes mp-sheen { 0%,60% { left:-120%; } 100% { left:160%; } }
-        .mp-icon-btn { width:2.6rem; height:2.6rem; padding:0; justify-content:center; }
-
-        .mp-badge { display:inline-flex; align-items:center; gap:.5rem; padding:.45rem 1rem; border-radius:999px; background:rgba(109,40,217,.25); border:1px solid rgba(168,85,247,.45); font-size:.8rem; font-weight:600; color:#e9d5ff; margin-bottom:1.5rem; box-shadow:0 0 22px rgba(168,85,247,.3); }
-        .mp-dot { width:.5rem; height:.5rem; border-radius:50%; background:#c084fc; box-shadow:0 0 10px #c084fc; animation: mp-ping 1.6s ease-in-out infinite; }
-        @keyframes mp-ping { 0%,100% { transform:scale(1); opacity:1; } 50% { transform:scale(1.8); opacity:.4; } }
-        .mp-wrench { animation: mp-wrench 2.4s ease-in-out infinite; transform-origin:70% 70%; }
-        @keyframes mp-wrench { 0%,100% { transform:rotate(0); } 25% { transform:rotate(-25deg); } 75% { transform:rotate(15deg); } }
-
-        .mp-title { font-family:'Clash Display','Inter',sans-serif; font-weight:700; letter-spacing:-.02em; line-height:1.05; font-size:clamp(2.8rem,6.5vw,4.8rem); margin:0 0 1.25rem; }
-        .mp-grad { background:linear-gradient(100deg,#a855f7,#e879f9,#818cf8,#a855f7); background-size:250% 100%; -webkit-background-clip:text; background-clip:text; color:transparent; animation: mp-flow 5s linear infinite; filter:drop-shadow(0 0 22px rgba(168,85,247,.55)); }
-        @keyframes mp-flow { to { background-position:250% 0; } }
-
-        .mp-card { display:inline-flex; align-items:center; gap:1.5rem; padding:1.1rem 1.6rem; border-radius:1.2rem; background:rgba(22,15,48,.65); backdrop-filter:blur(18px); border:1px solid rgba(168,85,247,.35); position:relative; box-shadow:0 0 40px rgba(124,58,237,.25), inset 0 0 30px rgba(168,85,247,.07); animation: mp-card 4s ease-in-out infinite; }
-        @keyframes mp-card { 0%,100% { box-shadow:0 0 30px rgba(124,58,237,.2), inset 0 0 30px rgba(168,85,247,.05); } 50% { box-shadow:0 0 55px rgba(168,85,247,.5), inset 0 0 40px rgba(168,85,247,.12); } }
-        .mp-card-icon { width:3rem; height:3rem; border-radius:.9rem; display:flex; align-items:center; justify-content:center; background:rgba(109,40,217,.35); color:#d8b4fe; animation: mp-pulse 2.4s ease-in-out infinite; }
-        @keyframes mp-pulse { 0%,100% { box-shadow:0 0 0 0 rgba(168,85,247,.5); } 50% { box-shadow:0 0 0 12px rgba(168,85,247,0); } }
-        .mp-card-label { font-size:.75rem; color:#a1a1c5; }
-        .mp-card-value { font-size:2.2rem; font-weight:800; letter-spacing:.02em; background:linear-gradient(180deg,#f5d0fe,#a855f7); -webkit-background-clip:text; background-clip:text; color:transparent; filter:drop-shadow(0 0 14px rgba(168,85,247,.6)); }
-        .mp-divider { width:1px; align-self:stretch; background:linear-gradient(transparent,rgba(168,85,247,.5),transparent); }
-        .mp-time { display:flex; gap:.6rem; }
-        .mp-cell { display:flex; flex-direction:column; align-items:center; min-width:3.4rem; }
-        .mp-digit { font-size:2rem; font-weight:800; font-variant-numeric:tabular-nums; color:#e9d5ff; text-shadow:0 0 16px rgba(168,85,247,.8); animation: mp-tick .4s ease-out; }
-        @keyframes mp-tick { from { transform:translateY(-8px); opacity:0; } to { transform:none; opacity:1; } }
-        .mp-cell-label { font-size:.65rem; letter-spacing:.15em; text-transform:uppercase; color:#8b8bb0; }
-
-        .mp-feat { display:flex; align-items:center; gap:.7rem; font-size:.8rem; color:#d4d4f0; transition:transform .25s; }
-        .mp-feat:hover { transform:translateY(-3px); }
-        .mp-feat svg { color:#a855f7; filter:drop-shadow(0 0 8px rgba(168,85,247,.8)); }
-        .mp-script { font-family:'Brush Script MT','Segoe Script',cursive; font-size:1.25rem; color:#c084fc; text-shadow:0 0 14px rgba(168,85,247,.7); animation: mp-float 4s ease-in-out infinite; }
-        @keyframes mp-float { 0%,100% { transform:translateY(0); } 50% { transform:translateY(-6px); } }
-        @media (max-width:768px) { .mp-shade { background:linear-gradient(0deg, rgba(6,4,15,.95), rgba(6,4,15,.65)); } .mp-card { flex-direction:column; align-items:flex-start; } .mp-divider { display:none; } }
-        @media (prefers-reduced-motion: reduce) { .mp-root *, .mp-root *::before, .mp-root *::after { animation:none !important; } }
+        .mp-holiday {
+          --holiday-ink: #0a0812;
+          --holiday-panel: rgba(18, 14, 29, .82);
+          --holiday-line: rgba(190, 164, 255, .22);
+          --holiday-lilac: #cbb6ff;
+          --holiday-cyan: #8fe9ff;
+          position: relative;
+          isolation: isolate;
+          display: grid;
+          min-height: 100vh;
+          min-height: 100dvh;
+          overflow-x: clip;
+          overflow-y: auto;
+          place-items: center;
+          padding: 112px 24px 78px;
+          color: #f7f4ff;
+          background: var(--holiday-ink);
+          font-family: Inter, 'Segoe UI', system-ui, sans-serif;
+        }
+        .mp-holiday *, .mp-holiday *::before, .mp-holiday *::after { box-sizing: border-box; }
+        .mp-holiday-wall { position: absolute; inset: -11%; z-index: -3; display: flex; flex-direction: column; justify-content: center; gap: 15px; overflow: hidden; transform: rotate(-5deg) scale(1.13); opacity: .68; }
+        .mp-holiday-wall-row { display: flex; width: max-content; gap: 13px; animation: mp-holiday-pan 88s linear infinite; }
+        .mp-holiday-wall-row:nth-child(even) { animation-direction: reverse; animation-duration: 104s; }
+        .mp-holiday-wall-row img { display: block; width: clamp(120px, 11vw, 195px); height: clamp(160px, 15vw, 250px); border: 1px solid rgba(211, 195, 255, .25); border-radius: 12px; object-fit: cover; filter: saturate(.82) brightness(.72); }
+        @keyframes mp-holiday-pan { to { transform: translateX(-20%); } }
+        .mp-holiday-vignette { position: absolute; inset: 0; z-index: -2; background: linear-gradient(180deg, rgba(7,6,12,.64), rgba(7,6,12,.36) 26%, rgba(7,6,12,.55) 70%, rgba(7,6,12,.88)), radial-gradient(ellipse at 50% 48%, rgba(18,12,33,.18), rgba(7,6,12,.72) 78%); }
+        .mp-holiday-glow { position: absolute; z-index: -1; width: min(82vw, 960px); aspect-ratio: 1; left: 50%; top: 47%; transform: translate(-50%,-50%); border-radius: 50%; pointer-events: none; background: radial-gradient(circle, rgba(102,62,171,.28), rgba(59,44,112,.14) 38%, transparent 70%); filter: blur(16px); animation: mp-holiday-breathe 8s ease-in-out infinite; }
+        @keyframes mp-holiday-breathe { 50% { opacity: .65; transform: translate(-50%,-50%) scale(1.08); } }
+        .mp-holiday-snow { position: absolute; z-index: 0; inset: 0; overflow: hidden; pointer-events: none; }
+        .mp-holiday-flake { position: absolute; top: -12px; border-radius: 50%; background: #e6f8ff; box-shadow: 0 0 9px rgba(146,226,255,.7); opacity: .68; animation: mp-holiday-fall linear infinite; }
+        @keyframes mp-holiday-fall { to { transform: translate3d(var(--drift), 112vh, 0); opacity: .12; } }
+        .mp-holiday-top { position: absolute; z-index: 3; top: 0; right: 0; left: 0; display: flex; align-items: center; justify-content: space-between; gap: 24px; padding: 20px clamp(22px, 5vw, 72px); }
+        .mp-holiday-logo { display: block; width: clamp(178px, 19vw, 255px); height: auto; filter: drop-shadow(0 0 19px rgba(160,111,255,.45)); }
+        .mp-holiday-topnote { display: flex; align-items: center; gap: 9px; color: #ded5ef; font-size: 12px; font-weight: 700; letter-spacing: .14em; text-transform: uppercase; }
+        .mp-holiday-topnote svg { color: var(--holiday-cyan); filter: drop-shadow(0 0 9px rgba(143,233,255,.7)); }
+        .mp-holiday-garland { position: absolute; z-index: 2; top: 0; left: 0; width: 100%; height: 105px; overflow: hidden; pointer-events: none; }
+        .mp-holiday-wire { position: absolute; top: -34px; left: -4%; width: 108%; height: 100px; border-bottom: 2px solid rgba(211,190,255,.74); border-radius: 0 0 50% 50%; filter: drop-shadow(0 0 5px rgba(181,154,255,.5)); }
+        .mp-holiday-bulb { position: absolute; width: 8px; height: 11px; border-radius: 50%; background: #d8f8ff; box-shadow: 0 0 8px 3px rgba(143,233,255,.65), 0 0 20px 5px rgba(143,233,255,.22); animation: mp-holiday-glint 2.4s ease-in-out infinite; }
+        .mp-holiday-bulb:nth-child(3n) { background: #d7bdff; box-shadow: 0 0 9px 3px rgba(194,149,255,.7), 0 0 21px 5px rgba(194,149,255,.22); }
+        @keyframes mp-holiday-glint { 50% { opacity: .48; transform: scale(.78); } }
+        .mp-holiday-ornaments { position: absolute; z-index: 1; top: 46px; left: 0; right: 0; display: flex; justify-content: space-around; padding: 0 2vw; pointer-events: none; }
+        .mp-holiday-ornament { position: relative; width: clamp(22px, 3vw, 39px); aspect-ratio: 1; border: 1px solid rgba(226,208,255,.62); border-radius: 50%; background: radial-gradient(circle at 32% 26%, #e9dcff, #8c61d0 30%, #36204f 75%); box-shadow: 0 0 22px rgba(178,130,255,.36), inset -5px -6px 10px rgba(5,3,11,.45); animation: mp-holiday-sway 5s ease-in-out infinite; }
+        .mp-holiday-ornament::before { content: ''; position: absolute; top: -17px; left: 50%; width: 1px; height: 17px; background: rgba(216,197,255,.65); }
+        .mp-holiday-ornament:nth-child(even) { margin-top: 27px; animation-delay: -2s; background: radial-gradient(circle at 32% 26%, #d8fcff, #4da8c4 34%, #142a42 78%); }
+        @keyframes mp-holiday-sway { 50% { transform: rotate(7deg); } }
+        .mp-holiday-content { position: relative; z-index: 2; width: min(100%, 700px); margin: auto; text-align: center; }
+        .mp-holiday-status { display: inline-flex; align-items: center; gap: 9px; padding: 9px 14px; border: 1px solid rgba(191,164,255,.3); border-radius: 999px; background: rgba(16,12,28,.66); box-shadow: 0 0 30px rgba(135,87,213,.16), inset 0 1px rgba(255,255,255,.06); color: #e5dafa; font-size: 11px; font-weight: 800; letter-spacing: .14em; text-transform: uppercase; backdrop-filter: blur(15px); }
+        .mp-holiday-status svg { color: var(--holiday-cyan); }
+        .mp-holiday-status-dot { width: 7px; height: 7px; border-radius: 50%; background: #a8f0ff; box-shadow: 0 0 12px #83dcff; animation: mp-holiday-glint 1.7s infinite; }
+        .mp-holiday-title { margin: 22px 0 14px; font-family: 'Clash Display', Inter, system-ui, sans-serif; font-size: clamp(42px, 7.1vw, 82px); font-weight: 800; letter-spacing: -.065em; line-height: .99; text-wrap: balance; text-shadow: 0 8px 45px rgba(5,3,12,.62); }
+        .mp-holiday-title-accent { display: block; margin-top: 7px; color: transparent; background: linear-gradient(95deg, #d4bdff 4%, #9beaff 48%, #ad8cff 90%); -webkit-background-clip: text; background-clip: text; filter: drop-shadow(0 0 24px rgba(132,112,239,.4)); }
+        .mp-holiday-lead { max-width: 590px; margin: 0 auto; color: #d0c9dd; font-size: clamp(15px, 1.65vw, 18px); line-height: 1.68; text-wrap: pretty; }
+        .mp-holiday-panel { width: min(100%, 620px); margin: 27px auto 0; padding: 7px 23px; overflow: hidden; border: 1px solid var(--holiday-line); border-radius: 18px; background: linear-gradient(130deg, rgba(23,18,37,.88), rgba(11,9,18,.89)); box-shadow: 0 25px 80px rgba(0,0,0,.34), 0 0 40px rgba(132,94,205,.1), inset 0 1px rgba(255,255,255,.055); backdrop-filter: blur(20px); text-align: left; }
+        .mp-holiday-row { display: grid; grid-template-columns: 142px minmax(0,1fr); gap: 12px; align-items: start; padding: 14px 1px; border-bottom: 1px solid rgba(233,225,255,.1); }
+        .mp-holiday-row:last-child { border-bottom: 0; }
+        .mp-holiday-row-label { display: flex; align-items: center; gap: 9px; color: #f4efff; font-size: 13px; font-weight: 750; }
+        .mp-holiday-row-label svg { flex: 0 0 auto; color: var(--holiday-lilac); }
+        .mp-holiday-row-copy { color: #bdb5ca; font-size: 13px; line-height: 1.55; }
+        .mp-holiday-actions { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 11px; margin-top: 22px; }
+        .mp-holiday-button { display: inline-flex; align-items: center; justify-content: center; gap: 9px; min-height: 47px; padding: 0 20px; border: 1px solid rgba(196,171,255,.25); border-radius: 999px; background: rgba(18,14,29,.78); color: #eee8fb; font-size: 13px; font-weight: 750; text-decoration: none; cursor: pointer; transition: transform .2s ease, border-color .2s ease, background .2s ease, box-shadow .2s ease; backdrop-filter: blur(14px); }
+        .mp-holiday-button:hover { transform: translateY(-2px); border-color: rgba(182,153,255,.65); background: rgba(45,34,68,.9); box-shadow: 0 9px 28px rgba(135,94,216,.2); }
+        .mp-holiday-button-primary { border-color: transparent; background: linear-gradient(105deg, #7552d8, #3678df); box-shadow: 0 8px 24px rgba(107,79,214,.27); }
+        .mp-holiday-button-primary:hover { border-color: rgba(255,255,255,.25); background: linear-gradient(105deg, #8a65eb, #458cf2); }
+        .mp-holiday-button svg { width: 16px; height: 16px; }
+        .mp-holiday-foot { position: absolute; z-index: 2; right: clamp(22px, 5vw, 72px); bottom: 21px; left: clamp(22px, 5vw, 72px); display: flex; align-items: center; justify-content: space-between; gap: 14px; color: rgba(214,205,230,.65); font-size: 11px; }
+        .mp-holiday-foot strong { color: #e8dcff; font-weight: 700; }
+        @media (max-width: 640px) {
+          .mp-holiday { padding: 102px 18px 72px; }
+          .mp-holiday-top { padding: 17px 18px; }
+          .mp-holiday-logo { width: 166px; }
+          .mp-holiday-topnote { display: none; }
+          .mp-holiday-garland { height: 81px; }
+          .mp-holiday-wire { top: -52px; }
+          .mp-holiday-bulb { top: 19px; width: 6px; height: 8px; }
+          .mp-holiday-ornaments { top: 36px; }
+          .mp-holiday-ornament:nth-child(n+4) { display: none; }
+          .mp-holiday-content { margin-top: 13px; }
+          .mp-holiday-title { margin-top: 19px; font-size: clamp(40px, 11vw, 62px); }
+          .mp-holiday-lead { font-size: 14px; }
+          .mp-holiday-panel { margin-top: 20px; padding: 5px 15px; }
+          .mp-holiday-row { grid-template-columns: 1fr; gap: 5px; padding: 11px 0; }
+          .mp-holiday-row-copy { padding-left: 25px; font-size: 12px; }
+          .mp-holiday-actions { margin-top: 17px; }
+          .mp-holiday-button { min-height: 44px; padding-inline: 16px; }
+          .mp-holiday-foot { bottom: 16px; font-size: 10px; }
+        }
+        @media (max-height: 760px) and (min-width: 641px) {
+          .mp-holiday { padding-top: 92px; padding-bottom: 58px; }
+          .mp-holiday-title { font-size: clamp(40px, 5.8vw, 67px); margin: 16px 0 10px; }
+          .mp-holiday-panel { margin-top: 18px; }
+          .mp-holiday-row { padding: 10px 1px; }
+          .mp-holiday-actions { margin-top: 15px; }
+        }
+        @media (prefers-reduced-motion: reduce) {
+          .mp-holiday *, .mp-holiday *::before, .mp-holiday *::after { scroll-behavior: auto !important; animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
+        }
       `}</style>
 
-      <div className="mp-bg" style={{ backgroundImage: "url('/bakim_arkaplanv2.webp')" }} />
-      <div className="mp-shade" />
-      <div className="mp-moon-glow" />
+      <div className="mp-holiday-wall" aria-hidden="true">
+        {wallRows.map((row, rowIndex) => (
+          <div className="mp-holiday-wall-row" key={rowIndex}>
+            {row.map((src, index) => <img key={`${rowIndex}-${index}`} src={src} alt="" loading="eager" />)}
+          </div>
+        ))}
+      </div>
+      <div className="mp-holiday-vignette" aria-hidden="true" />
+      <div className="mp-holiday-glow" aria-hidden="true" />
 
-      {STATIC_STARS.map((s) => (
-        <span key={s.id} className="mp-star" style={{ left: `${s.left}%`, top: `${s.top}%`, width: s.size, height: s.size, animationDelay: `${s.delay}s` }} />
-      ))}
-      {STATIC_PETALS.map((p) => (
-        <span
-          key={p.id}
-          className="mp-petal"
-          style={{ left: `${p.left}%`, width: p.size, height: p.size, animationDuration: `${p.dur}s`, animationDelay: `${p.delay}s`, '--drift': `${p.drift}px` }}
-        />
-      ))}
+      <div className="mp-holiday-snow" aria-hidden="true">
+        {snow.map((flake) => (
+          <i key={flake.id} className="mp-holiday-flake" style={{ left: flake.left, width: flake.size, height: flake.size, animationDuration: flake.duration, animationDelay: flake.delay, '--drift': flake.drift }} />
+        ))}
+      </div>
 
-      {/* Header */}
-      <div style={{ position: 'absolute', top: 0, left: 0, right: 0, zIndex: 50, display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '1.5rem clamp(1.25rem,4vw,3rem)' }}>
-        <motion.img
-          src="/mahorapeaklogov2.webp"
-          alt="MahoraPeak Logo"
-          initial={{ opacity: 0, y: -16 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.7 }}
-          style={{ height: 'clamp(4rem,9vw,7rem)', width: 'auto', filter: 'drop-shadow(0 0 14px rgba(168,85,247,.6))' }}
-        />
-        <motion.div initial={{ opacity: 0, y: -16 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.7, delay: 0.15 }} style={{ display: 'flex', gap: '.7rem', alignItems: 'center' }}>
-          <button id="maintenance-staff-login" className="mp-btn" onClick={() => onAuthOpen('login')}>
-            <Lock size={15} style={{ color: '#c084fc' }} /> Yetkili Girişi
+      <div className="mp-holiday-garland" aria-hidden="true">
+        <div className="mp-holiday-wire" />
+        {bulbs.map((index) => <i key={index} className="mp-holiday-bulb" style={{ left: `${4 + index * 5.75}%`, top: `${24 + (index % 3) * 5}px`, animationDelay: `${index * -0.19}s` }} />)}
+      </div>
+      <div className="mp-holiday-ornaments" aria-hidden="true">
+        {bulbs.slice(0, 5).map((index) => <i key={index} className="mp-holiday-ornament" />)}
+      </div>
+
+      <header className="mp-holiday-top">
+        <motion.img {...reveal()} className="mp-holiday-logo" src="/mahorapeaklogov2.webp" alt="MahoraPeak" />
+        <motion.div {...reveal(0.08)} className="mp-holiday-topnote"><Sparkles size={15} /> MahoraPeak’te kış güncellemesi</motion.div>
+      </header>
+
+      <section className="mp-holiday-content" aria-labelledby="mp-holiday-title">
+        <motion.div {...reveal(0.12)} className="mp-holiday-status"><Snowflake size={15} /> Planlı bakım <span className="mp-holiday-status-dot" /></motion.div>
+        <motion.h1 {...reveal(0.2)} id="mp-holiday-title" className="mp-holiday-title">
+          Yeni hikâyelere
+          <span className="mp-holiday-title-accent">hazırlanıyoruz.</span>
+        </motion.h1>
+        <motion.p {...reveal(0.28)} className="mp-holiday-lead">
+          MahoraPeak şu anda kış güncellemesi için bakımda. Okuma deneyimini ve altyapımızı yenileyip yakında yeniden açacağız.
+        </motion.p>
+
+        <motion.div {...reveal(0.36)} className="mp-holiday-panel" aria-label="Bakım hakkında bilgiler">
+          <div className="mp-holiday-row">
+            <div className="mp-holiday-row-label"><Wrench size={16} /> Güncelleme</div>
+            <div className="mp-holiday-row-copy">Daha akıcı okuma ve yeni MahoraPeak özellikleri üzerinde çalışıyoruz.</div>
+          </div>
+          <div className="mp-holiday-row">
+            <div className="mp-holiday-row-label"><LockKeyhole size={16} /> Hesabın güvende</div>
+            <div className="mp-holiday-row-copy">Profilin, listelerin ve okuma geçmişin korunuyor.</div>
+          </div>
+          <div className="mp-holiday-row">
+            <div className="mp-holiday-row-label"><BookOpen size={16} /> Kaldığın yer</div>
+            <div className="mp-holiday-row-copy">Site açıldığında hikâyene kaldığın yerden devam edebilirsin.</div>
+          </div>
+        </motion.div>
+
+        <motion.div {...reveal(0.44)} className="mp-holiday-actions">
+          <a className="mp-holiday-button mp-holiday-button-primary" href="https://discord.gg/mahorapeak" target="_blank" rel="noreferrer">
+            MahoraPeak topluluğu <ArrowUpRight size={16} />
+          </a>
+          <button className="mp-holiday-button" type="button" onClick={() => onAuthOpen?.('login')}>
+            Yetkili girişi <LockKeyhole size={15} />
           </button>
-          <a className="mp-btn mp-icon-btn" href="https://discord.gg/mahorapeak" target="_blank" rel="noreferrer" aria-label="Discord">
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M20.317 4.37a19.791 19.791 0 0 0-4.885-1.515.074.074 0 0 0-.079.037c-.21.375-.444.864-.608 1.25a18.27 18.27 0 0 0-5.487 0 12.64 12.64 0 0 0-.617-1.25.077.077 0 0 0-.079-.037A19.736 19.736 0 0 0 3.677 4.37a.07.07 0 0 0-.032.027C.533 9.046-.32 13.58.099 18.057a.082.082 0 0 0 .031.057 19.9 19.9 0 0 0 5.993 3.03.078.078 0 0 0 .084-.028c.462-.63.874-1.295 1.226-1.994a.076.076 0 0 0-.041-.106 13.107 13.107 0 0 1-1.872-.892.077.077 0 0 1-.008-.128 10.2 10.2 0 0 0 .372-.292.074.074 0 0 1 .077-.01c3.928 1.793 8.18 1.793 12.062 0a.074.074 0 0 1 .078.01c.12.098.246.198.373.292a.077.077 0 0 1-.006.127 12.299 12.299 0 0 1-1.873.892.077.077 0 0 0-.041.107c.36.698.772 1.362 1.225 1.993a.076.076 0 0 0 .084.028 19.839 19.839 0 0 0 6.002-3.03.077.077 0 0 0 .032-.054c.5-5.177-.838-9.674-3.549-13.66a.061.061 0 0 0-.031-.028zM8.02 15.33c-1.183 0-2.157-1.085-2.157-2.419 0-1.333.956-2.419 2.157-2.419 1.21 0 2.176 1.096 2.157 2.42 0 1.333-.956 2.418-2.157 2.418zm7.975 0c-1.183 0-2.157-1.085-2.157-2.419 0-1.333.955-2.419 2.157-2.419 1.21 0 2.176 1.096 2.157 2.42 0 1.333-.946 2.418-2.157 2.418z" /></svg>
-          </a>
-          <a className="mp-btn mp-icon-btn" href="https://instagram.com/mahorapeakoffical" target="_blank" rel="noreferrer" aria-label="Instagram">
-            <Instagram size={18} />
-          </a>
         </motion.div>
-      </div>
+      </section>
 
-      {/* Content */}
-      <div style={{ position: 'relative', zIndex: 20, width: '100%', maxWidth: '80rem', margin: '0 auto', padding: '8rem clamp(1.25rem,5vw,5rem) 6rem' }}>
-        <motion.div initial={{ opacity: 0, x: -40 }} animate={{ opacity: 1, x: 0 }} transition={{ duration: 0.8, ease: 'easeOut' }} style={{ maxWidth: '36rem' }}>
-          <div className="mp-badge">
-            <Wrench size={15} className="mp-wrench" /> Bakımda <span className="mp-dot" />
-          </div>
-
-          <h1 className="mp-title">
-            Şu anda<br />
-            <span className="mp-grad">bakımdayız.</span>
-          </h1>
-
-          <p style={{ color: '#b9b9d6', lineHeight: 1.7, fontSize: '1rem', margin: '0 0 2rem', maxWidth: '30rem' }}>
-            Daha iyi bir deneyim sunabilmek için sitemizde güncelleme çalışmaları yapıyoruz. Kısa süre içinde geri döneceğiz. Anlayışınız için teşekkür ederiz. <Heart size={14} style={{ display: 'inline', color: '#a855f7' }} fill="#a855f7" />
-          </p>
-
-          <motion.div className="mp-card" initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.4, duration: 0.7 }}>
-            <div className="mp-card-icon"><CalendarClock size={24} /></div>
-            {countdown ? (
-              <div>
-                <div className="mp-card-label">Açılışa kalan süre</div>
-                <div className="mp-time">
-                  <TimeCell value={countdown.d} label="Gün" />
-                  <TimeCell value={countdown.h} label="Saat" />
-                  <TimeCell value={countdown.m} label="Dk" />
-                  <TimeCell value={countdown.s} label="Sn" />
-                </div>
-              </div>
-            ) : (
-              <div>
-                <div className="mp-card-label">Açılış yılımız</div>
-                <div className="mp-card-value">{LAUNCH_YEAR}</div>
-              </div>
-            )}
-            <div className="mp-divider" />
-            <div className="mp-card-label" style={{ display: 'flex', alignItems: 'center', gap: '.4rem' }}>
-              Manga dünyasına<br />çok yakında <Sparkles size={14} style={{ color: '#c084fc' }} />
-            </div>
-          </motion.div>
-
-          <div style={{ display: 'flex', gap: '2rem', flexWrap: 'wrap', marginTop: '2rem' }}>
-            <div className="mp-feat"><BookOpen size={22} />Daha fazla<br />manga</div>
-            <div className="mp-feat"><Zap size={22} />Daha hızlı<br />sunucu</div>
-            <div className="mp-feat"><Heart size={22} />Daha iyi<br />deneyim</div>
-          </div>
-        </motion.div>
-      </div>
-
-      <div className="mp-script" style={{ position: 'absolute', bottom: '1.5rem', left: 'clamp(1.25rem,4vw,3rem)', zIndex: 20 }}>
-        Aynı gökyüzü altında, daha güzel bölümlerle…
-      </div>
-      <div style={{ position: 'absolute', bottom: '1.5rem', right: 'clamp(1.25rem,4vw,3rem)', zIndex: 20, textAlign: 'right', fontSize: '.75rem', color: '#a1a1c5' }}>
-        <b style={{ color: '#d8b4fe' }}>MahoraPeak</b><br />Manga • Anime • Sen<br />© 2026
-      </div>
-    </div>
+      <footer className="mp-holiday-foot"><span><strong>MahoraPeak</strong> · Hikâyeler kaldığı yerden devam edecek.</span><span>Birazdan yeniden buluşmak üzere ✦</span></footer>
+    </main>
   );
 }
