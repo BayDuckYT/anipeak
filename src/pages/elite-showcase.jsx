@@ -34,7 +34,7 @@ export function EliteHero({ plans }) {
       <div className="mp-elite-orbit orbit-two" aria-hidden="true" />
       <div className="mp-elite-orbit orbit-three" aria-hidden="true" />
       <AnimatePresence mode="wait">
-        <motion.img key={plan.id} src={plan.id === 'ruler' ? '/plans/ruler.png' : '/plans/' + plan.id + '.png'} alt={plan.name + ' amblemi'}
+        <motion.img key={plan.id} className={plan.id === 'aethe' ? 'mp-aethe-emblem' : ''} src={plan.id === 'aethe' ? '/plans/aethe-emblem.png' : plan.id === 'ruler' ? '/plans/ruler.png' : '/plans/' + plan.id + '.png'} alt={plan.name + ' amblemi'}
           initial={reduced ? false : { opacity: 0, scale: .88, y: 8 }} animate={{ opacity: 1, scale: 1, y: 0 }} exit={{ opacity: 0, scale: .94 }}
           transition={{ duration: .25 }} />
       </AnimatePresence>

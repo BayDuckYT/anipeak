@@ -24,7 +24,7 @@ function getStyle(profile) {
   const isAdmin = ['Baş Admin', 'Yönetici', 'Admin Yardımcısı'].includes(profile?.role);
   const isAethe = profile?.active_plan_id === 'aethe';
   const isElite = profile?.is_elite;
-  if (isAdmin || isAethe) return { name: 'text-red-400 drop-shadow-[0_0_12px_rgba(248,113,113,0.8)] drop-shadow-[0_2px_2px_rgba(0,0,0,1)]', card: 'bg-red-950/10 border border-red-500/20', badge: 'bg-red-500/20 border-red-500/40 text-red-300' };
+  if (isAdmin || isAethe) return { name: 'text-violet-200 drop-shadow-[0_0_10px_rgba(167,139,250,0.45)] drop-shadow-[0_2px_2px_rgba(0,0,0,0.9)]', card: 'bg-violet-950/10 border border-violet-400/20', badge: 'bg-violet-400/10 border-violet-300/20 text-violet-200' };
   if (isElite) return { name: 'text-amber-300 drop-shadow-[0_0_12px_rgba(251,191,36,0.8)] drop-shadow-[0_2px_2px_rgba(0,0,0,1)]', card: 'bg-amber-950/10 border border-amber-500/20', badge: 'bg-amber-500/20 border-amber-500/40 text-amber-300' };
   return { name: 'text-white drop-shadow-[0_1px_2px_rgba(0,0,0,0.8)]', card: 'bg-card-navy/60 border border-white/5', badge: 'bg-white/5 border-white/10 text-slate-500' };
 }
@@ -90,10 +90,10 @@ function CommentNameplateBackdrop({ src, hue = 0, isReply = false }) {
         loop
         playsInline
         preload="none"
-        className="absolute inset-0 h-full w-full object-cover opacity-80"
+        className="absolute inset-0 h-full w-full object-cover object-center opacity-75"
         style={{
           filter: `hue-rotate(${Number(hue) || 0}deg)`,
-          objectPosition: '100% center'
+          objectPosition: 'center center'
         }}
       />
       <div className="absolute inset-0 bg-gradient-to-r from-[#090812]/45 via-[#090812]/28 to-[#090812]/45" />
@@ -327,17 +327,17 @@ export default function CommentSystem({ seriesId, chapterNum }) {
     const expanded = expandedReplies.has(comment.id);
     const liked = likedByMe.has(comment.id);
     const lc = likeCounts[comment.id] || 0;
-    const isAethe = prof?.active_plan_id === 'aethe' || prof?.role === 'Baş Admin';
+    const isAethe = prof?.active_plan_id === 'aethe';
     const hasCustomColor = mix.commentColor && mix.commentColor !== 'none';
     const nameplateFile = typeof mix.nameplate === 'string' && mix.nameplate !== 'none'
       ? mix.nameplate.replace(/^nameplate_/, '')
       : '';
 
-    // Aethe users get a glowing red border and shadow directly on the card
+    // Keep the Aethe card accent subtle so the nameplate stays readable.
     const aetheStyle = isAethe ? {
-      boxShadow: '0 0 20px rgba(225,29,72,0.4), inset 0 0 15px rgba(225,29,72,0.1)',
-      borderColor: 'rgba(225,29,72,0.5)',
-      backgroundColor: 'rgba(40, 0, 10, 0.4)' // Slight dark red tint
+      boxShadow: '0 0 20px rgba(139,92,246,0.18), inset 0 0 15px rgba(139,92,246,0.06)',
+      borderColor: 'rgba(167,139,250,0.32)',
+      backgroundColor: 'rgba(27, 20, 48, 0.34)'
     } : {};
 
     const customColorStyle = hasCustomColor ? { 
@@ -361,26 +361,6 @@ export default function CommentSystem({ seriesId, chapterNum }) {
           />
         )}
 
-        {/* INLINE BLOOD EMOJIS - falling from the top inside the card */}
-        {isAethe && (
-          <div className="absolute inset-0 pointer-events-none z-0 overflow-hidden" style={{ borderRadius: isReply ? '1rem' : '2.5rem' }}>
-            {/* Dripping blood emoji 1 */}
-            <div className="absolute animate-blood-rain text-[14px]" style={{ top: '-20px', left: '15%', animationDelay: '0s', animationDuration: '3s', opacity: 0.6 }}>🩸</div>
-            
-            {/* Dripping blood emoji 2 */}
-            <div className="absolute animate-blood-rain text-[18px]" style={{ top: '-20px', left: '40%', animationDelay: '1.2s', animationDuration: '4s', opacity: 0.8 }}>🩸</div>
-            
-            {/* Dripping blood emoji 3 */}
-            <div className="absolute animate-blood-rain text-[12px]" style={{ top: '-20px', left: '70%', animationDelay: '0.5s', animationDuration: '3.5s', opacity: 0.5 }}>🩸</div>
-            
-            {/* Dripping blood emoji 4 */}
-            <div className="absolute animate-blood-rain text-[16px]" style={{ top: '-20px', right: '15%', animationDelay: '2s', animationDuration: '4.5s', opacity: 0.7 }}>🩸</div>
-            
-            {/* Dripping blood emoji 5 */}
-            <div className="absolute animate-blood-rain text-[10px]" style={{ top: '-20px', right: '35%', animationDelay: '0.8s', animationDuration: '5s', opacity: 0.4 }}>🩸</div>
-          </div>
-        )}
-
         <div className={`relative z-10 ${isReply ? 'p-4' : 'p-6'} flex gap-4 items-start`}>
           <div className="shrink-0 cursor-pointer" onClick={() => navigate(`/profil/${prof?.username || comment.username}`)}>
             <AnimeAvatar src={prof?.avatar_url || comment.avatar_url} effect={mix.avatar ? effectsData.find(e => e.id === mix.avatar) : null} size={isReply ? 'w-10 h-10' : 'w-14 h-14'} forcePlay={true} />
@@ -399,10 +379,8 @@ export default function CommentSystem({ seriesId, chapterNum }) {
                   </span>
                   <UserBadges user={prof || comment} showCrown={true} iconSize={isReply ? 14 : 20} />
                   <div className={`px-3 py-1 rounded-xl border text-[9px] md:text-[10px] font-black uppercase tracking-widest ${s.badge}`}>
-                    {['Baş Admin', 'Yönetici', 'Admin Yardımcısı'].includes(prof?.role) ? `${prof?.role} | ${prof?.rank || 'Çaylak'}` :
-                     (prof?.role === 'Moderatör') ? `🛡️ Moderatör | ${prof?.rank || 'Çaylak'}` :
-                     (prof?.active_plan_id === 'aethe') ? `Aethe ${prof?.rank || 'Çaylak'}` :
-                     (prof?.is_elite) ? `Elite ${prof?.rank || 'Çaylak'}` :
+                    {prof?.role === 'Moderatör' ? `Moderatör · ${prof?.rank || 'Çaylak'}` :
+                     (prof?.is_elite && !(prof?.rank || '').toLowerCase().includes('elite')) ? `Elite ${prof?.rank || 'Çaylak'}` :
                      prof?.rank || 'Çaylak'}
                   </div>
                 </div>
@@ -427,7 +405,7 @@ export default function CommentSystem({ seriesId, chapterNum }) {
 
             {/* Text */}
             <div className="relative mt-3">
-              <p className={`text-slate-200 ${isReply ? 'text-xs' : 'text-sm'} leading-relaxed font-medium whitespace-pre-wrap ${comment.is_spoiler && !revealedSpoilers.has(comment.id) ? 'blur-2xl opacity-5 select-none' : ''}`}>
+              <p className={`text-slate-200 ${isReply ? 'text-sm' : 'text-[15px] md:text-base'} leading-relaxed font-medium whitespace-pre-wrap ${comment.is_spoiler && !revealedSpoilers.has(comment.id) ? 'blur-2xl opacity-5 select-none' : ''}`}>
                 <RenderText text={comment.text} navigate={navigate} />
               </p>
               {comment.is_spoiler && !revealedSpoilers.has(comment.id) && (

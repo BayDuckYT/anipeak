@@ -6,7 +6,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import {
   BookOpen, Compass, TrendingUp, Shield, LogIn, UserPlus,
   Menu, X, Bell, Search, User, Settings, LogOut, Library,
-  ChevronDown, ChevronRight, Crown, CheckCheck, Zap, SendHorizontal, Award, Calendar, Star, Ghost, Sparkles, Gem, Wallet, ShoppingCart,
+  ChevronDown, ChevronRight, Crown, CheckCheck, SendHorizontal, Award, Calendar, Star, Sparkles, Gem, Wallet, ShoppingCart,
   Smartphone, HelpCircle
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext.jsx';
@@ -143,18 +143,6 @@ export default function Header({ onAuthOpen }) {
   const activePlan = user?.is_elite && user.active_plan_id 
     ? plans.find(p => p.id === user.active_plan_id) 
     : null;
-
-  const getPlanIcon = (plan) => {
-    if (!plan) return <Crown size={15} className="text-red-500" />;
-    const props = { size: 15, className: `text-${plan.color || 'red'}-500` };
-    switch (plan.icon) {
-      case 'Zap': return <Zap {...props} />;
-      case 'Crown': return <Crown {...props} />;
-      case 'Ghost': return <Ghost size={15} className="text-purple-400" />;
-      case 'Star': return <Star {...props} />;
-      default: return <Crown {...props} />;
-    }
-  };
 
   const handlePremiumClick = (e) => {
     // Sadece /elite-upgrade sayfasına yönlendirmesi için e.preventDefault ve alert kaldırıldı.
@@ -310,7 +298,6 @@ export default function Header({ onAuthOpen }) {
                     : 'text-amber-300 bg-amber-500/10 hover:bg-amber-500/20 border border-amber-500/40 shadow-[0_0_12px_rgba(245,158,11,0.2)]'
                 }`}
               >
-                {getPlanIcon(activePlan)}
                 <span>{activePlan ? activePlan.name : '★ Premium'}</span>
               </Link>
 

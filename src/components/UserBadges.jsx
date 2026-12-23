@@ -16,6 +16,8 @@ export default function UserBadges({ user, showCrown = false, showGem = true, cl
   const isStaff = ['Baş Admin', 'Yönetici', 'Admin Yardımcısı', 'Editör', 'Tester', 'Moderatör'].includes(role);
   const planId = userData.active_plan_id;
   const isHeadAdmin = role === 'Baş Admin' || role === 'Kurucu' || userData?.username === 'MAHORAPEAK' || userData?.username === 'MAHORA';
+  const hasPlanBadge = ['aethe', 'shadow', 'ruler', 'pro'].includes(planId);
+  const badgeSize = Math.max(14, Number(iconSize) || 12);
 
   const handleClick = (e) => {
     e.preventDefault();
@@ -24,27 +26,27 @@ export default function UserBadges({ user, showCrown = false, showGem = true, cl
   };
 
   const getPremiumIcon = () => {
-    if (userData?.username === 'MAHORAPEAK' || planId === 'aethe') return (
-       <div className="flex items-center justify-center shrink-0 w-12 h-12 md:w-16 md:h-16">
-          <img src={aetheIconV2} alt="Aethe" className="w-full h-full object-contain drop-shadow-[0_0_8px_rgba(244,63,94,0.6)] animate-pulse" />
+    if (planId === 'aethe') return (
+       <div className="flex items-center justify-center shrink-0 overflow-visible" style={{ width: badgeSize + 5, height: badgeSize + 5 }}>
+          <img src={aetheIconV2} alt="Aethe" className="w-full h-full object-contain scale-[1.2] drop-shadow-[0_0_7px_rgba(167,139,250,0.58)]" />
        </div>
     );
     if (planId === 'shadow') return (
-       <div className="flex items-center justify-center shrink-0" style={{ width: iconSize, height: iconSize }}>
-          <img src="/badges/shadow.png" alt="Shadow" style={{ width: 80, height: 80, maxWidth: 'none', objectFit: 'contain' }} className="drop-shadow-[0_0_8px_rgba(168,85,247,0.6)]" />
+       <div className="flex items-center justify-center shrink-0" style={{ width: badgeSize + 5, height: badgeSize + 5 }}>
+          <img src="/badges/shadow.png" alt="Shadow" className="w-full h-full object-contain drop-shadow-[0_0_7px_rgba(168,85,247,0.55)]" />
        </div>
     );
     if (planId === 'ruler') return (
-       <div className="flex items-center justify-center shrink-0 w-12 h-12 md:w-16 md:h-16">
-          <img src="/hükümdaricon.png" alt="Ruler" className="w-full h-full object-contain drop-shadow-[0_0_8px_rgba(251,191,36,0.6)] animate-pulse" />
+       <div className="flex items-center justify-center shrink-0" style={{ width: badgeSize + 5, height: badgeSize + 5 }}>
+          <img src="/hükümdaricon.png" alt="Ruler" className="w-full h-full object-contain drop-shadow-[0_0_7px_rgba(251,191,36,0.55)]" />
        </div>
     );
     if (planId === 'pro') return (
-       <div className="flex items-center justify-center shrink-0" style={{ width: iconSize, height: iconSize }}>
-          <img src="/badges/pro.png" alt="Pro" style={{ width: 80, height: 80, maxWidth: 'none', objectFit: 'contain' }} className="drop-shadow-[0_0_8px_rgba(34,211,238,0.6)]" />
+       <div className="flex items-center justify-center shrink-0" style={{ width: badgeSize + 5, height: badgeSize + 5 }}>
+          <img src="/badges/pro.png" alt="Pro" className="w-full h-full object-contain drop-shadow-[0_0_7px_rgba(34,211,238,0.55)]" />
        </div>
     );
-    return <Crown size={iconSize} className="text-amber-400 drop-shadow-[0_0_8px_rgba(251,191,36,0.6)]" />;
+    return <Crown size={badgeSize} className="text-amber-400 drop-shadow-[0_0_7px_rgba(251,191,36,0.55)]" />;
   };
 
   const getPremiumLabel = () => {
@@ -57,7 +59,7 @@ export default function UserBadges({ user, showCrown = false, showGem = true, cl
 
   return (
     <div className={`inline-flex items-center gap-1.5 ${className}`}>
-      {showCrown && isElite && !isHeadAdmin && (
+      {showCrown && (hasPlanBadge || (isElite && !hasPlanBadge)) && (
         <motion.button
           onClick={handleClick}
           whileHover={{ scale: 1.2 }}
@@ -77,10 +79,10 @@ export default function UserBadges({ user, showCrown = false, showGem = true, cl
           whileHover={{ scale: 1.2 }}
           className="relative group cursor-pointer flex items-center justify-center p-0.5 outline-none"
         >
-          <div className="flex items-center justify-center shrink-0 w-10 h-10 md:w-12 md:h-12">
-             <img src="/basadminicon.png" alt="Baş Admin" className="w-full h-full object-contain drop-shadow-[0_0_10px_rgba(220,38,38,0.8)] mix-blend-screen" />
+          <div className="flex items-center justify-center shrink-0" style={{ width: badgeSize + 3, height: badgeSize + 3 }}>
+             <img src="/basadminicon.png" alt="Yönetici" className="w-full h-full object-contain drop-shadow-[0_0_7px_rgba(167,139,250,0.55)] mix-blend-screen" />
           </div>
-          <div className="absolute -top-10 left-1/2 -translate-x-1/2 bg-card-navy text-white text-[9px] font-black py-1.5 px-3 rounded-lg opacity-0 group-hover:opacity-100 transition-all pointer-events-none uppercase tracking-widest whitespace-nowrap border border-red-500/50 z-[100] shadow-2xl scale-90 group-hover:scale-100 origin-bottom">
+          <div className="absolute -top-10 left-1/2 -translate-x-1/2 bg-card-navy text-white text-[9px] font-black py-1.5 px-3 rounded-lg opacity-0 group-hover:opacity-100 transition-all pointer-events-none uppercase tracking-widest whitespace-nowrap border border-violet-400/40 z-[100] shadow-2xl scale-90 group-hover:scale-100 origin-bottom">
             KURUCU / BAŞ ADMİN
           </div>
         </motion.div>

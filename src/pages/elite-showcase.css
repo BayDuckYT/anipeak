@@ -13,6 +13,7 @@
 .mp-elite-primary:hover, .mp-elite-secondary:hover { transform: translateY(-2px); }
 .mp-elite-hero-art { min-height: 410px; position: relative; display: grid; place-items: center; isolation: isolate; overflow: hidden; }
 .mp-elite-hero-art > img { position: relative; width: min(74%,360px); height: 330px; object-fit: contain; mix-blend-mode: screen; z-index: 2; filter: drop-shadow(0 0 22px color-mix(in srgb,var(--elite-accent) 40%,transparent)); }
+.mp-elite-hero-art > img.mp-aethe-emblem { width: min(100%,310px); height: 400px; object-fit: contain; }
 .mp-elite-orbit { position: absolute; left: 50%; top: 45%; width: 310px; height: 310px; border: 1px solid color-mix(in srgb,var(--elite-accent) 35%,transparent); border-radius: 50%; transform: translate(-50%,-50%); pointer-events: none; }
 .mp-elite-orbit.orbit-one { width: 355px; height: 355px; border-style: dashed; opacity: .55; animation: mp-elite-spin 35s linear infinite; }
 .mp-elite-orbit.orbit-two { width: 285px; height: 285px; box-shadow: 0 0 40px color-mix(in srgb,var(--elite-accent) 20%,transparent),inset 0 0 25px color-mix(in srgb,var(--elite-accent) 12%,transparent); }
@@ -56,6 +57,7 @@
   .mp-elite-hero-copy { padding-bottom: 0; }
   .mp-elite-hero-art { min-height: 300px; }
   .mp-elite-hero-art > img { height: 245px; }
+  .mp-elite-hero-art > img.mp-aethe-emblem { width: min(88%,245px); height: 315px; }
   .mp-elite-orbit.orbit-one { width: 265px; height: 265px; }
   .mp-elite-orbit.orbit-two { width: 215px; height: 215px; }
   .mp-elite-orbit.orbit-three { width: 295px; height: 295px; }
