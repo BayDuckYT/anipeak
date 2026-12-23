@@ -4,6 +4,7 @@ import { ArrowDown, ArrowLeft, ArrowRight, BookOpen, CalendarDays, ChevronDown, 
 import { useApp } from '../context/AppContext.jsx';
 import { getOptimizedImage, handleImageError } from '../utils/imageOpt.js';
 import covers from '../data/welcome-covers.json';
+import WelcomeQualityCompare from '../components/WelcomeQualityCompare.jsx';
 import './welcome-page.css';
 
 const PICKS = [
@@ -158,6 +159,8 @@ export default function WelcomePage({ onEnter, onAuthNavigate, user }) {
         </div>
       </div>
     </section>
+
+    <WelcomeQualityCompare/>
 
     <section className="mw-section mw-library mw-wall-section">
       <SectionLight/>
