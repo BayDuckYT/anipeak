@@ -241,3 +241,108 @@ html:has(.mw-page) { scroll-behavior: smooth; }
   .mw-page *, .mw-page *::before, .mw-page *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; scroll-behavior: auto !important; }
   .mw-will-reveal { opacity: 1; transform: none; }
 }
+
+/* Each scene uses its own artwork and shading. The feature wall stays separate. */
+.mw-scene {
+  position: absolute; inset: 0; z-index: -1; overflow: hidden; pointer-events: none;
+}
+.mw-scene img {
+  position: absolute; display: block; object-fit: cover;
+}
+.mw-scene::after {
+  content: ''; position: absolute; inset: 0;
+}
+.mw-library .mw-scene img {
+  width: 100%; height: 100%; object-position: center 45%; opacity: .36;
+}
+.mw-scene--library::after {
+  background: linear-gradient(0deg, #090a13 3%, #090a13dc 48%, #10112264 100%),
+    linear-gradient(90deg, #0c0d1ce8, transparent 75%);
+}
+.mw-premium-section { background: #141024; }
+.mw-scene--premium img {
+  right: max(2%, calc((100% - 1550px) / 2)); top: 0; width: 52%; height: 100%;
+  object-position: center 45%;
+  mask-image: linear-gradient(90deg, transparent, #000 28%, #000 82%, transparent);
+}
+.mw-scene--premium::after {
+  background: linear-gradient(0deg, #141024 0%, transparent 27%, transparent 76%, #141024 100%),
+    linear-gradient(90deg, #141024 4%, #21163480 43%, transparent 72%);
+}
+.mw-premium-panel {
+  position: relative; min-height: clamp(220px, 23vw, 330px);
+  background: linear-gradient(90deg, #1a172dea 0%, #211837d9 38%, #271c422e 72%, #20163125 100%);
+  border-color: #8264b474;
+}
+.mw-premium-panel > div { max-width: 65%; }
+.mw-premium-panel .mw-eyebrow svg { color: #e8c48a; }
+.mw-community { background: #101223; }
+.mw-scene--community img {
+  right: 0; top: -8%; width: 78%; height: 116%; object-position: right 45%; opacity: .83;
+  mask-image: linear-gradient(90deg, transparent, #000 23%);
+}
+.mw-scene--community::after {
+  background: linear-gradient(90deg, #141329 0%, #141329ed 26%, #14132985 55%, #14132923 100%),
+    linear-gradient(0deg, #101223b8, transparent 35%, transparent 73%, #10122391);
+}
+.mw-community-links a {
+  background: #1b1b32dc; transition: border-color .2s, transform .2s, background .2s;
+}
+.mw-community-links a:hover { transform: translateX(4px); background: #292240; }
+.mw-footer { background: #0b1521; }
+.mw-scene--closing img {
+  width: 100%; height: 100%; object-position: center 52%; opacity: .65;
+}
+.mw-scene--closing::after {
+  background: radial-gradient(ellipse at 50% 42%, #0a1020be, #0a10203d 60%),
+    linear-gradient(0deg, #0b1521 0%, #0b15213d 47%, #0b1521 100%);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .mw-hero-copy h1 { animation: mw-heading-arrive .85s cubic-bezier(.2,.7,.2,1) both; }
+  .mw-hero-copy > p { animation: mw-caption-arrive .8s .12s both; }
+  .mw-will-reveal.mw-revealed :is(h2, h3) {
+    animation: mw-heading-arrive .85s cubic-bezier(.2,.7,.2,1) both;
+  }
+  .mw-will-reveal.mw-revealed :is(.mw-eyebrow, p) {
+    animation: mw-caption-arrive .7s .12s cubic-bezier(.2,.7,.2,1) both;
+  }
+  .mw-will-reveal.mw-revealed :is(.mw-feature, .mw-recent > a, .mw-community-links a) {
+    animation: mw-caption-arrive .65s both;
+  }
+  .mw-will-reveal.mw-revealed :is(.mw-feature, .mw-recent > a, .mw-community-links a):nth-child(2) { animation-delay: .07s; }
+  .mw-will-reveal.mw-revealed :is(.mw-feature, .mw-recent > a, .mw-community-links a):nth-child(3) { animation-delay: .14s; }
+  .mw-will-reveal.mw-revealed :is(.mw-feature, .mw-recent > a, .mw-community-links a):nth-child(4) { animation-delay: .21s; }
+}
+@keyframes mw-heading-arrive {
+  from { opacity: 0; transform: translateY(.32em); clip-path: inset(0 0 12% 0); }
+  to { opacity: 1; transform: none; clip-path: inset(-.2em -.1em); }
+}
+@keyframes mw-caption-arrive {
+  from { opacity: 0; transform: translateY(12px); }
+  to { opacity: 1; transform: none; }
+}
+@supports (animation-timeline: view()) {
+  @media (prefers-reduced-motion: no-preference) {
+    .mw-scene img {
+      animation: mw-scene-drift linear both;
+      animation-timeline: view(); animation-range: entry 0% exit 100%;
+    }
+    @keyframes mw-scene-drift {
+      from { transform: scale(1.04) translateY(-1.5%); }
+      to { transform: scale(1.04) translateY(1.5%); }
+    }
+  }
+}
+@media (max-width: 800px) {
+  .mw-scene--premium img { right: 0; width: 60%; opacity: .65; }
+  .mw-premium-panel > div { max-width: 78%; }
+  .mw-scene--community img { width: 100%; opacity: .55; }
+}
+@media (max-width: 520px) {
+  .mw-scene--premium img { width: 80%; opacity: .4; }
+  .mw-premium-panel > div { max-width: 100%; }
+  .mw-scene--community::after {
+    background: linear-gradient(90deg, #141329e8, #1413296e), linear-gradient(0deg, #101223d9, transparent 70%);
+  }
+}

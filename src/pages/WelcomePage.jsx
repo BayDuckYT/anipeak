@@ -35,6 +35,12 @@ function CoverWall() {
   return <div className="mw-wall" aria-hidden="true"><img src="/welcome/catalog-wall.webp" alt="" loading="lazy"/></div>;
 }
 
+function SectionScene({ scene }) {
+  return <div className={`mw-scene mw-scene--${scene}`} aria-hidden="true">
+    <img src={`/welcome/scenes/${scene}-v1.webp`} alt="" loading="lazy" decoding="async"/>
+  </div>;
+}
+
 export default function WelcomePage({ onEnter, onAuthNavigate, user }) {
   const { sortedSeries = [], loading } = useApp();
   const [mood, setMood] = useState('Tümü');
@@ -147,8 +153,9 @@ export default function WelcomePage({ onEnter, onAuthNavigate, user }) {
       </div>
     </section>
 
-    <section className="mw-section mw-library">
-      <div className="mw-container">
+    <section className="mw-section mw-library mw-wall-section">
+      <SectionScene scene="library"/>
+      <div className="mw-container mw-layer">
         <div className="mw-section-head" data-mw-reveal>
           <div><div className="mw-eyebrow">Kütüphaneden</div><h2>{recent.length ? 'Son güncellenen seriler.' : 'Kütüphaneden seçmeler.'}</h2></div>
           <Link className="mw-secondary" to="/kutuphane"><Search size={16}/> Kütüphaneyi aç</Link>
@@ -167,19 +174,18 @@ export default function WelcomePage({ onEnter, onAuthNavigate, user }) {
     </section>
 
     <section className="mw-section mw-premium-section mw-wall-section">
-      <CoverWall/>
+      <SectionScene scene="premium"/>
       <div className="mw-container mw-layer">
         <div className="mw-premium-panel" data-mw-reveal>
-          <div><div className="mw-eyebrow">MahoraPeak Premium</div><h2>Okuma alanını kişiselleştir.</h2>
+          <div><div className="mw-eyebrow"><Crown size={15}/> MahoraPeak Premium</div><h2>Okuma alanını kişiselleştir.</h2>
             <p>Premium seçeneklerini ve hesabına özel avantajları keşfet.</p>
             <Link className="mw-primary" to="/elite-upgrade">Premium’u incele <ArrowRight size={17}/></Link></div>
-          <div className="mw-crown-art" aria-hidden="true"><Crown size={62} strokeWidth={1.4}/></div>
         </div>
       </div>
     </section>
 
     <section className="mw-section mw-community mw-wall-section">
-      <CoverWall/>
+      <SectionScene scene="community"/>
       <div className="mw-container mw-community-grid mw-layer" data-mw-reveal>
         <div><div className="mw-eyebrow">Topluluk</div><h2>Hikâyeler birlikte güzel.</h2><p>Seriler üzerine konuş, profilini kişiselleştir ve MahoraPeak topluluğuna katıl.</p></div>
         <div className="mw-community-links">
@@ -197,12 +203,14 @@ export default function WelcomePage({ onEnter, onAuthNavigate, user }) {
       </div>
     </section>
     <footer className="mw-footer mw-wall-section">
-      <CoverWall/>
+      <SectionScene scene="closing"/>
       <div className="mw-container mw-layer">
         <div className="mw-centered" data-mw-reveal><h2>Hikâyene şimdi başla.</h2>
           <div className="mw-hero-actions">{!user && <Link to="/auth?mode=register&next=%2F" onClick={onAuthNavigate} className="mw-primary">Üye ol <ArrowRight size={17}/></Link>}
           <button className="mw-secondary" onClick={onEnter}>Siteye göz at</button></div></div>
-        <div className="mw-footer-bottom"><Brand/><span>© {new Date().getFullYear()} MahoraPeak</span><Link to="/iletisim">İletişim</Link></div>
+        <div className="mw-footer-bottom"><Brand/><span>© {new Date().getFullYear()} MahoraPeak</span>
+          <a href="https://www.ghibli.jp/info/013344/" target="_blank" rel="noreferrer">Sahne görselleri © Studio Ghibli</a>
+          <Link to="/iletisim">İletişim</Link></div>
       </div>
     </footer>
   </div>;
