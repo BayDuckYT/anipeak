@@ -50,6 +50,7 @@ const GuidePage = lazy(() => import('./pages/GuidePage.jsx'));
 const AuraMarket = lazy(() => import('./pages/AuraMarket.jsx'));
 const AppsPage = lazy(() => import('./pages/AppsPage.jsx'));
 const WelcomePage = lazy(() => import('./pages/WelcomePage.jsx'));
+const OnePieceChapterCompare = lazy(() => import('./pages/OnePieceChapterCompare.jsx'));
 
 // Role-based Route Protection
 function AdminRoute({ children }) {
@@ -95,6 +96,7 @@ function AnimatedRoutes({ onAuthOpen }) {
       <Suspense fallback={<Loader fullScreen={true} text="Sayfa Yükleniyor..." />}>
         <Routes location={location} key={location.pathname}>
           <Route path="/" element={<Home onAuthOpen={onAuthOpen} />} />
+          <Route path="/4k-demo/one-piece-bolum-1" element={<OnePieceChapterCompare />} />
           <Route path="/all-series" element={<AllSeries />} />
           <Route path="/kutuphane" element={<AllSeries />} />
           <Route path="/manga/:slug" element={<ManhwaDetail onAuthOpen={onAuthOpen} />} />

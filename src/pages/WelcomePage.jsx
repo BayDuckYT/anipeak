@@ -162,6 +162,26 @@ export default function WelcomePage({ onEnter, onAuthNavigate, user }) {
 
     <WelcomeQualityCompare/>
 
+    <section className="mw-section mw-onepiece-demo-section">
+      <div className="mw-container">
+        <div className="mw-onepiece-demo-card" data-mw-reveal>
+          <div className="mw-onepiece-demo-art" aria-hidden="true">
+            <img src={PICKS[0].art} alt="" loading="lazy" decoding="async"/>
+            <span>ONE PIECE · BÖLÜM 1</span>
+          </div>
+          <div className="mw-onepiece-demo-copy">
+            <div className="mw-eyebrow">TAM BÖLÜM KARŞILAŞTIRMASI</div>
+            <h2>Farkı bölüm boyunca kendin gör.</h2>
+            <p>One Piece’in ilk bölümündeki bütün sayfalarda Orijinal ve 4K AI görüntüsünü aynı kaydırıcıyla karşılaştır.</p>
+            <div className="mw-onepiece-demo-actions">
+              <Link className="mw-primary" to="/4k-demo/one-piece-bolum-1">Bölümde göster <ArrowRight size={17}/></Link>
+              <Link className="mw-secondary" to="/manga/one-piece/bolum-1">Normal okumaya git <BookOpen size={16}/></Link>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
     <section className="mw-section mw-library mw-wall-section">
       <SectionLight/>
       <SectionScene scene="library"/>

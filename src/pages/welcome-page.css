@@ -439,3 +439,31 @@ html:has(.mw-page) { scroll-behavior: smooth; }
     background: linear-gradient(90deg, #141329e8, #1413296e), linear-gradient(0deg, #101223d9, transparent 70%);
   }
 }
+
+.mw-onepiece-demo-section { padding-top: 4px; }
+.mw-onepiece-demo-card {
+  position: relative; isolation: isolate; overflow: hidden; display: grid;
+  grid-template-columns: minmax(250px, .82fr) minmax(0, 1.18fr); align-items: stretch;
+  min-height: 300px; border: 1px solid #9c7ad45c; border-radius: 24px;
+  background: radial-gradient(ellipse at 86% 0%, #55417b80, transparent 46%), linear-gradient(125deg,#151321,#10121c 65%,#161329);
+  box-shadow: 0 20px 70px #03040b6b, 0 0 50px #8055c51c;
+}
+.mw-onepiece-demo-art { position: relative; min-height: 280px; overflow: hidden; background: #11101b; }
+.mw-onepiece-demo-art::after { content: ''; position: absolute; inset: 0; background: linear-gradient(90deg,#0b0b13aa 0%,transparent 58%,#11111b 100%), linear-gradient(0deg,#0d0c16b8,transparent 48%); }
+.mw-onepiece-demo-art img { display: block; width: 100%; height: 100%; min-height: 300px; object-fit: cover; object-position: 57% center; filter: saturate(.9); }
+.mw-onepiece-demo-art span { position: absolute; z-index: 1; left: 22px; bottom: 20px; border: 1px solid #ffffff4a; border-radius: 999px; padding: 7px 11px; color: white; background: #12111dcc; font-size: 10px; font-weight: 850; letter-spacing: .1em; }
+.mw-onepiece-demo-copy { align-self: center; padding: clamp(25px, 4vw, 48px); }
+.mw-onepiece-demo-copy h2 { max-width: 580px; margin: 8px 0 10px; font-size: clamp(29px, 3.7vw, 48px); line-height: 1.04; letter-spacing: -.06em; font-weight: 850; }
+.mw-onepiece-demo-copy > p { max-width: 570px; color: var(--muted); line-height: 1.65; }
+.mw-onepiece-demo-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; margin-top: 21px; }
+.mw-onepiece-demo-actions .mw-primary, .mw-onepiece-demo-actions .mw-secondary { min-height: 44px; }
+.mw-onepiece-demo-actions .mw-secondary { background: #ffffff0b; }
+@media (max-width: 520px) {
+  .mw-onepiece-demo-card { grid-template-columns: 1fr; border-radius: 18px; }
+  .mw-onepiece-demo-art { min-height: 180px; max-height: 210px; }
+  .mw-onepiece-demo-art img { min-height: 210px; }
+  .mw-onepiece-demo-art::after { background: linear-gradient(0deg,#11111be8,transparent 68%); }
+  .mw-onepiece-demo-copy { padding: 21px; }
+  .mw-onepiece-demo-actions { align-items: stretch; flex-direction: column; }
+  .mw-onepiece-demo-actions .mw-primary, .mw-onepiece-demo-actions .mw-secondary { justify-content: center; }
+}
