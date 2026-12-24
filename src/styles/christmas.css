@@ -1,0 +1,189 @@
+/* ───────────────────────── Noel süsleri ─────────────────────────
+   Üst süsler sayfanın en üstüne (belgeye) bağlı: aşağı kaydırınca yukarıda kalır.
+   Sadece kar yağışı ekrana sabittir. Tüm katmanlar tıklamayı engellemez. */
+
+.mp-xmas-top {
+  --piece: clamp(200px, 29vw, 520px);
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 0;
+  z-index: 95;
+  pointer-events: none;
+  user-select: none;
+}
+
+/* Çam dalı girlandı */
+.mp-xmas-garland {
+  position: absolute;
+  z-index: 2;
+  top: calc(var(--piece) * -0.13);
+  left: 0;
+  right: 0;
+  height: calc(var(--piece) * 0.42);
+  display: flex;
+  justify-content: center;
+  overflow: hidden;
+  filter: drop-shadow(0 8px 14px rgba(0, 0, 0, 0.55));
+}
+.mp-xmas-garland img {
+  flex: none;
+  width: var(--piece);
+  height: auto;
+  margin-inline: calc(var(--piece) * -0.07);
+  animation: mp-xmas-garland-in 1.1s cubic-bezier(.2, .8, .2, 1) both;
+}
+.mp-xmas-garland img.is-flipped { transform: scaleX(-1); }
+@keyframes mp-xmas-garland-in {
+  from { opacity: 0; translate: 0 -30px; }
+  to { opacity: 1; translate: 0 0; }
+}
+
+/* Işık zinciri */
+.mp-xmas-lights {
+  position: absolute;
+  z-index: 3;
+  top: calc(var(--piece) * 0.17);
+  left: 0;
+  right: 0;
+  height: calc(var(--xmas-sag) + 24px);
+}
+.mp-xmas-wire {
+  display: block;
+  width: 100%;
+  height: calc(var(--xmas-sag) + 4px);
+  overflow: visible;
+}
+.mp-xmas-wire path {
+  fill: none;
+  stroke: #17251b;
+  stroke-width: 2;
+  vector-effect: non-scaling-stroke;
+}
+.mp-xmas-bulb {
+  --c: #ff3b3b;
+  --glow: rgba(255, 59, 59, 0.85);
+  position: absolute;
+  width: 10px;
+  height: 17px;
+  margin-left: -5px;
+  margin-top: -1px;
+  transform-origin: 50% 0;
+  transform: rotate(calc(var(--tilt, 0deg) * 0.35));
+}
+.mp-xmas-bulb::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 2px;
+  width: 6px;
+  height: 5px;
+  border-radius: 1px 1px 2px 2px;
+  background: linear-gradient(#3b4a40, #1c2620);
+}
+.mp-xmas-bulb::after {
+  content: '';
+  position: absolute;
+  top: 4px;
+  left: 0;
+  width: 10px;
+  height: 13px;
+  border-radius: 50% 50% 50% 50% / 42% 42% 58% 58%;
+  background: radial-gradient(circle at 35% 30%, #fff 0 12%, var(--c) 45%, color-mix(in srgb, var(--c) 70%, #000) 100%);
+  box-shadow: 0 0 6px 2px var(--glow), 0 0 18px 6px color-mix(in srgb, var(--glow) 45%, transparent);
+  animation: mp-xmas-twinkle 2.4s ease-in-out infinite;
+  animation-delay: calc(var(--d, 0s) * -1);
+}
+.mp-xmas-bulb.is-red { --c: #ff3347; --glow: rgba(255, 51, 71, 0.9); }
+.mp-xmas-bulb.is-gold { --c: #ffc93c; --glow: rgba(255, 201, 60, 0.9); }
+.mp-xmas-bulb.is-green { --c: #3dff8a; --glow: rgba(61, 255, 138, 0.85); }
+.mp-xmas-bulb.is-blue { --c: #47b5ff; --glow: rgba(71, 181, 255, 0.9); }
+.mp-xmas-bulb.is-pink { --c: #ff6ad5; --glow: rgba(255, 106, 213, 0.9); }
+@keyframes mp-xmas-twinkle {
+  0%, 100% { opacity: 1; transform: scale(1); }
+  45% { opacity: 0.35; transform: scale(0.92); }
+  60% { opacity: 0.95; transform: scale(1.04); }
+}
+
+/* Sallanan kırmızı toplar */
+.mp-xmas-baubles {
+  position: absolute;
+  z-index: 1;
+  top: calc(var(--piece) * 0.02);
+  width: clamp(110px, 16vw, 290px);
+  height: auto;
+  transform-origin: 50% 0;
+  filter: drop-shadow(0 12px 18px rgba(0, 0, 0, 0.5));
+  animation: mp-xmas-swing 5.5s ease-in-out infinite;
+}
+.mp-xmas-baubles.is-left { left: -1.5%; }
+.mp-xmas-baubles.is-right { right: -1.5%; scale: -1 1; animation-delay: -2.7s; }
+@keyframes mp-xmas-swing {
+  0%, 100% { transform: rotate(2.4deg); }
+  50% { transform: rotate(-2.4deg); }
+}
+
+/* Parıltılar */
+.mp-xmas-sparkle {
+  position: absolute;
+  z-index: 3;
+  background: radial-gradient(circle, #fff 0 20%, #ffe7a3 45%, rgba(255, 210, 110, 0) 72%);
+  clip-path: polygon(50% 0, 61% 39%, 100% 50%, 61% 61%, 50% 100%, 39% 61%, 0 50%, 39% 39%);
+  opacity: 0;
+  animation: mp-xmas-sparkle 3.4s ease-in-out infinite;
+  animation-delay: var(--d, 0s);
+}
+@keyframes mp-xmas-sparkle {
+  0%, 100% { opacity: 0; transform: scale(0.3) rotate(0deg); }
+  50% { opacity: 1; transform: scale(1) rotate(45deg); }
+}
+
+/* Kar yağışı – ekrana sabit, şeffaf */
+.mp-xmas-snow {
+  position: fixed;
+  inset: 0;
+  z-index: 90;
+  pointer-events: none;
+  opacity: 0.85;
+}
+
+/* Footer süsleri */
+.mp-xmas-footer {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  overflow: hidden;
+  pointer-events: none;
+  user-select: none;
+}
+.mp-xmas-footer .mp-xmas-lights.is-footer { top: -1px; }
+.mp-xmas-corner {
+  position: absolute;
+  bottom: 0;
+  width: clamp(130px, 20vw, 300px);
+  height: auto;
+  opacity: 0.62;
+  -webkit-mask-image: linear-gradient(to top, #000 55%, transparent);
+  mask-image: linear-gradient(to top, #000 55%, transparent);
+}
+.mp-xmas-corner.is-left { left: 0; transform: scale(-1, -1); -webkit-mask-image: linear-gradient(to bottom, #000 55%, transparent); mask-image: linear-gradient(to bottom, #000 55%, transparent); }
+.mp-xmas-corner.is-right { right: 0; transform: scaleY(-1); -webkit-mask-image: linear-gradient(to bottom, #000 55%, transparent); mask-image: linear-gradient(to bottom, #000 55%, transparent); }
+
+@media (max-width: 767px) {
+  .mp-xmas-bulb { width: 8px; height: 14px; margin-left: -4px; }
+  .mp-xmas-bulb::after { width: 8px; height: 10px; }
+  .mp-xmas-bulb::before { left: 1.5px; width: 5px; height: 4px; }
+  .mp-xmas-corner { opacity: 0.35; }
+}
+
+body.no-animations .mp-xmas-snow { display: none; }
+body.no-animations :is(.mp-xmas-top, .mp-xmas-footer) *,
+body.no-animations :is(.mp-xmas-top, .mp-xmas-footer) *::after { animation: none !important; }
+@media (prefers-reduced-motion: reduce) {
+  .mp-xmas-snow { display: none; }
+  :is(.mp-xmas-top, .mp-xmas-footer) *,
+  :is(.mp-xmas-top, .mp-xmas-footer) *::after { animation: none !important; }
+  .mp-xmas-sparkle { opacity: 0.8; }
+}
+

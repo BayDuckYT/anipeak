@@ -18,6 +18,8 @@ import XPToast from './components/XPToast.jsx';
 import NotificationToast from './components/NotificationToast.jsx';
 import MaintenanceScreen from './components/MaintenanceScreen.jsx';
 import LiveSupportWidget from './components/LiveSupportWidget.jsx';
+import ChristmasDecor from './components/ChristmasDecor.jsx';
+import { usePerformance } from './context/PerformanceContext.jsx';
 
 // MAHORAPEAK_SİBER_GÜNCELLEME_V3_1741
 import ScrollToTop from './components/ScrollToTop.jsx';
@@ -140,6 +142,7 @@ function AppContent() {
   const { user, loading, isAdmin, isTester, isMod } = useAuth();
   const location = useLocation();
   const navigate = useNavigate();
+  const { isLowPerformanceMode, isLowPowerMode } = usePerformance();
   const [enteredSite, setEnteredSite] = useState(() => {
     try { return sessionStorage.getItem('mahora-welcome-entered') === '1'; }
     catch { return false; }
@@ -239,6 +242,7 @@ function AppContent() {
               ) : (
                 <>
                   <Header onAuthOpen={handleAuthEvent} />
+                  {!location.pathname.startsWith('/admin') && <ChristmasDecor lowPerformance={isLowPerformanceMode || isLowPowerMode} />}
                   <div className={(maintenanceMode ? "pt-7 " : "") + "portal-transition" + (isProfilePage ? "" : " mp-lively")}>
                     {!isProfilePage && <div className="mp-soft-lights" aria-hidden="true"><i /><i /><i /></div>}
                     <ErrorBoundary mini>

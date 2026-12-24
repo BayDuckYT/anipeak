@@ -1,5 +1,6 @@
 import { Link } from 'react-router-dom';
 import { Heart, Instagram, ArrowRight, Asterisk } from 'lucide-react';
+import { ChristmasFooterDecor } from './ChristmasDecor.jsx';
 
 function DiscordIcon({ size = 16, className = '' }) {
   return (
@@ -14,6 +15,7 @@ const linkCls = 'text-slate-400 hover:text-violet-300 transition-colors text-sm'
 export default function Footer() {
   return (
     <footer role="contentinfo" className="relative z-10 border-t border-white/[0.06] bg-[#06040E]">
+      <ChristmasFooterDecor />
       <div className="absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-violet-500/40 to-transparent" />
       <div className="max-w-[1320px] mx-auto px-4 sm:px-6 lg:px-8 py-12">
         <div className="grid grid-cols-2 md:grid-cols-[1.4fr_1fr_1fr_1fr_1.6fr] gap-8 md:gap-10">
