@@ -207,7 +207,7 @@ export default function Reader() {
     try { localStorage.setItem('mahora_reader_ai4k_quality', sampleQuality); } catch {}
   }, [sampleQuality]);
   const sampleUrls = useMemo(() => getReaderAi4kUrls(manhwa?.slug, chapterData), [manhwa?.slug, chapterData]);
-  const isAi4kSeries = ['one-piece', 'jujutsu-kaisen'].includes(manhwa?.slug);
+  const isAi4kSeries = ['one-piece', 'jujutsu-kaisen', 'initial_d_126668ef'].includes(manhwa?.slug);
   const activeQuality = sampleUrls ? sampleQuality : isAi4kSeries ? 'original' : imageQuality;
   const qualityOptions = isAi4kSeries ? [READER_QUALITY_OPTIONS[0], AI4K_QUALITY_OPTION] : READER_QUALITY_OPTIONS;
   const selectQuality = value => {

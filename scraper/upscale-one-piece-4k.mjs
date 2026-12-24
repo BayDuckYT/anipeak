@@ -19,10 +19,21 @@ dotenv.config({ path: path.join(ROOT, '.env'), override: false });
 
 const args = process.argv.slice(2);
 const apply = args.includes('--apply');
+const seriesSlug = args.find((arg) => arg.startsWith('--series-slug='))?.split('=').slice(1).join('=') || 'one-piece';
+const sourceFolderArg = args.find((arg) => arg.startsWith('--source-folder='))?.split('=').slice(1).join('=');
+const outputPrefixArg = args.find((arg) => arg.startsWith('--output-prefix='))?.split('=').slice(1).join('=');
 const limitPages = Number(args.find((arg) => arg.startsWith('--limit-pages='))?.split('=')[1]) || 0;
-const batchSize = Math.max(1, Math.min(256, Number(args.find((arg) => arg.startsWith('--batch-size='))?.split('=')[1]) || 64));
-const tileSize = Math.max(128, Math.min(768, Number(args.find((arg) => arg.startsWith('--tile='))?.split('=')[1]) || 512));
+const batchSize = Math.max(1, Math.min(256, Number(args.find((arg) => arg.startsWith('--batch-size='))?.split('=')[1]) || 8));
+const tileSize = Math.max(128, Math.min(768, Number(args.find((arg) => arg.startsWith('--tile='))?.split('=')[1]) || 256));
 const weightsPath = path.resolve(args.find((arg) => arg.startsWith('--weights='))?.split('=').slice(1).join('=') || path.join(os.tmpdir(), 'mahora-RealESRGAN_x4plus_anime_6B.pth'));
+const SERIES_PATHS = {
+  'one-piece': { sourceFolder: 'One Piece', outputPrefix: 'one-piece-ai-4k-v1' },
+  'jujutsu-kaisen': { sourceFolder: 'Jujutsu Kaisen', outputPrefix: 'jujutsu-kaisen-ai-4k-v1' },
+  'initial_d_126668ef': { sourceFolder: 'initial_d_126668ef', outputPrefix: 'initial-d-ai-4k-v1' },
+};
+const seriesPaths = SERIES_PATHS[seriesSlug] || {};
+const sourceFolder = sourceFolderArg || seriesPaths.sourceFolder || seriesSlug;
+const outputPrefix = outputPrefixArg || seriesPaths.outputPrefix || `${seriesSlug}-ai-4k-v1`;
 
 const supabaseUrl = process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL;
 const supabaseKey = process.env.SUPABASE_ANON_KEY || process.env.VITE_SUPABASE_ANON_KEY;
@@ -69,17 +80,18 @@ async function listKeys(prefix) {
 function sourceAndTargetKeys(sourceUrl, chapterNumber) {
   const url = new URL(sourceUrl);
   const pathname = decodeURIComponent(url.pathname);
-  const sourcePrefix = '/manga/One Piece/';
+  const sourcePrefix = `/manga/${sourceFolder}/`;
   const relativePath = pathname.slice(sourcePrefix.length);
   if (url.protocol !== 'https:' || url.hostname !== publicHost || !pathname.startsWith(sourcePrefix)) {
-    throw new Error(`Unexpected source page host or path in One Piece chapter ${chapterNumber}`);
+    throw new Error(`Unexpected source page host or path in ${seriesSlug} chapter ${chapterNumber}`);
   }
-  if (!relativePath.startsWith(`ch_${chapterNumber}/`) || relativePath.includes('..') || !relativePath.toLowerCase().endsWith('.webp')) {
-    throw new Error(`Unexpected One Piece page key in chapter ${chapterNumber}`);
+  const chapterFolder = String(chapterNumber).replace(/\./g, '_');
+  if (!relativePath.startsWith(`ch_${chapterFolder}/`) || relativePath.includes('..') || !relativePath.toLowerCase().endsWith('.webp')) {
+    throw new Error(`Unexpected ${seriesSlug} page key in chapter ${chapterNumber}`);
   }
   return {
-    sourceKey: `manga/One Piece/${relativePath}`,
-    targetKey: `manga/one-piece-ai-4k-v1/${relativePath}`,
+    sourceKey: `manga/${sourceFolder}/${relativePath}`,
+    targetKey: `manga/${outputPrefix}/${relativePath}`,
   };
 }
 
@@ -96,8 +108,8 @@ async function mapLimit(items, concurrency, callback) {
 }
 
 const { data: series, error: seriesError } = await supabase
-  .from('series').select('id').eq('slug', 'one-piece').maybeSingle();
-if (seriesError || !series) throw new Error(`One Piece series lookup failed: ${seriesError?.message || 'not found'}`);
+  .from('series').select('id').eq('slug', seriesSlug).maybeSingle();
+if (seriesError || !series) throw new Error(`${seriesSlug} series lookup failed: ${seriesError?.message || 'not found'}`);
 
 const chapters = [];
 for (let offset = 0; ; offset += 1000) {
@@ -111,7 +123,7 @@ for (let offset = 0; ; offset += 1000) {
 
 const pages = chapters.flatMap((chapter) => {
   if (!Array.isArray(chapter.pages) || chapter.pages.length === 0) {
-    throw new Error(`Chapter ${chapter.number} has no source pages`);
+    throw new Error(`${seriesSlug} chapter ${chapter.number} has no source pages`);
   }
   return chapter.pages.map((sourceUrl) => ({
     chapterNumber: String(chapter.number),
@@ -119,12 +131,14 @@ const pages = chapters.flatMap((chapter) => {
   }));
 });
 const targets = new Set(pages.map((page) => page.targetKey));
-if (targets.size !== pages.length) throw new Error('Duplicate AI output keys found in One Piece chapter data');
+if (targets.size !== pages.length) throw new Error(`Duplicate AI output keys found in ${seriesSlug} chapter data`);
 
-const existing = await listKeys('manga/one-piece-ai-4k-v1/');
+const targetRoot = `manga/${outputPrefix}/`;
+const existing = await listKeys(targetRoot);
 const pending = pages.filter((page) => !existing.has(page.targetKey));
 console.log(JSON.stringify({
   mode: apply ? 'apply' : 'dry-run',
+  series: seriesSlug,
   chapters: chapters.length,
   pages: pages.length,
   alreadyUploaded: pages.length - pending.length,
@@ -186,18 +200,18 @@ try {
   }
 
   if (!limitPages) {
-    const uploaded = await listKeys('manga/one-piece-ai-4k-v1/');
+    const uploaded = await listKeys(targetRoot);
     const missing = pages.filter((page) => !uploaded.has(page.targetKey));
     if (missing.length) throw new Error(`R2 is missing ${missing.length} generated AI pages; manifest was not written`);
     const manifestPath = path.join(ROOT, 'src', 'lib', 'readerAi4kManifest.json');
     const manifest = JSON.parse(await fs.readFile(manifestPath, 'utf8'));
-    manifest['one-piece'] = Object.fromEntries(chapters.map((chapter) => [String(chapter.number), chapter.pages.length]));
+    manifest[seriesSlug] = Object.fromEntries(chapters.map((chapter) => [String(chapter.number), chapter.pages.length]));
     await fs.writeFile(
       manifestPath,
       `${JSON.stringify(manifest, null, 2)}\n`,
       'utf8',
     );
-    console.log(`All ${pages.length} AI pages verified. Chapter manifest written.`);
+    console.log(`All ${pages.length} ${seriesSlug} AI pages verified. Chapter manifest written.`);
   } else {
     console.log('Limited run complete; the full chapter manifest was left unchanged.');
   }

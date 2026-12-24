@@ -4,6 +4,7 @@ const SOURCE_HOST = 'pub-56389f4fc14f4af4b80a25136a28126e.r2.dev';
 const AI4K_SERIES = {
   'one-piece': { sourceTitle: 'One Piece', outputPrefix: 'one-piece-ai-4k-v1' },
   'jujutsu-kaisen': { sourceTitle: 'Jujutsu Kaisen', outputPrefix: 'jujutsu-kaisen-ai-4k-v1' },
+  'initial_d_126668ef': { sourceTitle: 'initial_d_126668ef', outputPrefix: 'initial-d-ai-4k-v1' },
 };
 
 export const AI4K_QUALITY_OPTION = {
@@ -24,8 +25,9 @@ export function getReaderAi4kUrls(slug, chapter) {
       const sourcePath = decodeURIComponent(url.pathname);
       const sourcePrefix = `/manga/${series.sourceTitle}/`;
       const relativePath = sourcePath.slice(sourcePrefix.length);
+      const chapterFolder = number.replace(/\./g, '_');
       if (url.protocol !== 'https:' || url.hostname !== SOURCE_HOST ||
-          !sourcePath.startsWith(sourcePrefix) || !relativePath.startsWith(`ch_${number}/`) ||
+          !sourcePath.startsWith(sourcePrefix) || !relativePath.startsWith(`ch_${chapterFolder}/`) ||
           relativePath.includes('..') || !relativePath.toLowerCase().endsWith('.webp')) return null;
       const encodedPath = relativePath.split('/').map(encodeURIComponent).join('/');
       return `${url.origin}/manga/${series.outputPrefix}/${encodedPath}`;
