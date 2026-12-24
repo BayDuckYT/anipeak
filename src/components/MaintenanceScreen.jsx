@@ -26,13 +26,15 @@ export default function MaintenanceScreen({ onAuthOpen }) {
           --holiday-line: rgba(190, 164, 255, .22);
           --holiday-lilac: #cbb6ff;
           --holiday-cyan: #8fe9ff;
-          position: relative;
+          position: fixed;
+          inset: 0;
+          box-sizing: border-box;
           isolation: isolate;
           display: grid;
-          min-height: 100vh;
-          min-height: 100dvh;
-          overflow-x: clip;
-          overflow-y: auto;
+          height: 100vh;
+          height: 100dvh;
+          min-height: 0;
+          overflow: hidden;
           place-items: center;
           padding: 112px 24px 78px;
           color: #f7f4ff;
@@ -51,20 +53,21 @@ export default function MaintenanceScreen({ onAuthOpen }) {
         .mp-holiday-logo { display: block; width: clamp(178px, 19vw, 255px); height: auto; filter: drop-shadow(0 0 19px rgba(160,111,255,.45)); }
         .mp-holiday-topnote { display: flex; align-items: center; gap: 9px; color: #ded5ef; font-size: 12px; font-weight: 700; letter-spacing: .14em; text-transform: uppercase; }
         .mp-holiday-topnote svg { color: var(--holiday-cyan); filter: drop-shadow(0 0 9px rgba(143,233,255,.7)); }
-        .mp-holiday-garland-photo { position: absolute; z-index: 2; top: 0; left: 0; width: 100%; height: clamp(145px, 20vh, 225px); background: linear-gradient(180deg, rgba(7,6,12,.08), rgba(7,6,12,.05) 45%, transparent), url('/seasonal/winter-garland.webp') center 38% / cover no-repeat; opacity: .92; filter: brightness(.98) saturate(1.1); mask-image: linear-gradient(to bottom, #000 0%, #000 66%, transparent 100%); pointer-events: none; }
-        .mp-holiday-light-wire { position: absolute; z-index: 3; top: 0; left: 0; width: 100%; height: clamp(112px, 15vh, 158px); overflow: visible; pointer-events: none; filter: drop-shadow(0 0 8px rgba(255,190,100,.48)); }
-        .mp-holiday-light-wire path { fill: none; stroke: rgba(246,216,174,.85); stroke-width: 2; vector-effect: non-scaling-stroke; }
-        .mp-holiday-light-wire .mp-holiday-light-drop { stroke: rgba(246,216,174,.76); stroke-width: 1.5; }
-        .mp-holiday-light-wire .mp-holiday-bulb { fill: #ffe0a1; stroke: #fff4d6; stroke-width: 1; filter: drop-shadow(0 0 9px #ffc56c); animation: mp-holiday-glint 2.1s ease-in-out infinite alternate; }
-        .mp-holiday-hanging { position: absolute; z-index: 4; top: 26px; height: auto; object-fit: contain; pointer-events: none; transform-origin: 50% 2%; filter: drop-shadow(0 13px 14px rgba(0,0,0,.38)) drop-shadow(0 0 12px rgba(255,111,99,.18)); }
-        .mp-holiday-bauble { left: clamp(300px, 27vw, 520px); width: clamp(122px, 9.4vw, 166px); animation: mp-holiday-swing-left 5.4s ease-in-out infinite alternate; }
-        .mp-holiday-bell { right: clamp(300px, 27vw, 520px); width: clamp(112px, 8.6vw, 154px); animation: mp-holiday-swing-right 6.1s ease-in-out infinite alternate; }
-        @keyframes mp-holiday-swing-left { from { transform: rotate(-5deg); } to { transform: rotate(5deg); } }
-        @keyframes mp-holiday-swing-right { from { transform: rotate(5deg); } to { transform: rotate(-5deg); } }
+        .mp-holiday-garland-overlay { position: absolute; z-index: 3; top: 0; right: 0; left: 0; height: clamp(112px, 23vh, 220px); overflow: hidden; pointer-events: none; mask-image: linear-gradient(to bottom, #000 0%, #000 72%, transparent 100%); }
+        .mp-holiday-garland-piece { position: absolute; top: -2px; width: 34vw; max-width: 720px; height: auto; filter: drop-shadow(0 10px 16px rgba(0,0,0,.4)) drop-shadow(0 0 14px rgba(255,180,78,.13)); animation: mp-holiday-garland-glow 5s ease-in-out infinite; }
+        .mp-holiday-garland-piece-left { left: -1%; }
+        .mp-holiday-garland-piece-center { left: 32.5%; transform: scaleX(-1); animation-delay: -1.6s; }
+        .mp-holiday-garland-piece-right { left: 66%; animation-delay: -3.2s; }
+        @keyframes mp-holiday-garland-glow { 0%,100% { filter: brightness(1) drop-shadow(0 10px 16px rgba(0,0,0,.4)) drop-shadow(0 0 14px rgba(255,180,78,.13)); } 50% { filter: brightness(1.08) drop-shadow(0 10px 16px rgba(0,0,0,.4)) drop-shadow(0 0 25px rgba(255,194,94,.27)); } }
         @keyframes mp-holiday-glint { 50% { opacity: .48; transform: scale(.78); } }
-        .mp-holiday-corner-photo { position: absolute; z-index: 1; bottom: -20px; width: clamp(250px, 25vw, 400px); height: clamp(170px, 27vh, 300px); object-fit: cover; opacity: .69; filter: brightness(.68) saturate(.92) contrast(1.04); mask-image: linear-gradient(to top, #000 15%, rgba(0,0,0,.84) 60%, transparent 100%); pointer-events: none; }
-        .mp-holiday-corner-left { left: -20px; object-position: left center; mask-image: linear-gradient(to top, #000 8%, rgba(0,0,0,.82) 55%, transparent 100%), linear-gradient(to right, #000 65%, transparent 100%); mask-composite: intersect; }
-        .mp-holiday-corner-right { right: -20px; object-position: right center; mask-image: linear-gradient(to top, #000 8%, rgba(0,0,0,.82) 55%, transparent 100%), linear-gradient(to left, #000 65%, transparent 100%); mask-composite: intersect; }
+        .mp-holiday-hanging { position: absolute; z-index: 2; top: clamp(65px, 9vh, 104px); width: clamp(118px, 13vw, 205px); height: clamp(148px, 25vh, 230px); object-fit: contain; opacity: .88; filter: drop-shadow(0 10px 20px rgba(0,0,0,.42)) drop-shadow(0 0 13px rgba(255,100,90,.18)); pointer-events: none; animation: mp-holiday-hanging-sway 7s ease-in-out infinite; transform-origin: 50% 0; }
+        .mp-holiday-hanging-left { left: clamp(12px, 4vw, 58px); }
+        .mp-holiday-hanging-right { right: clamp(12px, 4vw, 58px); animation-delay: -3.5s; }
+        @keyframes mp-holiday-hanging-sway { 0%,100% { transform: rotate(-2deg) translateY(0); } 50% { transform: rotate(2deg) translateY(5px); } }
+        .mp-holiday-corner-art { position: absolute; z-index: 1; bottom: -38px; width: clamp(210px, 24vw, 360px); height: clamp(190px, 33vh, 340px); object-fit: contain; opacity: .84; filter: drop-shadow(0 0 22px rgba(255,166,64,.16)); pointer-events: none; animation: mp-holiday-corner-glow 6s ease-in-out infinite; }
+        .mp-holiday-corner-left { left: -56px; transform: rotate(180deg); }
+        .mp-holiday-corner-right { right: -56px; transform: scaleY(-1); animation-delay: -3s; }
+        @keyframes mp-holiday-corner-glow { 50% { opacity: 1; filter: brightness(1.08) drop-shadow(0 0 30px rgba(255,173,72,.28)); } }
         .mp-holiday-content { position: relative; z-index: 2; width: min(100%, 700px); margin: auto; text-align: center; }
         .mp-holiday-status { display: inline-flex; align-items: center; gap: 9px; padding: 9px 14px; border: 1px solid rgba(191,164,255,.3); border-radius: 999px; background: rgba(16,12,28,.66); box-shadow: 0 0 30px rgba(135,87,213,.16), inset 0 1px rgba(255,255,255,.06); color: #e5dafa; font-size: 11px; font-weight: 800; letter-spacing: .14em; text-transform: uppercase; backdrop-filter: blur(15px); }
         .mp-holiday-status svg { color: var(--holiday-cyan); }
@@ -91,13 +94,18 @@ export default function MaintenanceScreen({ onAuthOpen }) {
           .mp-holiday-top { padding: 17px 18px; }
           .mp-holiday-logo { width: 166px; }
           .mp-holiday-topnote { display: none; }
-          .mp-holiday-garland-photo { height: 112px; background-position: center 38%; }
           .mp-holiday-cover-wall { inset: -5% -28%; }
-          .mp-holiday-light-wire { height: 86px; }
-          .mp-holiday-hanging { top: 48px; }
-          .mp-holiday-bauble { left: auto; right: 8px; width: 66px; }
-          .mp-holiday-bell { display: none; }
-          .mp-holiday-corner-photo { width: 170px; height: 150px; opacity: .46; }
+          .mp-holiday-garland-overlay { height: 112px; }
+          .mp-holiday-garland-piece { top: 0; width: 39vw; }
+          .mp-holiday-garland-piece-left { left: -7%; }
+          .mp-holiday-garland-piece-center { left: 29%; }
+          .mp-holiday-garland-piece-right { left: 65%; }
+          .mp-holiday-hanging { top: 66px; width: 83px; height: 118px; opacity: .65; }
+          .mp-holiday-hanging-left { left: -7px; }
+          .mp-holiday-hanging-right { right: -7px; }
+          .mp-holiday-corner-art { width: 150px; height: 170px; opacity: .6; bottom: -28px; }
+          .mp-holiday-corner-left { left: -42px; }
+          .mp-holiday-corner-right { right: -42px; }
           .mp-holiday-content { margin-top: 13px; }
           .mp-holiday-title { margin-top: 19px; font-size: clamp(40px, 11vw, 62px); }
           .mp-holiday-lead { font-size: 14px; }
@@ -130,18 +138,15 @@ export default function MaintenanceScreen({ onAuthOpen }) {
         ))}
       </div>
 
-      <div className="mp-holiday-garland-photo" aria-hidden="true" />
-      <svg className="mp-holiday-light-wire" viewBox="0 0 1440 160" preserveAspectRatio="none" aria-hidden="true">
-        <path d="M0 8 C205 104 403 8 620 42 S1050 107 1440 10" />
-        {[80, 210, 345, 485, 630, 790, 950, 1095, 1235, 1370].map((x, index) => {
-          const y = x < 620 ? 8 + (x / 620) * (42 - 8) + 19 * Math.sin((x / 620) * Math.PI) : 42 + ((x - 620) / 820) * (10 - 42) + 18 * Math.sin(((x - 620) / 820) * Math.PI);
-          return <g key={x}><path className="mp-holiday-light-drop" d={`M${x} ${y} v20`} /><circle className="mp-holiday-bulb" style={{ animationDelay: `${index * 0.17}s` }} cx={x} cy={y + 24} r="5" /></g>;
-        })}
-      </svg>
-      <img className="mp-holiday-hanging mp-holiday-bauble" src="/seasonal/red-hanging-bauble.webp" alt="" aria-hidden="true" />
-      <img className="mp-holiday-hanging mp-holiday-bell" src="/seasonal/hanging-bell.webp" alt="" aria-hidden="true" />
-      <img className="mp-holiday-corner-photo mp-holiday-corner-left" src="/seasonal/stockings-mantel.webp" alt="" aria-hidden="true" />
-      <img className="mp-holiday-corner-photo mp-holiday-corner-right" src="/seasonal/stockings.jpg" alt="" aria-hidden="true" />
+      <div className="mp-holiday-garland-overlay" aria-hidden="true">
+        <img className="mp-holiday-garland-piece mp-holiday-garland-piece-left" src="/seasonal/noel-garland-overlay.webp" alt="" />
+        <img className="mp-holiday-garland-piece mp-holiday-garland-piece-center" src="/seasonal/noel-garland-overlay.webp" alt="" />
+        <img className="mp-holiday-garland-piece mp-holiday-garland-piece-right" src="/seasonal/noel-garland-overlay.webp" alt="" />
+      </div>
+      <img className="mp-holiday-hanging mp-holiday-hanging-left" src="/seasonal/noel-red-baubles.png" alt="" aria-hidden="true" />
+      <img className="mp-holiday-hanging mp-holiday-hanging-right" src="/seasonal/noel-red-baubles.png" alt="" aria-hidden="true" />
+      <img className="mp-holiday-corner-art mp-holiday-corner-left" src="/seasonal/noel-spruce-corner.png" alt="" aria-hidden="true" />
+      <img className="mp-holiday-corner-art mp-holiday-corner-right" src="/seasonal/noel-gold-corner.png" alt="" aria-hidden="true" />
 
       <header className="mp-holiday-top">
         <motion.img {...reveal()} className="mp-holiday-logo" src="/mahorapeaklogov2.webp" alt="MahoraPeak" />
