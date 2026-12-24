@@ -23,6 +23,16 @@ import { getChapterNeighbors, parseChapterSlug } from '../lib/readerUtils.js';
 import { READER_QUALITY_OPTIONS, normalizeReaderQuality, readerQualityFilter } from '../lib/readerImageQuality.js';
 import { getReaderAi4kUrls, normalizeSampleQuality, AI4K_QUALITY_OPTION } from '../lib/readerSampleQuality.js';
 
+const retryR2ImageUrl = (url, attempt) => {
+  if (!url || attempt < 1) return url;
+  try {
+    const next = new URL(url);
+    if (!next.hostname.endsWith('.r2.dev')) return url;
+    next.searchParams.set('mp-retry', String(attempt));
+    return next.toString();
+  } catch { return url; }
+};
+
 function ReaderQualityFilters() {
   return <svg className="reader-quality-filters" aria-hidden="true" focusable="false">
     <defs>
@@ -92,7 +102,7 @@ function ReaderImage({ src, fallbackSrc, idx, quality, sampleColorBoost = false,
       ) : (
         <>
           {usingFallback && loaded && <small className="reader-quality-fallback" role="status">4K yüklenemedi, orijinal gösteriliyor.</small>}
-          <img key={`${attempt}-${usingFallback}`} src={usingFallback ? fallbackSrc : src} alt={`Sayfa ${idx + 1}`} draggable="false" onDragStart={event => event.preventDefault()} onContextMenu={event => event.preventDefault()}
+          <img key={`${attempt}-${usingFallback}`} src={retryR2ImageUrl(usingFallback ? fallbackSrc : src, attempt)} alt={`Sayfa ${idx + 1}`} draggable="false" onDragStart={event => event.preventDefault()} onContextMenu={event => event.preventDefault()}
             style={{ filter: sampleColorBoost ? 'saturate(1.12) contrast(1.04)' : readerQualityFilter(quality) }}
             onError={handleError} onLoad={() => setLoaded(true)}
             loading={idx < 2 ? 'eager' : 'lazy'} fetchPriority={idx < 2 ? 'high' : 'auto'}

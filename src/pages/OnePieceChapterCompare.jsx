@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowLeft, ArrowRight, BookOpen, Check, MoveHorizontal, Sparkles } from 'lucide-react';
 import { useApp } from '../context/AppContext.jsx';
@@ -10,6 +10,15 @@ import Loader from '../components/Loader.jsx';
 import './one-piece-chapter-compare.css';
 
 const clamp = value => Math.min(100, Math.max(0, value));
+const retryUrl = (url, attempt) => {
+  if (!attempt) return url;
+  try {
+    const next = new URL(url);
+    if (!next.hostname.endsWith('.r2.dev')) return url;
+    next.searchParams.set('mp-retry', String(attempt));
+    return next.toString();
+  } catch { return url; }
+};
 
 export default function OnePieceChapterCompare() {
   const { sortedSeries = [], loading: catalogLoading } = useApp();
@@ -22,8 +31,29 @@ export default function OnePieceChapterCompare() {
   const [position, setPosition] = useState(50);
   const [aiErrors, setAiErrors] = useState({});
   const [originalErrors, setOriginalErrors] = useState({});
+  const [imageRetries, setImageRetries] = useState({});
+  const retryTimers = useRef({});
   const aiPages = useMemo(() => chapter ? getReaderAi4kUrls('one-piece', chapter) : null, [chapter]);
   const canReadPremium = Boolean(isPremium || user?.premium || user?.is_elite);
+
+  useEffect(() => () => {
+    Object.values(retryTimers.current).forEach(timer => window.clearTimeout(timer));
+  }, []);
+
+  const handleImageError = (type, index) => {
+    const key = `${type}-${index}`;
+    const attempt = imageRetries[key] || 0;
+    if (attempt < 2) {
+      if (retryTimers.current[key]) return;
+      retryTimers.current[key] = window.setTimeout(() => {
+        delete retryTimers.current[key];
+        setImageRetries(current => ({ ...current, [key]: attempt + 1 }));
+      }, 450 * (attempt + 1));
+      return;
+    }
+    if (type === 'ai') setAiErrors(current => ({ ...current, [index]: true }));
+    else setOriginalErrors(current => ({ ...current, [index]: true }));
+  };
 
   useSEO({
     title: 'One Piece Bölüm 1 · Orijinal ve 4K AI Karşılaştırması',
@@ -138,13 +168,13 @@ export default function OnePieceChapterCompare() {
                     if (event.currentTarget.hasPointerCapture(event.pointerId)) event.currentTarget.releasePointerCapture(event.pointerId);
                   }}>
                   <img className={`opcd-original-img ${mode === 'ai4k' && enhanced && !aiFailed ? 'is-covered' : ''}`}
-                    src={source} alt={`One Piece bölüm 1, sayfa ${index + 1} orijinal`} loading={index < 2 ? 'eager' : 'lazy'}
+                    src={retryUrl(source, imageRetries[`original-${index}`] || 0)} alt={`One Piece bölüm 1, sayfa ${index + 1} orijinal`} loading={index < 2 ? 'eager' : 'lazy'}
                     fetchPriority={index < 2 ? 'high' : 'auto'} decoding="async" draggable="false" referrerPolicy="no-referrer"
-                    onError={() => setOriginalErrors(current => ({ ...current, [index]: true }))}/>
+                    onError={() => handleImageError('original', index)}/>
                   {enhanced && !aiFailed && mode !== 'original' && <div className="opcd-ai-layer"
                     style={mode === 'compare' ? { clipPath: `inset(0 0 0 ${position}%)` } : undefined} aria-hidden="true">
-                    <img src={enhanced} alt="" loading={index < 2 ? 'eager' : 'lazy'} decoding="async" draggable="false"
-                      referrerPolicy="no-referrer" onError={() => setAiErrors(current => ({ ...current, [index]: true }))}/>
+                    <img src={retryUrl(enhanced, imageRetries[`ai-${index}`] || 0)} alt="" loading={index < 2 ? 'eager' : 'lazy'} decoding="async" draggable="false"
+                      referrerPolicy="no-referrer" onError={() => handleImageError('ai', index)}/>
                   </div>}
                   {mode === 'compare' && enhanced && !aiFailed && <>
                     <div className="opcd-frame-labels" aria-hidden="true"><span>Orijinal</span><span>4K AI</span></div>
