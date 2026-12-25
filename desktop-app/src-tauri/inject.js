@@ -194,7 +194,9 @@
         const match = chapterMatch();
         const button = event.target.closest('button');
         try {
-          const pages = [...document.querySelectorAll('img[alt^="Page "]')].map(image => image.currentSrc || image.src).filter(Boolean);
+          const pages = [...document.querySelectorAll('img[alt^="Sayfa "], img[alt^="Page "]')]
+            .map(image => image.currentSrc || image.src)
+            .filter(Boolean);
           if (!match || !pages.length) throw new Error('Bölüm sayfaları henüz yüklenmedi.');
           button.disabled = true; button.textContent = 'İndiriliyor…';
           const seriesTitle = document.querySelector('h1')?.textContent?.trim() || document.title.split(' - ')[0] || match[1];
