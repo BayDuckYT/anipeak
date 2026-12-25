@@ -6,6 +6,7 @@
   <meta name="theme-color" content="#090711" />
   <title>Çevrimdışı · MahoraPeak Desktop</title>
   <link rel="stylesheet" href="./offline-home.css" />
+  <link rel="stylesheet" href="./offline-home-enhancements.css" />
 </head>
 <body>
   <header class="offline-topbar" data-tauri-drag-region>
@@ -31,6 +32,12 @@
       <div class="library-copy"><span class="card-kicker">BU CİHAZDA SAKLANANLAR</span><strong id="chapter-total">Kütüphane kontrol ediliyor…</strong><small id="library-summary">İndirdiğin bölümler internet olmadan da açılır.</small></div>
       <div class="library-storage"><span>Kullanılan alan</span><strong id="storage-total">—</strong></div>
       <button class="card-arrow" id="card-library" aria-label="Kütüphaneyi aç">→</button>
+    </section>
+
+    <section class="offline-recents" aria-labelledby="recent-title">
+      <div class="recents-heading"><div><p class="eyebrow">KALDIĞIN YER</p><h2 id="recent-title">Son indirilenler</h2><p>En son kaydettiğin bölümleri tek dokunuşla aç.</p></div><button id="view-library" type="button">Kütüphanenin tamamı <span>→</span></button></div>
+      <div id="recent-chapters" class="recent-chapters" aria-live="polite"></div>
+      <p id="recent-empty" class="recent-empty" hidden>Henüz çevrimdışı bölümün yok. İnternet gelince bir bölümü indir, buradan hemen devam et.</p>
     </section>
 
     <section class="offline-tips">

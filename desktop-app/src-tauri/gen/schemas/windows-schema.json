@@ -225,6 +225,12 @@
           "markdownDescription": "Enables the open_home command without any pre-configured scope."
         },
         {
+          "description": "Enables the open_offline_chapter command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-open-offline-chapter",
+          "markdownDescription": "Enables the open_offline_chapter command without any pre-configured scope."
+        },
+        {
           "description": "Enables the open_offline_home command without any pre-configured scope.",
           "type": "string",
           "const": "allow-open-offline-home",
@@ -331,6 +337,12 @@
           "type": "string",
           "const": "deny-open-home",
           "markdownDescription": "Denies the open_home command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the open_offline_chapter command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-open-offline-chapter",
+          "markdownDescription": "Denies the open_offline_chapter command without any pre-configured scope."
         },
         {
           "description": "Denies the open_offline_home command without any pre-configured scope.",

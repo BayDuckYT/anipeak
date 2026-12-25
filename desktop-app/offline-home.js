@@ -2,6 +2,7 @@ const api = window.__TAURI__?.core;
 const $ = (selector) => document.querySelector(selector);
 let checkRunning = false;
 let returnedOnline = false;
+let recentSignature = null;
 
 async function invoke(command) {
   if (!api?.invoke) throw new Error('Masaüstü uygulama bağlantısı kullanılamıyor.');
@@ -20,6 +21,7 @@ async function refreshLibrarySummary() {
   try {
     const chapters = await invoke('list_offline_chapters');
     const bytes = chapters.reduce((total, chapter) => total + chapter.bytes, 0);
+    renderRecentChapters(chapters);
     $('#chapter-total').textContent = `${chapters.length} bölüm indirildi`;
     $('#storage-total').textContent = formatBytes(bytes);
     $('#library-summary').textContent = chapters.length
@@ -28,6 +30,49 @@ async function refreshLibrarySummary() {
   } catch {
     $('#chapter-total').textContent = 'Kütüphane şu an açılamadı';
     $('#library-summary').textContent = 'Biraz sonra yeniden deneyebilirsin.';
+  }
+}
+
+function renderRecentChapters(chapters) {
+  const list = $('#recent-chapters');
+  const recent = [...chapters]
+    .sort((a, b) => new Date(b.downloadedAt).getTime() - new Date(a.downloadedAt).getTime())
+    .slice(0, 3);
+  const signature = recent.map(chapter => `${chapter.id}:${chapter.downloadedAt}:${chapter.bytes}`).join('|');
+  if (signature === recentSignature) return;
+  recentSignature = signature;
+  list.replaceChildren();
+  $('#recent-empty').hidden = recent.length > 0;
+
+  for (const chapter of recent) {
+    const card = document.createElement('button');
+    card.type = 'button';
+    card.className = 'recent-chapter';
+    card.setAttribute('aria-label', `${chapter.seriesTitle}, bölüm ${chapter.chapterNumber} çevrimdışı oku`);
+
+    const cover = document.createElement('img');
+    cover.src = `http://offline.localhost/${chapter.id}/page-0001.img`;
+    cover.alt = '';
+    cover.loading = 'lazy';
+    cover.onerror = () => { cover.remove(); card.classList.add('cover-missing'); };
+
+    const copy = document.createElement('span');
+    copy.className = 'recent-copy';
+    const series = document.createElement('strong');
+    series.textContent = chapter.seriesTitle;
+    const detail = document.createElement('small');
+    detail.textContent = `Bölüm ${chapter.chapterNumber} · ${chapter.pages} sayfa`;
+    const date = document.createElement('em');
+    date.textContent = new Date(chapter.downloadedAt).toLocaleDateString('tr-TR', { day: 'numeric', month: 'short' });
+    copy.append(series, detail, date);
+
+    const arrow = document.createElement('span');
+    arrow.className = 'recent-arrow';
+    arrow.setAttribute('aria-hidden', 'true');
+    arrow.textContent = '→';
+    card.append(cover, copy, arrow);
+    card.addEventListener('click', () => invoke('open_offline_chapter', { id: chapter.id }));
+    list.append(card);
   }
 }
 
@@ -58,6 +103,7 @@ async function checkConnection({ manual = false } = {}) {
 
 $('#open-library').addEventListener('click', () => invoke('open_offline_library'));
 $('#card-library').addEventListener('click', () => invoke('open_offline_library'));
+$('#view-library').addEventListener('click', () => invoke('open_offline_library'));
 $('#retry').addEventListener('click', () => checkConnection({ manual: true }));
 $('#home').addEventListener('click', () => checkConnection({ manual: true }));
 document.querySelectorAll('[data-window]').forEach((button) => button.addEventListener('click', () => {

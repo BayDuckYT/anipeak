@@ -348,6 +348,20 @@ fn open_offline_library(window: tauri::WebviewWindow) -> Result<(), String> {
 }
 
 #[tauri::command]
+fn open_offline_chapter(window: tauri::WebviewWindow, id: String) -> Result<(), String> {
+    if !safe_id(&id) {
+        return Err("Bölüm kimliği geçersiz.".into());
+    }
+    window
+        .navigate(
+            format!("http://tauri.localhost/offline.html?chapter={id}")
+                .parse()
+                .map_err(|e: url::ParseError| e.to_string())?,
+        )
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
 fn toggle_fullscreen(window: tauri::WebviewWindow) -> Result<bool, String> {
     let enabled = !window.is_fullscreen().map_err(|e| e.to_string())?;
     window.set_fullscreen(enabled).map_err(|e| e.to_string())?;
@@ -472,6 +486,7 @@ fn main() {
             check_site_available,
             open_offline_home,
             open_offline_library,
+            open_offline_chapter,
             toggle_fullscreen,
             window_minimize,
             window_toggle_maximize,

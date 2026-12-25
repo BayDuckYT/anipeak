@@ -4,6 +4,7 @@ const esc = value => String(value ?? '').replace(/[&<>"']/g, char => ({ '&': '&a
 const chapterOrder = new Intl.Collator('tr', { numeric: true, sensitivity: 'base' });
 let allChapters = [];
 let activeSeriesKey = null;
+let sortMode = 'recent';
 
 function toast(message) {
   const node = document.createElement('div');
@@ -32,10 +33,15 @@ function groupChapters(chapters = allChapters) {
     const series = groups.get(key) || { key, title: chapter.seriesTitle, chapters: [], bytes: 0, pages: 0 };
     series.chapters.push(chapter); series.bytes += chapter.bytes; series.pages += chapter.pages; groups.set(key, series);
   }
-  return [...groups.values()].map(series => ({
-    ...series,
-    chapters: series.chapters.sort((a, b) => chapterOrder.compare(a.chapterNumber, b.chapterNumber)),
-  })).sort((a, b) => chapterOrder.compare(a.title, b.title));
+  return [...groups.values()].map(series => {
+    const latestChapter = [...series.chapters].sort((a, b) => new Date(b.downloadedAt) - new Date(a.downloadedAt))[0];
+    return {
+      ...series,
+      latestChapter,
+      latestDownload: new Date(latestChapter?.downloadedAt || 0).getTime(),
+      chapters: series.chapters.sort((a, b) => chapterOrder.compare(a.chapterNumber, b.chapterNumber)),
+    };
+  });
 }
 
 function chapterMatchesSearch(chapter, query) {
@@ -85,7 +91,12 @@ function openSeries(key) {
 
 function renderLibrary() {
   const search = $('#series-search').value;
-  const seriesList = groupChapters().map(series => ({
+  const seriesList = groupChapters().sort((a, b) => {
+    if (sortMode === 'title') return chapterOrder.compare(a.title, b.title);
+    if (sortMode === 'chapters') return b.chapters.length - a.chapters.length || chapterOrder.compare(a.title, b.title);
+    if (sortMode === 'size') return b.bytes - a.bytes || chapterOrder.compare(a.title, b.title);
+    return b.latestDownload - a.latestDownload || chapterOrder.compare(a.title, b.title);
+  }).map(series => ({
     ...series,
     chapters: series.chapters.filter(chapter => chapterMatchesSearch(chapter, search)),
   })).filter(series => series.chapters.length);
@@ -99,6 +110,12 @@ function renderLibrary() {
     const card = document.createElement('button'); card.type = 'button'; card.className = 'series-card';
     card.setAttribute('aria-label', `${series.title}, ${series.chapters.length} indirilen bölüm`);
     card.innerHTML = `<span class="series-card-poster"><span>MAHORAPEAK<br>OFFLINE ARCHIVE</span><strong>${esc(initials(series.title))}</strong><i></i></span><span class="series-card-info"><span class="series-card-label">SERİ KÜTÜPHANESİ</span><strong class="series-card-title">${esc(series.title)}</strong><span class="series-card-meta">${series.chapters.length} indirilen bölüm · ${formatBytes(series.bytes)}</span><span class="series-card-latest">Bölüm ${esc(last.chapterNumber)} hazır</span></span><span class="series-card-range">${esc(first.chapterNumber)} — ${esc(last.chapterNumber)} <b>›</b></span>`;
+    const cover = document.createElement('img');
+    cover.src = `http://offline.localhost/${series.latestChapter.id}/page-0001.img`;
+    cover.alt = '';
+    cover.loading = 'lazy';
+    cover.onerror = () => cover.remove();
+    card.querySelector('.series-card-poster').prepend(cover);
     card.onclick = () => openSeries(series.key);
     list.append(card);
   }
@@ -120,7 +137,14 @@ function renderLibrary() {
 }
 
 async function load() {
-  try { allChapters = await invoke('list_offline_chapters'); renderLibrary(); }
+  try {
+    allChapters = await invoke('list_offline_chapters');
+    renderLibrary();
+    const requestedId = new URLSearchParams(location.search).get('chapter');
+    const requestedChapter = allChapters.find(chapter => chapter.id === requestedId);
+    if (requestedChapter) await openChapter(requestedChapter);
+    else if (requestedId) toast('Bu bölüm çevrimdışı kütüphanede bulunamadı.');
+  }
   catch (error) { $('#notice').hidden = false; $('#notice').textContent = String(error); $('#series-count').textContent = 'Kütüphane açılamadı'; }
 }
 
@@ -148,6 +172,7 @@ async function openChapter(chapter) {
 }
 
 $('#series-search').addEventListener('input', renderLibrary);
+$('#series-sort').addEventListener('change', event => { sortMode = event.target.value; renderLibrary(); });
 $('#series-back').onclick = () => { activeSeriesKey = null; setCollectionMode(true); window.scrollTo({ top: 0, behavior: 'smooth' }); };
 $('#close-reader').onclick = () => { $('#reader').hidden = true; document.body.style.overflow = ''; };
 $('#home').onclick = () => invoke('open_site');

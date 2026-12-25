@@ -19,4 +19,6 @@ The installer is written under `src-tauri/target/release/bundle/nsis/`. Building
 
 Offline chapters are stored in the app's OS-managed app-data directory. Downloads are limited to the site's public R2 image host and are capped at 500 MB per chapter.
 
+When the site is unavailable, the offline home screen shows the latest downloaded chapters with local page previews and one-click resume. The offline library supports searching and sorting by recent download, series title, chapter count, or storage size.
+
 The live site security policy must include the Tauri IPC endpoints for the native download button to work. The corresponding `connect-src` additions are in the root site's `index.html` and `public/_headers`; deploy those site changes before using chapter downloads from the hosted site.

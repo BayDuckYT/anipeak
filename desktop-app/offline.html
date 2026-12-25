@@ -8,6 +8,7 @@
   <link rel="stylesheet" href="./offline.css" />
   <link rel="stylesheet" href="./offline-frame.css" />
   <link rel="stylesheet" href="./offline-series.css" />
+  <link rel="stylesheet" href="./offline-library-enhancements.css" />
 </head>
 <body>
   <header class="topbar" data-tauri-drag-region>
@@ -23,7 +24,7 @@
       <div><p class="eyebrow">SANA ÖZEL KÜTÜPHANE</p><h1>İndirilen Bölümler</h1><p class="subtitle">Kaydettiğin bölümler internet olmadan da burada.</p></div>
       <div class="storage-card"><span>Bu cihazda kullanılan alan</span><strong id="storage">Hesaplanıyor…</strong></div>
     </div>
-    <div class="library-toolbar"><label class="library-search"><span>⌕</span><input id="series-search" type="search" placeholder="İndirdiğin serilerde ara…" autocomplete="off" /></label><span id="series-count" class="series-count">Kütüphane yükleniyor…</span></div>
+    <div class="library-toolbar"><label class="library-search"><span>⌕</span><input id="series-search" type="search" placeholder="İndirdiğin serilerde ara…" autocomplete="off" /></label><label class="sort-control"><span>Sırala</span><select id="series-sort" aria-label="Serileri sırala"><option value="recent">Son indirilen</option><option value="title">Seri adı</option><option value="chapters">Bölüm sayısı</option><option value="size">Kapladığı alan</option></select></label><span id="series-count" class="series-count">Kütüphane yükleniyor…</span></div>
     <div id="notice" class="notice" hidden></div>
     <section id="chapter-list" class="series-list" aria-live="polite"></section>
     <section id="series-view" class="series-view" hidden>
