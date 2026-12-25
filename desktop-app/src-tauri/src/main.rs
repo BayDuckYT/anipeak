@@ -479,7 +479,9 @@ fn main() {
             window_start_dragging
         ])
         .setup(|app| {
-            let url = WebviewUrl::App("offline-home.html".into());
+            let url = WebviewUrl::External(
+                SITE.parse().expect("valid MahoraPeak site URL"),
+            );
             WebviewWindowBuilder::new(app, "main", url)
                 .title("MahoraPeak Desktop")
                 .inner_size(1440.0, 900.0)

@@ -1,6 +1,6 @@
 # MahoraPeak Desktop
 
-Windows desktop shell for the live MahoraPeak site, with a bundled offline library and chapter reader.
+Windows desktop shell for the live MahoraPeak site, with a bundled offline library and chapter reader. The app opens the live site directly; if the site is unreachable, it falls back to the offline home screen.
 
 ## Development
 
