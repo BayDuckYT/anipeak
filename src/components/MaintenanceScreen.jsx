@@ -149,7 +149,7 @@ export default function MaintenanceScreen({ onAuthOpen }) {
       <img className="mp-holiday-corner-art mp-holiday-corner-right" src="/seasonal/noel-gold-corner.png" alt="" aria-hidden="true" />
 
       <header className="mp-holiday-top">
-        <motion.img {...reveal()} className="mp-holiday-logo" src="/mahorapeaklogov2.webp" alt="MahoraPeak" />
+        <motion.img {...reveal()} className="mp-holiday-logo" src="/mahorapeak-noel-wordmark.webp?v=1" alt="MahoraPeak" />
         <motion.div {...reveal(0.08)} className="mp-holiday-topnote"><Sparkles size={15} /> MahoraPeak’te kış güncellemesi</motion.div>
       </header>
 

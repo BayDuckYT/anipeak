@@ -375,9 +375,9 @@ export default function AuthPage() {
           className="relative z-20"
         >
           <img
-            src="/mahorapeaklogov2.webp"
+            src="/mahorapeak-noel-wordmark.webp?v=1"
             alt="MahoraPeak Logo"
-            className="h-28 md:h-36 w-auto object-contain cursor-pointer"
+            className="w-64 sm:w-72 md:w-80 h-auto max-h-28 object-contain cursor-pointer"
             style={{ filter: 'drop-shadow(0 0 18px rgba(168,85,247,0.75))' }}
             onClick={() => navigate('/')}
           />

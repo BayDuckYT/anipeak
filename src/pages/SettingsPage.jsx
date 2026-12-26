@@ -604,7 +604,7 @@ export default function SettingsPage() {
                         <div className="relative group">
                           <div className="w-28 h-28 sm:w-32 sm:h-32 rounded-3xl overflow-hidden border-4 border-[#0b071e] bg-black shadow-2xl relative">
                             <img
-                              src={user?.avatar_url || 'https://wsrv.nl/?url=https://mahorapeak.com.tr/mahorapeaklogov2.png'}
+                              src={user?.avatar_url || '/mahorapeak-noel-emblem.webp?v=1'}
                               alt="Avatar"
                               className="w-full h-full object-cover"
                             />

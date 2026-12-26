@@ -23,12 +23,12 @@ export default function Footer() {
           <div className="col-span-2 md:col-span-1 flex flex-col gap-3">
             <Link to="/" aria-label="Ana Sayfa" className="w-fit">
               <img
-                src="https://wsrv.nl/?url=https://mahorapeak.com.tr/mahorapeaklogov2.png&w=450&output=webp&q=95"
+                src="/mahorapeak-noel-wordmark.webp?v=1"
                 alt="MahoraPeak"
-                width="220"
-                height="90"
+                width="480"
+                height="160"
                 loading="lazy"
-                className="h-20 sm:h-24 w-auto object-contain scale-110 sm:scale-120 origin-left drop-shadow-[0_0_20px_rgba(168,85,247,0.55)]"
+                className="h-14 sm:h-16 w-auto max-w-[210px] object-contain origin-left drop-shadow-[0_0_16px_rgba(168,85,247,0.48)]"
               />
             </Link>
             <p className="text-slate-400 text-sm leading-relaxed max-w-xs">

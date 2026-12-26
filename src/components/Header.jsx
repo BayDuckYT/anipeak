@@ -170,20 +170,21 @@ export default function Header({ onAuthOpen }) {
           className="flex items-center group flex-shrink-0 relative mr-1 sm:mr-4 md:mr-8"
           aria-label="Ana Sayfa"
         >
-          <div className="relative flex items-center">
-            <img 
-              src="https://wsrv.nl/?url=https://mahorapeak.com.tr/mahorapeaklogov2.png&w=500&output=webp&q=95" 
-              alt="MahoraPeak Logo" 
-              width="240"
-              height="80"
+          <picture className="relative flex items-center">
+            <source media="(max-width: 639px)" srcSet="/mahorapeak-noel-emblem.webp?v=1" />
+            <img
+              src="/mahorapeak-noel-wordmark.webp?v=1"
+              alt="MahoraPeak"
+              width="480"
+              height="160"
               loading="eager"
-              className={`w-auto object-contain transition-all duration-300 origin-left drop-shadow-[0_0_20px_rgba(239,68,68,0.55)] group-hover:drop-shadow-[0_0_30px_rgba(239,68,68,0.85)] ${
+              className={`w-auto object-contain transition-all duration-300 origin-left drop-shadow-[0_0_16px_rgba(168,85,247,0.45)] group-hover:drop-shadow-[0_0_24px_rgba(192,132,252,0.72)] ${
                 scrolled
-                  ? 'h-9 max-w-[112px] sm:h-14 sm:max-w-none md:h-16 scale-100 sm:scale-110 md:scale-120'
-                  : 'h-9 max-w-[112px] sm:h-20 sm:max-w-none md:h-22 scale-100 sm:scale-125 md:scale-[1.38]'
+                  ? 'h-9 max-w-[112px] sm:h-12 sm:max-w-[180px] md:h-14 md:max-w-[210px]'
+                  : 'h-9 max-w-[112px] sm:h-14 sm:max-w-[190px] md:h-16 md:max-w-[240px]'
               }`}
             />
-          </div>
+          </picture>
         </Link>
 
         {/* Center: Desktop Navigation with Icons, Generous Spacing & Glowing Active Underline */}
