@@ -124,7 +124,7 @@ fn safe_id(id: &str) -> bool {
 }
 
 fn safe_image_url(raw: &str) -> Result<url::Url, String> {
-    let url =
+    let mut url =
         url::Url::parse(raw).map_err(|_| "Bölümde geçersiz görsel adresi var.".to_string())?;
     if url.scheme() != "https"
         || url.host_str() != Some(R2_HOST)
@@ -135,7 +135,68 @@ fn safe_image_url(raw: &str) -> Result<url::Url, String> {
             "Güvenlik nedeniyle yalnızca MahoraPeak'in görsel deposu indirilebilir.".into(),
         );
     }
+
+    let had_retry_marker = url.query_pairs().any(|(key, _)| key == "mp-retry");
+    if had_retry_marker {
+        let retained_query = url
+            .query_pairs()
+            .filter(|(key, _)| key != "mp-retry")
+            .map(|(key, value)| (key.into_owned(), value.into_owned()))
+            .collect::<Vec<_>>();
+        url.set_query(None);
+        if !retained_query.is_empty() {
+            let mut query = url.query_pairs_mut();
+            for (key, value) in retained_query {
+                query.append_pair(&key, &value);
+            }
+        }
+    }
     Ok(url)
+}
+
+async fn download_page(client: &Client, url: &url::Url, page_number: usize) -> Result<Vec<u8>, String> {
+    let mut last_error = String::from("bilinmeyen ağ hatası");
+    for attempt in 0..3 {
+        match client
+            .get(url.clone())
+            .header(header::REFERER, format!("{SITE}/"))
+            .header(header::ACCEPT, "image/avif,image/webp,image/*,*/*;q=0.8")
+            .send()
+            .await
+        {
+            Ok(response) if response.status().is_success() => {
+                if let Some(length) = response.content_length() {
+                    if length > MAX_PAGE_BYTES as u64 {
+                        return Err(format!("Sayfa {page_number} boyut sınırını aşıyor."));
+                    }
+                }
+                let bytes = response
+                    .bytes()
+                    .await
+                    .map_err(|error| format!("Sayfa {page_number} okunamadı: {error}"))?;
+                if bytes.is_empty() || bytes.len() > MAX_PAGE_BYTES {
+                    return Err(format!("Sayfa {page_number} boş veya çok büyük."));
+                }
+                return Ok(bytes.to_vec());
+            }
+            Ok(response) => {
+                let status = response.status();
+                if status.as_u16() == 429 || status.is_server_error() {
+                    last_error = format!("görsel sunucusu HTTP {status} yanıtı verdi");
+                } else {
+                    return Err(format!("Sayfa {page_number} indirilemedi: HTTP {status}"));
+                }
+            }
+            Err(error) => last_error = error.to_string(),
+        }
+
+        if attempt < 2 {
+            tokio::time::sleep(Duration::from_millis(400 * (attempt + 1))).await;
+        }
+    }
+    Err(format!(
+        "Sayfa {page_number} indirilemedi (3 deneme): {last_error}"
+    ))
 }
 
 #[tauri::command]
@@ -162,33 +223,15 @@ async fn download_chapter(
     let staging = root.join(format!(".tmp-{id}"));
     fs::create_dir(&staging).map_err(|e| e.to_string())?;
     let client = Client::builder()
-        .timeout(Duration::from_secs(45))
-        .user_agent("MahoraPeakDesktop/1.3")
+        .connect_timeout(Duration::from_secs(15))
+        .timeout(Duration::from_secs(90))
+        .user_agent("MahoraPeakDesktop/1.5.8")
         .build()
         .map_err(|e| e.to_string())?;
     let mut total = 0usize;
     let result: Result<(), String> = async {
         for (index, url) in urls.iter().enumerate() {
-            let response = client
-                .get(url.clone())
-                .send()
-                .await
-                .map_err(|e| format!("Sayfa {} indirilemedi: {e}", index + 1))?;
-            if !response.status().is_success() {
-                return Err(format!(
-                    "Görsel sunucusu {} yanıtını verdi.",
-                    response.status()
-                ));
-            }
-            if let Some(n) = response.content_length() {
-                if n as usize > MAX_PAGE_BYTES {
-                    return Err(format!("Sayfa {} boyut sınırını aşıyor.", index + 1));
-                }
-            }
-            let bytes = response.bytes().await.map_err(|e| e.to_string())?;
-            if bytes.is_empty() || bytes.len() > MAX_PAGE_BYTES {
-                return Err(format!("Sayfa {} boş veya çok büyük.", index + 1));
-            }
+            let bytes = download_page(&client, url, index + 1).await?;
             total = total
                 .checked_add(bytes.len())
                 .ok_or("Bölüm boyutu geçersiz.")?;
