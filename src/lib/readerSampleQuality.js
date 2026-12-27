@@ -1,10 +1,12 @@
 import readerAi4kManifest from './readerAi4kManifest.json';
 
 const SOURCE_HOST = 'pub-56389f4fc14f4af4b80a25136a28126e.r2.dev';
+const MEDIA_ORIGIN = 'https://media.mahorapeak.com.tr';
 const AI4K_SERIES = {
   'one-piece': { sourceTitle: 'One Piece', outputPrefix: 'one-piece-ai-4k-v1' },
   'jujutsu-kaisen': { sourceTitle: 'Jujutsu Kaisen', outputPrefix: 'jujutsu-kaisen-ai-4k-v1' },
   'initial_d_126668ef': { sourceTitle: 'initial_d_126668ef', outputPrefix: 'initial-d-ai-4k-v1' },
+  'solo-leveling': { sourceTitle: 'Solo Leveling', outputPrefix: 'solo-leveling-ai-4k-v1' },
 };
 
 export const AI4K_QUALITY_OPTION = {
@@ -13,11 +15,11 @@ export const AI4K_QUALITY_OPTION = {
   description: 'AI ile 3840 piksel uzun kenara yükseltilmiş bölüm kopyaları.',
 };
 
-// Only offer AI pages for chapters whose complete output set is in R2.
+// Only offer AI 4K when the manifest covers the complete chapter.
 export function getReaderAi4kUrls(slug, chapter) {
   const series = AI4K_SERIES[slug];
   const number = String(chapter?.number ?? '');
-  if (!series || !number || !Array.isArray(chapter.pages) ||
+  if (!series || !number || !Array.isArray(chapter?.pages) ||
       readerAi4kManifest[slug]?.[number] !== chapter.pages.length) return null;
   const urls = chapter.pages.map(source => {
     try {
@@ -30,7 +32,7 @@ export function getReaderAi4kUrls(slug, chapter) {
           !sourcePath.startsWith(sourcePrefix) || !relativePath.startsWith(`ch_${chapterFolder}/`) ||
           relativePath.includes('..') || !relativePath.toLowerCase().endsWith('.webp')) return null;
       const encodedPath = relativePath.split('/').map(encodeURIComponent).join('/');
-      return `${url.origin}/manga/${series.outputPrefix}/${encodedPath}`;
+      return `${MEDIA_ORIGIN}/manga/${series.outputPrefix}/${encodedPath}`;
     } catch { return null; }
   });
   return urls.every(Boolean) ? urls : null;

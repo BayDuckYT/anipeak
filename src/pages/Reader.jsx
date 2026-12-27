@@ -27,7 +27,7 @@ const retryR2ImageUrl = (url, attempt) => {
   if (!url || attempt < 1) return url;
   try {
     const next = new URL(url);
-    if (!next.hostname.endsWith('.r2.dev')) return url;
+    if (!next.hostname.endsWith('.r2.dev') && next.hostname !== 'media.mahorapeak.com.tr') return url;
     next.searchParams.set('mp-retry', String(attempt));
     return next.toString();
   } catch { return url; }
@@ -207,7 +207,8 @@ export default function Reader() {
     try { localStorage.setItem('mahora_reader_ai4k_quality', sampleQuality); } catch {}
   }, [sampleQuality]);
   const sampleUrls = useMemo(() => getReaderAi4kUrls(manhwa?.slug, chapterData), [manhwa?.slug, chapterData]);
-  const isAi4kSeries = ['one-piece', 'jujutsu-kaisen', 'initial_d_126668ef'].includes(manhwa?.slug);
+  const isAi4kSeries = ['one-piece', 'jujutsu-kaisen', 'initial_d_126668ef', 'solo-leveling'].includes(manhwa?.slug);
+  const showQualityPicker = isAi4kSeries && (manhwa?.slug !== 'solo-leveling' || Boolean(sampleUrls));
   const activeQuality = sampleUrls ? sampleQuality : isAi4kSeries ? 'original' : imageQuality;
   const qualityOptions = isAi4kSeries ? [READER_QUALITY_OPTIONS[0], AI4K_QUALITY_OPTION] : READER_QUALITY_OPTIONS;
   const selectQuality = value => {
@@ -581,7 +582,7 @@ export default function Reader() {
         <div><span>MAHORA / OKUMA ALANI</span><h1>{manhwa.title}</h1></div>
         <p><BookOpen size={15} /> Bölüm {chapter} {pageCount > 0 && <small> · Sayfa {readingMode === 'page' ? pageIndex + 1 : currentScrollPage + 1}/{pageCount}</small>}</p>
       </div>}
-      {!zenMode && isAi4kSeries && <div className="reader-sample-quality">
+      {!zenMode && showQualityPicker && <div className="reader-sample-quality">
         <span>Bu bölümde görüntü kalitesi</span>
         <div role="group" aria-label="Bu bölümde görüntü kalitesi">
           {[['original', 'Orijinal'], ['ai4k', '4K AI']].map(([value, label]) =>
