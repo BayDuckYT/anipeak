@@ -22,6 +22,9 @@ const apply = args.includes('--apply');
 const seriesSlug = args.find((arg) => arg.startsWith('--series-slug='))?.split('=').slice(1).join('=') || 'one-piece';
 const sourceFolderArg = args.find((arg) => arg.startsWith('--source-folder='))?.split('=').slice(1).join('=');
 const outputPrefixArg = args.find((arg) => arg.startsWith('--output-prefix='))?.split('=').slice(1).join('=');
+const chapterFilter = args.find((arg) => arg.startsWith('--chapter='))?.split('=').slice(1).join('=');
+const forceExisting = args.includes('--force-existing');
+const scaleMode = args.find((arg) => arg.startsWith('--scale-mode='))?.split('=').slice(1).join('=') || 'long-edge-3840';
 const limitPages = Number(args.find((arg) => arg.startsWith('--limit-pages='))?.split('=')[1]) || 0;
 const batchSize = Math.max(1, Math.min(256, Number(args.find((arg) => arg.startsWith('--batch-size='))?.split('=')[1]) || 8));
 const tileSize = Math.max(128, Math.min(768, Number(args.find((arg) => arg.startsWith('--tile='))?.split('=')[1]) || 256));
@@ -30,10 +33,13 @@ const SERIES_PATHS = {
   'one-piece': { sourceFolder: 'One Piece', outputPrefix: 'one-piece-ai-4k-v1' },
   'jujutsu-kaisen': { sourceFolder: 'Jujutsu Kaisen', outputPrefix: 'jujutsu-kaisen-ai-4k-v1' },
   'initial_d_126668ef': { sourceFolder: 'initial_d_126668ef', outputPrefix: 'initial-d-ai-4k-v1' },
+  'solo-leveling': { sourceFolder: 'Solo Leveling', outputPrefix: 'solo-leveling-ai-4k-v2' },
 };
 const seriesPaths = SERIES_PATHS[seriesSlug] || {};
 const sourceFolder = sourceFolderArg || seriesPaths.sourceFolder || seriesSlug;
 const outputPrefix = outputPrefixArg || seriesPaths.outputPrefix || `${seriesSlug}-ai-4k-v1`;
+if (!['long-edge-3840', 'four-x'].includes(scaleMode)) throw new Error(`Unsupported scale mode: ${scaleMode}`);
+if (forceExisting && !chapterFilter) throw new Error('--force-existing requires an explicit --chapter');
 
 const supabaseUrl = process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL;
 const supabaseKey = process.env.SUPABASE_ANON_KEY || process.env.VITE_SUPABASE_ANON_KEY;
@@ -111,15 +117,19 @@ const { data: series, error: seriesError } = await supabase
   .from('series').select('id').eq('slug', seriesSlug).maybeSingle();
 if (seriesError || !series) throw new Error(`${seriesSlug} series lookup failed: ${seriesError?.message || 'not found'}`);
 
-const chapters = [];
+const allChapters = [];
 for (let offset = 0; ; offset += 1000) {
   const { data, error } = await supabase.from('chapters')
     .select('number,pages').eq('series_id', series.id).order('number', { ascending: true })
     .range(offset, offset + 999);
   if (error) throw new Error(`Chapter list failed: ${error.message}`);
-  chapters.push(...data);
+  allChapters.push(...data);
   if (data.length < 1000) break;
 }
+const chapters = chapterFilter
+  ? allChapters.filter((chapter) => String(chapter.number) === chapterFilter)
+  : allChapters;
+if (chapterFilter && chapters.length === 0) throw new Error(`Chapter ${chapterFilter} was not found in ${seriesSlug}`);
 
 const pages = chapters.flatMap((chapter) => {
   if (!Array.isArray(chapter.pages) || chapter.pages.length === 0) {
@@ -135,7 +145,7 @@ if (targets.size !== pages.length) throw new Error(`Duplicate AI output keys fou
 
 const targetRoot = `manga/${outputPrefix}/`;
 const existing = await listKeys(targetRoot);
-const pending = pages.filter((page) => !existing.has(page.targetKey));
+const pending = forceExisting ? pages : pages.filter((page) => !existing.has(page.targetKey));
 console.log(JSON.stringify({
   mode: apply ? 'apply' : 'dry-run',
   series: seriesSlug,
@@ -181,7 +191,8 @@ try {
       '--input-dir', inputDir,
       '--output-dir', outputDir,
       '--tile', String(tileSize),
-    ], { cwd: ROOT, stdio: 'ignore', windowsHide: true });
+      '--scale-mode', scaleMode,
+    ], { cwd: ROOT, stdio: 'inherit', windowsHide: true });
 
     await mapLimit([...outputMap.entries()], 6, async ([filename, key]) => {
       const body = await fs.readFile(path.join(outputDir, filename));
@@ -205,7 +216,10 @@ try {
     if (missing.length) throw new Error(`R2 is missing ${missing.length} generated AI pages; manifest was not written`);
     const manifestPath = path.join(ROOT, 'src', 'lib', 'readerAi4kManifest.json');
     const manifest = JSON.parse(await fs.readFile(manifestPath, 'utf8'));
-    manifest[seriesSlug] = Object.fromEntries(chapters.map((chapter) => [String(chapter.number), chapter.pages.length]));
+    manifest[seriesSlug] = {
+      ...(manifest[seriesSlug] || {}),
+      ...Object.fromEntries(chapters.map((chapter) => [String(chapter.number), chapter.pages.length])),
+    };
     await fs.writeFile(
       manifestPath,
       `${JSON.stringify(manifest, null, 2)}\n`,

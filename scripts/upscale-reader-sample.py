@@ -23,6 +23,7 @@ def main():
     parser.add_argument("--output-dir", type=Path, required=True)
     parser.add_argument("--limit", type=int)
     parser.add_argument("--tile", type=int, default=192)
+    parser.add_argument("--scale-mode", choices=("long-edge-3840", "four-x"), default="long-edge-3840")
     args = parser.parse_args()
     expected = "f872d837d3c90ed2e05227bed711af5671a6fd1c9f7d7e91c911a61f155e99da"
     if hashlib.sha256(args.weights.read_bytes()).hexdigest() != expected:
@@ -43,8 +44,15 @@ def main():
             continue
         with Image.open(source) as image:
             width, height = image.size
-            scale = 3840 / max(width, height)
-            size = (round(width * scale), round(height * scale))
+            if args.scale_mode == "four-x":
+                # WebP cannot encode an edge longer than 16,383 pixels. Preserve
+                # the full page and use 4x unless that container limit requires
+                # a smaller scale for an unusually tall source strip.
+                scale = min(4.0, 16000 / max(width, height))
+                size = (round(width * scale), round(height * scale))
+            else:
+                scale = 3840 / max(width, height)
+                size = (round(width * scale), round(height * scale))
             result = quality.upscale(model, image, device, args.tile, target_size=size, progress=False)
             temporary = target.with_suffix(".tmp")
             result.save(temporary, "WEBP", quality=91, method=4)

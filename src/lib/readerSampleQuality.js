@@ -6,13 +6,13 @@ const AI4K_SERIES = {
   'one-piece': { sourceTitle: 'One Piece', outputPrefix: 'one-piece-ai-4k-v1' },
   'jujutsu-kaisen': { sourceTitle: 'Jujutsu Kaisen', outputPrefix: 'jujutsu-kaisen-ai-4k-v1' },
   'initial_d_126668ef': { sourceTitle: 'initial_d_126668ef', outputPrefix: 'initial-d-ai-4k-v1' },
-  'solo-leveling': { sourceTitle: 'Solo Leveling', outputPrefix: 'solo-leveling-ai-4k-v1' },
+  'solo-leveling': { sourceTitle: 'Solo Leveling', outputPrefix: 'solo-leveling-ai-4k-v2' },
 };
 
 export const AI4K_QUALITY_OPTION = {
   value: 'ai4k',
   label: '4K AI',
-  description: 'AI ile 3840 piksel uzun kenara yükseltilmiş bölüm kopyaları.',
+  description: 'AI ile yüksek çözünürlüğe yükseltilmiş bölüm kopyaları.',
 };
 
 // Only offer AI 4K when the manifest covers the complete chapter.
