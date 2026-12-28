@@ -1,6 +1,6 @@
 import { useReducedMotion } from 'framer-motion';
 import { motion } from 'framer-motion';
-import { ArrowUpRight, BookOpen, LockKeyhole, Snowflake, Sparkles, Wrench } from 'lucide-react';
+import { ArrowUpRight, BookOpen, CalendarDays, History, Snowflake, Sparkles } from 'lucide-react';
 
 const snow = Array.from({ length: 34 }, (_, index) => ({
   id: index,
@@ -11,7 +11,7 @@ const snow = Array.from({ length: 34 }, (_, index) => ({
   drift: `${(index % 2 ? 1 : -1) * (18 + (index % 5) * 11)}px`,
 }));
 
-export default function MaintenanceScreen({ onAuthOpen }) {
+export default function MaintenanceScreen() {
   const reduceMotion = useReducedMotion();
   const reveal = (delay = 0) => reduceMotion
     ? { initial: false }
@@ -81,6 +81,11 @@ export default function MaintenanceScreen({ onAuthOpen }) {
         .mp-holiday-row-label { display: flex; align-items: center; gap: 9px; color: #f4efff; font-size: 13px; font-weight: 750; }
         .mp-holiday-row-label svg { flex: 0 0 auto; color: var(--holiday-lilac); }
         .mp-holiday-row-copy { color: #bdb5ca; font-size: 13px; line-height: 1.55; }
+        .mp-holiday-feature-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px; }
+        .mp-holiday-feature { min-height: 84px; padding: 12px 13px; border: 1px solid rgba(233,225,255,.1); border-radius: 13px; background: linear-gradient(135deg, rgba(255,255,255,.045), rgba(255,255,255,.018)); }
+        .mp-holiday-feature-head { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; color: #eee7ff; font-size: 12px; font-weight: 800; }
+        .mp-holiday-feature-head svg { flex: 0 0 auto; color: var(--holiday-lilac); }
+        .mp-holiday-feature-copy { padding-left: 24px; color: #bdb5ca; font-size: 11px; line-height: 1.45; }
         .mp-holiday-actions { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 11px; margin-top: 22px; }
         .mp-holiday-button { display: inline-flex; align-items: center; justify-content: center; gap: 9px; min-height: 47px; padding: 0 20px; border: 1px solid rgba(196,171,255,.25); border-radius: 999px; background: rgba(18,14,29,.78); color: #eee8fb; font-size: 13px; font-weight: 750; text-decoration: none; cursor: pointer; transition: transform .2s ease, border-color .2s ease, background .2s ease, box-shadow .2s ease; backdrop-filter: blur(14px); }
         .mp-holiday-button:hover { transform: translateY(-2px); border-color: rgba(182,153,255,.65); background: rgba(45,34,68,.9); box-shadow: 0 9px 28px rgba(135,94,216,.2); }
@@ -109,7 +114,11 @@ export default function MaintenanceScreen({ onAuthOpen }) {
           .mp-holiday-content { margin-top: 13px; }
           .mp-holiday-title { margin-top: 19px; font-size: clamp(40px, 11vw, 62px); }
           .mp-holiday-lead { font-size: 14px; }
-          .mp-holiday-panel { margin-top: 20px; padding: 5px 15px; }
+          .mp-holiday-panel { margin-top: 20px; padding: 9px; }
+          .mp-holiday-feature-grid { gap: 7px; }
+          .mp-holiday-feature { min-height: 80px; padding: 10px; }
+          .mp-holiday-feature-head { font-size: 11px; }
+          .mp-holiday-feature-copy { padding-left: 0; font-size: 10px; }
           .mp-holiday-row { grid-template-columns: 1fr; gap: 5px; padding: 11px 0; }
           .mp-holiday-row-copy { padding-left: 25px; font-size: 12px; }
           .mp-holiday-actions { margin-top: 17px; }
@@ -119,8 +128,9 @@ export default function MaintenanceScreen({ onAuthOpen }) {
         @media (max-height: 760px) and (min-width: 641px) {
           .mp-holiday { padding-top: 92px; padding-bottom: 58px; }
           .mp-holiday-title { font-size: clamp(40px, 5.8vw, 67px); margin: 16px 0 10px; }
-          .mp-holiday-panel { margin-top: 18px; }
-          .mp-holiday-row { padding: 10px 1px; }
+          .mp-holiday-panel { margin-top: 14px; padding: 8px; }
+          .mp-holiday-feature { min-height: 68px; padding: 9px 10px; }
+          .mp-holiday-feature-copy { font-size: 10px; }
           .mp-holiday-actions { margin-top: 15px; }
         }
         @media (prefers-reduced-motion: reduce) {
@@ -150,31 +160,37 @@ export default function MaintenanceScreen({ onAuthOpen }) {
 
       <header className="mp-holiday-top">
         <motion.img {...reveal()} className="mp-holiday-logo" src="/mahorapeak-noel-wordmark.webp?v=1" alt="MahoraPeak" />
-        <motion.div {...reveal(0.08)} className="mp-holiday-topnote"><Sparkles size={15} /> MahoraPeak’te kış güncellemesi</motion.div>
+        <motion.div {...reveal(0.08)} className="mp-holiday-topnote"><Sparkles size={15} /> Büyük açılış · 2026</motion.div>
       </header>
 
       <section className="mp-holiday-content" aria-labelledby="mp-holiday-title">
-        <motion.div {...reveal(0.12)} className="mp-holiday-status"><Snowflake size={15} /> Planlı bakım <span className="mp-holiday-status-dot" /></motion.div>
+        <motion.div {...reveal(0.12)} className="mp-holiday-status"><Snowflake size={15} /> Erken erişim · 2026 <span className="mp-holiday-status-dot" /></motion.div>
         <motion.h1 {...reveal(0.2)} id="mp-holiday-title" className="mp-holiday-title">
-          Yeni hikâyelere
-          <span className="mp-holiday-title-accent">hazırlanıyoruz.</span>
+          Kapılar yakında
+          <span className="mp-holiday-title-accent">açılıyor.</span>
         </motion.h1>
         <motion.p {...reveal(0.28)} className="mp-holiday-lead">
-          MahoraPeak şu anda kış güncellemesi için bakımda. Okuma deneyimini ve altyapımızı yenileyip yakında yeniden açacağız.
+          Son dokunuşları yapıyor, kütüphanemizi her gün büyütüyoruz. Erken erişim tarihini çok yakında açıklayacağız.
         </motion.p>
 
-        <motion.div {...reveal(0.36)} className="mp-holiday-panel" aria-label="Bakım hakkında bilgiler">
-          <div className="mp-holiday-row">
-            <div className="mp-holiday-row-label"><Wrench size={16} /> Güncelleme</div>
-            <div className="mp-holiday-row-copy">Daha akıcı okuma ve yeni MahoraPeak özellikleri üzerinde çalışıyoruz.</div>
-          </div>
-          <div className="mp-holiday-row">
-            <div className="mp-holiday-row-label"><LockKeyhole size={16} /> Hesabın güvende</div>
-            <div className="mp-holiday-row-copy">Profilin, listelerin ve okuma geçmişin korunuyor.</div>
-          </div>
-          <div className="mp-holiday-row">
-            <div className="mp-holiday-row-label"><BookOpen size={16} /> Kaldığın yer</div>
-            <div className="mp-holiday-row-copy">Site açıldığında hikâyene kaldığın yerden devam edebilirsin.</div>
+        <motion.div {...reveal(0.36)} className="mp-holiday-panel" aria-label="MahoraPeak özellikleri">
+          <div className="mp-holiday-feature-grid">
+            <div className="mp-holiday-feature">
+              <div className="mp-holiday-feature-head"><BookOpen size={16} /> Manga &amp; manhwa</div>
+              <div className="mp-holiday-feature-copy">Sürekli büyüyen kütüphanede yeni dünyalar keşfet.</div>
+            </div>
+            <div className="mp-holiday-feature">
+              <div className="mp-holiday-feature-head"><History size={16} /> Okuma hafızası</div>
+              <div className="mp-holiday-feature-copy">İlerlemen kaydolur; kaldığın yerden devam edersin.</div>
+            </div>
+            <div className="mp-holiday-feature">
+              <div className="mp-holiday-feature-head"><CalendarDays size={16} /> Yayın takvimi</div>
+              <div className="mp-holiday-feature-copy">Takip ettiğin serilerin yeni bölümlerini kaçırma.</div>
+            </div>
+            <div className="mp-holiday-feature">
+              <div className="mp-holiday-feature-head"><Sparkles size={16} /> 4K AI &amp; kişisel profil</div>
+              <div className="mp-holiday-feature-copy">Seçili bölümlerde yükseltme; profilde sana özel dokunuşlar.</div>
+            </div>
           </div>
         </motion.div>
 
@@ -182,13 +198,10 @@ export default function MaintenanceScreen({ onAuthOpen }) {
           <a className="mp-holiday-button mp-holiday-button-primary" href="https://discord.gg/mahorapeak" target="_blank" rel="noreferrer">
             MahoraPeak topluluğu <ArrowUpRight size={16} />
           </a>
-          <button className="mp-holiday-button" type="button" onClick={() => onAuthOpen?.('login')}>
-            Yetkili girişi <LockKeyhole size={15} />
-          </button>
         </motion.div>
       </section>
 
-      <footer className="mp-holiday-foot"><span><strong>MahoraPeak</strong> · Hikâyeler kaldığı yerden devam edecek.</span><span>Birazdan yeniden buluşmak üzere ✦</span></footer>
+      <footer className="mp-holiday-foot"><span><strong>MahoraPeak</strong> · Erken erişim yakında.</span><span>Karlar erimeden zirvede görüşürüz ✦</span></footer>
     </main>
   );
 }

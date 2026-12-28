@@ -1,8 +1,10 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useSearchParams, useNavigate } from 'react-router-dom';
 import { Eye, EyeOff, Zap, CheckCircle, AlertTriangle, ArrowLeft } from 'lucide-react';
 import { useAuth } from '../context/AuthContext.jsx';
+import { useApp } from '../context/AppContext.jsx';
+import { supabase } from '../lib/supabaseClient.js';
 
 const STATIC_PETALS = Array.from({ length: 28 }, (_, i) => ({
   id: i,
@@ -22,15 +24,17 @@ const STATIC_FIREFLIES = Array.from({ length: 26 }, (_, i) => ({
   delay: ((i * 11) % 40) / 10,
 }));
 
-export default function AuthPage() {
+export default function AuthPage({ adminOnly = false }) {
   const [searchParams] = useSearchParams();
   const navigate = useNavigate();
 
-  const nextPath = searchParams.get('next') || '/';
+  const nextPath = adminOnly ? '/admin' : searchParams.get('next') || '/';
 
-  const { login, signup, loginWithDiscord, resetPassword, verifyOtp } = useAuth();
+  const { login, signup, loginWithDiscord, resetPassword, verifyOtp, isEditor, isMod, loading: authLoading } = useAuth();
+  const { maintenanceMode } = useApp();
+  const canRegister = !adminOnly && !maintenanceMode;
 
-  const initialTab = searchParams.get('mode') || 'login';
+  const initialTab = canRegister ? searchParams.get('mode') || 'login' : 'login';
   const [tab, setTab] = useState(initialTab);
   const [showPass, setShowPass] = useState(false);
   const [loading, setLoading] = useState(false);
@@ -38,6 +42,14 @@ export default function AuthPage() {
   const [error, setError] = useState('');
 
   const [form, setForm] = useState({ username: '', email: '', password: '', password2: '', otpCode: '' });
+
+  useEffect(() => {
+    if (adminOnly && !authLoading && (isEditor || isMod)) navigate('/admin', { replace: true });
+  }, [adminOnly, authLoading, isEditor, isMod, navigate]);
+
+  useEffect(() => {
+    if (!canRegister && tab === 'register') setTab('login');
+  }, [canRegister, tab]);
 
   const handleChange = (e) => {
     setForm((prev) => ({ ...prev, [e.target.name]: e.target.value }));
@@ -53,6 +65,12 @@ export default function AuthPage() {
   const handleSubmit = async (e) => {
     e.preventDefault();
     setError('');
+
+    if (tab === 'register' && !canRegister) {
+      setTab('login');
+      setError('Kayıtlar erken erişim başlayınca açılacak.');
+      return;
+    }
 
     if (tab === 'forgot') {
       if (form.email.length < 3) { setError('Geçerli bir e-posta adresi girin.'); return; }
@@ -110,6 +128,16 @@ export default function AuthPage() {
         data = await login(form.email, form.password);
       }
 
+      if (adminOnly) {
+        const { data: profile, error: profileError } = await supabase.rpc('mahora_my_profile');
+        const role = String(profile?.role || profile?.rol || '').trim();
+        const allowedRoles = ['Baş Admin', 'Yönetici', 'Admin Yardımcısı', 'Editör', 'Moderatör'];
+        if (profileError || !allowedRoles.includes(role)) {
+          await supabase.auth.signOut();
+          throw new Error('Bu giriş yalnızca yetkili yönetim ekibi için açık.');
+        }
+      }
+
       if (tab === 'register' && !data?.session) {
         setTab('verify_register_otp');
         return;
@@ -156,13 +184,13 @@ export default function AuthPage() {
     return `${name[0]}***${name[name.length - 1]}@${domain}`;
   };
 
-  const headline = tab === 'login' ? 'Tekrar hoş geldin.'
+  const headline = adminOnly ? 'Yönetici girişi.' : tab === 'login' ? 'Tekrar hoş geldin.'
     : tab === 'register' ? 'Aramıza katıl.'
     : tab === 'confirm_email' ? 'Son bir adım kaldı.'
     : (tab === 'verify_otp' || tab === 'verify_register_otp') ? 'Kodu doğrula.'
     : 'Şifreni yenile.';
 
-  const subline = tab === 'login' ? 'Kaldığın dünyadan devam et.'
+  const subline = adminOnly ? 'MahoraPeak yönetim ekibine özel güvenli giriş.' : tab === 'login' ? 'Kaldığın dünyadan devam et.'
     : tab === 'register' ? 'Sınırları aş, efsaneler arasına katıl.'
     : tab === 'confirm_email' ? 'Aramıza katılmana çok az kaldı.'
     : (tab === 'verify_otp' || tab === 'verify_register_otp') ? `${censorEmail(form.email)} adresine gelen doğrulama kodunu gir.`
@@ -412,11 +440,11 @@ export default function AuthPage() {
         {/* Ana Sayfaya Dön Butonu */}
         <div className="w-full max-w-[440px] flex justify-start mb-4">
           <button
-            onClick={() => navigate(nextPath)}
+            onClick={() => navigate(adminOnly ? '/' : nextPath)}
             className="inline-flex items-center gap-2 text-slate-300 hover:text-white transition-colors group text-sm font-semibold py-1.5 px-3 rounded-xl bg-white/5 border border-purple-500/20 backdrop-blur-md hover:bg-white/10"
           >
             <ArrowLeft size={16} className="group-hover:-translate-x-1 transition-transform text-purple-400" />
-            <span>Ana Sayfaya Dön</span>
+            <span>{adminOnly ? 'Bakım ekranına dön' : 'Ana Sayfaya Dön'}</span>
           </button>
         </div>
 
@@ -432,8 +460,8 @@ export default function AuthPage() {
           <div className="absolute bottom-0 left-0 w-24 h-24 bg-gradient-to-tr from-fuchsia-500/10 to-transparent rounded-bl-[1.75rem] pointer-events-none" />
 
           {/* Giriş Yap / Kayıt Ol Sekmeleri (Kusursuz Grid & Neon Alt Çizgi) */}
-          {(tab === 'login' || tab === 'register') && (
-            <div className="grid grid-cols-2 border-b border-purple-500/20 mb-7 relative">
+          {(tab === 'login' || (canRegister && tab === 'register')) && (
+            <div className={`grid ${canRegister ? 'grid-cols-2' : 'grid-cols-1'} border-b border-purple-500/20 mb-7 relative`}>
               <button
                 type="button"
                 onClick={() => { setTab('login'); setError(''); setSuccess(false); }}
@@ -451,7 +479,7 @@ export default function AuthPage() {
                 )}
               </button>
 
-              <button
+              {canRegister && <button
                 type="button"
                 onClick={() => { setTab('register'); setError(''); setSuccess(false); }}
                 className={`pb-3 text-sm font-bold text-center transition-all relative ${
@@ -466,7 +494,7 @@ export default function AuthPage() {
                     transition={{ type: 'spring', stiffness: 450, damping: 35 }}
                   />
                 )}
-              </button>
+              </button>}
             </div>
           )}
 
@@ -666,7 +694,7 @@ export default function AuthPage() {
               </button>
 
               {/* Veya Çizgisi */}
-              {(tab === 'login' || tab === 'register') && (
+              {canRegister && (tab === 'login' || tab === 'register') && (
                 <>
                   <div className="relative flex items-center justify-center my-4">
                     <div className="border-t border-purple-500/20 w-full" />

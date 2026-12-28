@@ -18,7 +18,6 @@ import XPToast from './components/XPToast.jsx';
 import NotificationToast from './components/NotificationToast.jsx';
 import MaintenanceScreen from './components/MaintenanceScreen.jsx';
 import LiveSupportWidget from './components/LiveSupportWidget.jsx';
-import ChristmasDecor from './components/ChristmasDecor.jsx';
 import { usePerformance } from './context/PerformanceContext.jsx';
 
 // MAHORAPEAK_SİBER_GÜNCELLEME_V3_1741
@@ -110,6 +109,7 @@ function AnimatedRoutes({ onAuthOpen }) {
           <Route path="/settings" element={<PrivateRoute><SettingsPage /></PrivateRoute>} />
           <Route path="/cuzdan" element={<PrivateRoute><Wallet /></PrivateRoute>} />
           <Route path="/auth" element={<AuthPage />} />
+          <Route path="/admin-login" element={<AuthPage adminOnly />} />
           <Route path="/reset-password" element={<ResetPassword />} />
           <Route path="/iletisim" element={<Contact />} />
           <Route path="/oneriler" element={<Suggestions />} />
@@ -199,11 +199,12 @@ function AppContent() {
 
   // Bakım modundayken, eğer giriş yapan kişi YETKİLİ DEĞİLSE ekranı kapat
   const isResetPage = location.pathname === '/reset-password';
-  const isAuthPage = location.pathname === '/auth';
+  const isAdminLoginPage = location.pathname === '/admin-login';
+  const isAuthPage = location.pathname === '/auth' || isAdminLoginPage;
   const isProfilePage = /^\/(profile|profil|@)(\/|[^/]|$)/i.test(location.pathname);
   const isMaintenanceBlocked = isLocalPreview
     ? location.pathname === '/bakim'
-    : maintenanceMode && !isAdmin && !isTester && !isMod && !isResetPage && !isAuthPage;
+    : maintenanceMode && !isAdmin && !isTester && !isMod && !isResetPage && !isAdminLoginPage;
   const isWelcomePage = !isMaintenanceBlocked && (
     location.pathname === '/karsilama' ||
     (!maintenanceMode && location.pathname === '/' && !loading && !enteredSite)
@@ -242,7 +243,6 @@ function AppContent() {
               ) : (
                 <>
                   <Header onAuthOpen={handleAuthEvent} />
-                  {!location.pathname.startsWith('/admin') && <ChristmasDecor lowPerformance={isLowPerformanceMode || isLowPowerMode} />}
                   <div className={(maintenanceMode ? "pt-7 " : "") + "portal-transition" + (isProfilePage ? "" : " mp-lively")}>
                     {!isProfilePage && <div className="mp-soft-lights" aria-hidden="true"><i /><i /><i /></div>}
                     <ErrorBoundary mini>
