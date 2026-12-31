@@ -3,6 +3,9 @@ import ReactDOM from 'react-dom/client'
 import App from './App.jsx'
 import './index.css'
 import './styles/accessibility.css'
+import { initProdGuard } from './lib/prodGuard.js'
+
+initProdGuard();
 
 // [PERFORMANS] Fontlar index.html içerisinde yüklendiğinden script kaldırıldı.
 

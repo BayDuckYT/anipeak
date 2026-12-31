@@ -159,10 +159,12 @@ export default defineConfig({
     minify: 'terser',
     terserOptions: {
       compress: {
-        drop_console: false,
+        drop_console: true,
         drop_debugger: true,
-        pure_funcs: ['console.log', 'console.info'],
         passes: 2
+      },
+      mangle: {
+        toplevel: true
       },
       format: {
         comments: false
@@ -172,13 +174,13 @@ export default defineConfig({
       output: {
         assetFileNames: (assetInfo) => {
           const ext = assetInfo.name ? assetInfo.name.split('.').pop() : '';
-          if (/png|jpe?g|svg|gif|webp/.test(ext)) return 'assets/images/[name]-[hash][extname]';
-          if (/woff2?|ttf|eot/.test(ext)) return 'assets/fonts/[name]-[hash][extname]';
-          if (ext === 'css') return 'assets/css/[name]-[hash][extname]';
-          return 'assets/[name]-[hash][extname]';
+          if (/png|jpe?g|svg|gif|webp/.test(ext)) return 'assets/i/[hash][extname]';
+          if (/woff2?|ttf|eot/.test(ext)) return 'assets/f/[hash][extname]';
+          if (ext === 'css') return 'assets/c/[hash][extname]';
+          return 'assets/a/[hash][extname]';
         },
-        chunkFileNames: 'assets/js/[name]-[hash].js',
-        entryFileNames: 'assets/js/[name]-[hash].js',
+        chunkFileNames: 'assets/m/[hash].js',
+        entryFileNames: 'assets/m/[hash].js',
         manualChunks(id) {
           if (id.includes('node_modules/framer-motion') || id.includes('node_modules/motion-dom') || id.includes('node_modules/motion-utils')) {
             return 'mp-motion';
