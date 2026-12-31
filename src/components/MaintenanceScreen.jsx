@@ -1,8 +1,7 @@
 import '../styles/maintenance-screen.css';
 import { useState } from 'react';
-import { Link } from 'react-router-dom';
 import {
-  ArrowUpRight, BookOpen, CalendarDays, Instagram, Lock,
+  ArrowUpRight, BookOpen, CalendarDays, Instagram,
   Palette, RefreshCw, Sparkles, Zap
 } from 'lucide-react';
 
@@ -66,11 +65,6 @@ export default function MaintenanceScreen() {
           fetchPriority="high"
           className="mp-maint-logo"
         />
-
-        <Link to="/admin-login" className="mp-maint-staff" aria-label="Yetkili girişi">
-          <Lock size={12} />
-          <span>Yetkili Girişi</span>
-        </Link>
       </header>
 
       {/* ── MAIN CENTERPIECE ── */}
@@ -128,7 +122,7 @@ export default function MaintenanceScreen() {
           </a>
 
           <a
-            href="https://www.instagram.com/mahorapeakoffical/"
+            href="https://www.instagram.com/mahorapeak.official/"
             target="_blank"
             rel="noopener noreferrer"
             className="mp-maint-btn"

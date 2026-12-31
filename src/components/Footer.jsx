@@ -69,7 +69,7 @@ export default function Footer() {
             <a href="https://discord.gg/mahorapeak" target="_blank" rel="noopener noreferrer" className={`${linkCls} inline-flex items-center gap-2`} aria-label="MahoraPeak Discord sunucusuna katıl">
               <DiscordIcon size={15} /> Discord
             </a>
-            <a href="https://www.instagram.com/mahorapeakoffical/" target="_blank" rel="noopener noreferrer" className={`${linkCls} inline-flex items-center gap-2`} aria-label="MahoraPeak Instagram sayfasını ziyaret et">
+            <a href="https://www.instagram.com/mahorapeak.official/" target="_blank" rel="noopener noreferrer" className={`${linkCls} inline-flex items-center gap-2`} aria-label="MahoraPeak Instagram sayfasını ziyaret et">
               <Instagram size={15} /> Instagram
             </a>
           </div>
