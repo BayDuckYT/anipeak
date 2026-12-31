@@ -223,7 +223,7 @@ export default function WelcomePage({ onEnter, onAuthNavigate, user }) {
         <div className="mw-community-links">
           <Link to="/oracle"><WandSparkles size={21}/> Oracle ile keşfet <ArrowRight size={17}/></Link>
           <Link to={user ? '/market' : '/auth?mode=login&next=%2Fmarket'} onClick={!user ? onAuthNavigate : undefined}><Layers3 size={21}/> Aura Market <ArrowRight size={17}/></Link>
-          <a href="https://discord.gg/mahorapeak" target="_blank" rel="noreferrer"><Users size={21}/> Discord topluluğu <ArrowRight size={17}/></a>
+          <a href="https://discord.gg/QNAR3NKNKv" target="_blank" rel="noreferrer"><Users size={21}/> Discord topluluğu <ArrowRight size={17}/></a>
         </div>
       </div>
     </section>
