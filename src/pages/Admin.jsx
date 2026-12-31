@@ -1,4 +1,4 @@
-import { useState, useCallback, useEffect } from 'react';
+import { useState, useCallback, useEffect, useMemo } from 'react';
 import { createPortal } from 'react-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Link } from 'react-router-dom';
@@ -10,7 +10,7 @@ import {
   Eye, Star, Trash2, Edit3, Shield, ChevronRight, Globe,
   Crown, Check, X, Search, Image as ImageIcon, Activity,
   UserCheck, Save, ShieldAlert, SkipBack, Flame, Layers, Bell,
-  CheckCircle2, AlertCircle, Clock, FileText, Mail, RefreshCw, Trash, Calendar, CreditCard, Ghost, AlertTriangle, Upload, KeyRound, Headphones
+  CheckCircle2, AlertCircle, Clock, FileText, Mail, RefreshCw, Trash, Calendar, CreditCard, Ghost, AlertTriangle, Upload, KeyRound, Headphones, Menu, ExternalLink, Command, PanelLeftClose, PanelLeftOpen
 } from 'lucide-react';
 import ChapterEditor from '../components/ChapterEditor.jsx';
 import AdminAnnouncementsPanel from '../components/admin/AdminAnnouncementsPanel.jsx';
@@ -76,46 +76,56 @@ export const ADMIN_ROLES = {
 };
 
 const ALL_NAV = [
-  { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
-  { id: 'supportDesk', label: 'Canlı Destek', icon: Headphones },
-  { id: 'content', label: 'Seriler', icon: BookOpen },
-  { id: 'chapterEditor', label: 'Bölüm Editörü', icon: Layers },
-  { id: 'add', label: 'Hızlı Ekle', icon: PlusCircle },
-  { id: 'suggestions', label: 'Öneriler', icon: FileText },
-  { id: 'announcements', label: 'Duyuru Yönetimi', icon: Bell },
-  { id: 'schedule', label: 'Yayın Takvimi', icon: Calendar },
-  { id: 'users', label: 'Kullanıcılar', icon: UserCheck },
-  { id: 'tickets', label: 'Hata Bildirimleri', icon: ShieldAlert },
-  { id: 'errorDecoder', label: 'Hata Bulucu', icon: AlertTriangle },
-  { id: 'pages', label: 'Sayfa Yönetimi', icon: FileText },
-  { id: 'messages', label: 'Mesajlar', icon: Mail },
-  { id: 'promoCodes', label: 'Promo Kodları', icon: CreditCard },
-  { id: 'settings', label: 'Genel Ayarlar', icon: Settings },
-  { id: 'trash', label: 'Çöp Kutusu', icon: Trash2 },
-  { id: 'moderation', label: 'Moderasyon', icon: ShieldAlert },
+  { id: 'dashboard', label: 'Genel Bakış', group: 'Genel', icon: LayoutDashboard },
+  { id: 'supportDesk', label: 'Canlı Destek', group: 'Genel', icon: Headphones },
+  { id: 'messages', label: 'Gelen Kutusu', group: 'Genel', icon: Mail },
+
+  { id: 'content', label: 'Seri Envanteri', group: 'İçerik & Yayın', icon: BookOpen },
+  { id: 'chapterEditor', label: 'Bölüm Editörü', group: 'İçerik & Yayın', icon: Layers },
+  { id: 'add', label: 'Hızlı Seri / Bölüm Ekle', group: 'İçerik & Yayın', icon: PlusCircle },
+  { id: 'schedule', label: 'Yayın Takvimi', group: 'İçerik & Yayın', icon: Calendar },
+  { id: 'trash', label: 'Çöp Kutusu', group: 'İçerik & Yayın', icon: Trash2 },
+
+  { id: 'users', label: 'Kullanıcılar', group: 'Topluluk', icon: UserCheck },
+  { id: 'announcements', label: 'Duyuru Yönetimi', group: 'Topluluk', icon: Bell },
+  { id: 'promoCodes', label: 'Promo Kodları', group: 'Topluluk', icon: CreditCard },
+  { id: 'suggestions', label: 'Öneriler', group: 'Topluluk', icon: FileText },
+  { id: 'moderation', label: 'Moderasyon', group: 'Topluluk', icon: ShieldAlert },
+
+  { id: 'tickets', label: 'Hata Bildirimleri', group: 'Sistem', icon: AlertCircle },
+  { id: 'errorDecoder', label: 'Hata Bulucu', group: 'Sistem', icon: AlertTriangle },
+  { id: 'pages', label: 'Sayfa Yönetimi', group: 'Sistem', icon: Globe },
+  { id: 'settings', label: 'Genel Ayarlar', group: 'Sistem', icon: Settings },
 ];
 
+const NAV_GROUP_ORDER = ['Genel', 'İçerik & Yayın', 'Topluluk', 'Sistem'];
+
+function formatCompactCount(val) {
+  if (typeof val !== 'number' || Number.isNaN(val)) return val;
+  if (val >= 1_000_000) return `${(val / 1_000_000).toFixed(1).replace('.', ',')}M`;
+  if (val >= 1_000) return `${(val / 1_000).toFixed(1).replace('.', ',')}B`;
+  return val.toLocaleString('tr-TR');
+}
+
 // ─────────────────────────────────────────────────────────────────────────────
-// Sub-component: MetricCard
+// Sub-component: MetricCard (Obsidian Command KPI)
 // ─────────────────────────────────────────────────────────────────────────────
-function MetricCard({ icon: Icon, label, value, color, glow, change }) {
+function MetricCard({ icon: Icon, label, value, tone = 'text-indigo-300 bg-indigo-500/12 border-indigo-400/25', change, onClick }) {
   return (
-    <div
-      className="relative glass border border-white/8 rounded-2xl p-5 overflow-hidden group hover:border-white/15 transition-all"
-      style={{ boxShadow: `0 4px 30px ${glow}` }}
-    >
-      <div className={`absolute top-0 right-0 w-24 h-24 rounded-full bg-gradient-to-br ${color} opacity-10 blur-2xl group-hover:opacity-20 transition-opacity`} />
-      <div className="flex items-start justify-between mb-3">
-        <div className={`p-2.5 rounded-xl bg-gradient-to-br ${color} shadow-lg`}>
-          <Icon size={18} className="text-white" />
+    <button type="button" onClick={onClick} className="adm-kpi-card group">
+      <div className="flex items-center justify-between gap-2 w-full">
+        <div className={`grid h-9 w-9 place-items-center rounded-xl border ${tone}`}>
+          <Icon size={17} />
         </div>
-        <span className="text-[10px] text-emerald-400 font-semibold bg-emerald-400/10 border border-emerald-400/20 px-2 py-0.5 rounded-full">
+        <span className="rounded-md border border-white/10 bg-white/[0.04] px-2 py-0.5 text-[10px] font-bold text-slate-400 group-hover:text-slate-200 transition-colors">
           {change}
         </span>
       </div>
-      <div className="text-2xl font-black text-white mb-1">{value}</div>
-      <div className="text-xs text-slate-500 font-medium">{label}</div>
-    </div>
+      <div>
+        <div className="adm-kpi-value">{typeof value === 'number' ? formatCompactCount(value) : value}</div>
+        <div className="mt-1 text-xs font-semibold text-slate-400">{label}</div>
+      </div>
+    </button>
   );
 }
 
@@ -1889,20 +1899,24 @@ export default function Admin() {
   const [activeNav, setActiveNav] = useState(() => {
     try { return sessionStorage.getItem('mahora-admin-section') || 'dashboard'; } catch { return 'dashboard'; }
   });
-  const [isMobileLayout, setIsMobileLayout] = useState(() => typeof window !== 'undefined' && window.matchMedia('(max-width: 760px)').matches);
-  const [sidebarOpen, setSidebarOpen] = useState(() => typeof window !== 'undefined' && window.innerWidth > 760);
+  const [isMobileLayout, setIsMobileLayout] = useState(() => typeof window !== 'undefined' && window.matchMedia('(max-width: 900px)').matches);
+  const [sidebarOpen, setSidebarOpen] = useState(() => typeof window !== 'undefined' && window.innerWidth > 900);
   const [toast, setToast] = useState(null);
   const [searchSeries, setSearchSeries] = useState('');
+  const [seriesStatusFilter, setSeriesStatusFilter] = useState('all'); // 'all' | 'ongoing' | 'completed' | 'trending'
+  const [seriesSort, setSeriesSort] = useState('reads'); // 'reads' | 'rating' | 'chapters' | 'title'
   const [editingSeries, setEditingSeries] = useState(null);
-  const [editingSeriesTab, setEditingSeriesTab] = useState('details');
   const [confirmDelSeries, setConfirmDelSeries] = useState(null);
+  const [cmdOpen, setCmdOpen] = useState(false);
+  const [cmdQuery, setCmdQuery] = useState('');
+  const [maintBusy, setMaintBusy] = useState(false);
 
   useEffect(() => {
     loadProfiles().catch(() => {});
   }, [loadProfiles]);
 
   useEffect(() => {
-    const media = window.matchMedia('(max-width: 760px)');
+    const media = window.matchMedia('(max-width: 900px)');
     const syncLayout = (event) => {
       setIsMobileLayout(event.matches);
       setSidebarOpen(!event.matches);
@@ -1915,9 +1929,24 @@ export default function Admin() {
     try { sessionStorage.setItem('mahora-admin-section', activeNav); } catch {}
   }, [activeNav]);
 
+  // Ctrl+K / Cmd+K Command Palette Shortcut
+  useEffect(() => {
+    const onKeyDown = (e) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        setCmdOpen((prev) => !prev);
+        setCmdQuery('');
+      } else if (e.key === 'Escape' && cmdOpen) {
+        setCmdOpen(false);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [cmdOpen]);
+
   // Modal Scroll Lock
   useEffect(() => {
-    if (editingSeries) {
+    if (editingSeries || cmdOpen) {
       document.body.style.overflow = 'hidden';
     } else {
       document.body.style.overflow = 'unset';
@@ -1925,62 +1954,139 @@ export default function Admin() {
     return () => {
       document.body.style.overflow = 'unset';
     };
-  }, [editingSeries]);
+  }, [editingSeries, cmdOpen]);
 
   const showToast = useCallback((msg, type = 'success') => {
     setToast({ msg, type });
     setTimeout(() => setToast(null), 3500);
   }, []);
 
+  const userRole = user?.role || '';
+  const roleConfig = ADMIN_ROLES[userRole];
+  const allowedNavs = useMemo(
+    () => (roleConfig ? ALL_NAV.filter((n) => roleConfig.access.includes(n.id)) : []),
+    [roleConfig]
+  );
+
+  const groupedNavs = useMemo(() => {
+    return NAV_GROUP_ORDER
+      .map((group) => ({
+        group,
+        items: allowedNavs.filter((n) => n.group === group),
+      }))
+      .filter((g) => g.items.length > 0);
+  }, [allowedNavs]);
+
+  const activeSeriesList = useMemo(() => series.filter((s) => !s.is_deleted), [series]);
+  const deletedSeriesList = useMemo(() => series.filter((s) => s.is_deleted), [series]);
+
+  const filteredSeries = useMemo(() => {
+    const q = searchSeries.trim().toLocaleLowerCase('tr-TR');
+    const base = activeSeriesList.filter((s) => {
+      if (seriesStatusFilter === 'ongoing' && s.status !== 'Devam Ediyor') return false;
+      if (seriesStatusFilter === 'completed' && s.status !== 'Tamamlandı') return false;
+      if (seriesStatusFilter === 'trending' && !s.is_trending) return false;
+      if (q && !(s.title || '').toLocaleLowerCase('tr-TR').includes(q) && !(s.author || '').toLocaleLowerCase('tr-TR').includes(q)) {
+        return false;
+      }
+      return true;
+    });
+
+    return [...base].sort((a, b) => {
+      if (seriesSort === 'title') return (a.title || '').localeCompare(b.title || '', 'tr');
+      if (seriesSort === 'rating') return (Number(b.rating) || 0) - (Number(a.rating) || 0);
+      if (seriesSort === 'chapters') {
+        return (chapters[String(b.id)] || []).length - (chapters[String(a.id)] || []).length;
+      }
+      return (Number(b.reads_num) || 0) - (Number(a.reads_num) || 0);
+    });
+  }, [activeSeriesList, searchSeries, seriesStatusFilter, seriesSort, chapters]);
+
+  const deletedSeries = useMemo(() => {
+    const q = searchSeries.trim().toLocaleLowerCase('tr-TR');
+    return deletedSeriesList.filter((s) => !q || (s.title || '').toLocaleLowerCase('tr-TR').includes(q));
+  }, [deletedSeriesList, searchSeries]);
+
+  const topSeriesPreview = useMemo(
+    () => [...activeSeriesList].sort((a, b) => (Number(b.reads_num) || 0) - (Number(a.reads_num) || 0)).slice(0, 6),
+    [activeSeriesList]
+  );
+
   // ── Loading Screen ───────────────────────────────────────────────────
   if (appLoading) return (
-    <div className="min-h-screen flex items-center justify-center bg-[#070511]">
-      <div className="flex flex-col items-center gap-4">
-        <div className="w-12 h-12 border-4 border-purple-500 border-t-transparent rounded-full animate-spin" />
-        <div className="text-purple-400 font-black tracking-widest animate-pulse uppercase text-xs">Veriler Senkronize Ediliyor...</div>
+    <div className="min-h-screen flex items-center justify-center bg-[#07080d]">
+      <div className="flex flex-col items-center gap-3.5">
+        <div className="w-10 h-10 border-2 border-indigo-500 border-t-transparent rounded-full animate-spin" />
+        <div className="text-slate-400 font-bold tracking-widest uppercase text-[11px]">Yönetim Konsolu Hazırlanıyor…</div>
       </div>
     </div>
   );
 
   // ── Auth Check ───────────────────────────────────────────────────────
-  const userRole = user?.role || '';
-  const roleConfig = ADMIN_ROLES[userRole];
-
   if (!user || !roleConfig) return (
-    <div className="min-h-screen flex items-center justify-center bg-[#070511] p-4">
-      <div className="glass border border-red-500/20 rounded-3xl p-10 max-w-md text-center shadow-[0_0_100px_rgba(239,68,68,0.1)]">
-        <ShieldAlert size={64} className="text-red-500 mx-auto mb-6 opacity-90 animate-pulse" />
-        <h2 className="text-2xl font-black text-white mb-2">Erişim Reddedildi</h2>
-        <p className="text-slate-400 text-sm mb-8">Bu alana girme yetkiniz bulunmuyor.</p>
-        <Link to="/" className="inline-flex items-center gap-2 px-6 py-3 rounded-xl bg-white/5 hover:bg-white/10 text-white font-medium transition-all group">
-          <SkipBack size={16} className="group-hover:-translate-x-1 transition-transform" /> Ana Sayfaya Dön
+    <div className="min-h-screen flex items-center justify-center bg-[#07080d] p-4">
+      <div className="border border-rose-500/25 bg-[#0f111a] rounded-2xl p-9 max-w-md text-center shadow-2xl">
+        <div className="mx-auto mb-5 grid h-14 w-14 place-items-center rounded-2xl border border-rose-500/30 bg-rose-500/10 text-rose-400">
+          <ShieldAlert size={28} />
+        </div>
+        <h2 className="text-xl font-black text-white mb-2">Erişim Reddedildi</h2>
+        <p className="text-slate-400 text-sm mb-7">Bu yönetim alanına erişim yetkiniz bulunmuyor.</p>
+        <Link to="/" className="adm-btn-ghost">
+          <SkipBack size={15} /> Ana Sayfaya Dön
         </Link>
       </div>
     </div>
   );
 
-  const allowedNavs = ALL_NAV.filter(n => roleConfig.access.includes(n.id));
+  const safeActiveNav = roleConfig.access.includes(activeNav)
+    ? activeNav
+    : (roleConfig.access.length > 0 ? roleConfig.access[0] : 'dashboard');
 
-  // Safe tab switch if current nav is no longer accessible
-  const safeActiveNav = roleConfig.access.includes(activeNav) ? activeNav : (roleConfig.access.length > 0 ? roleConfig.access[0] : 'dashboard');
+  const activeNavObj = allowedNavs.find((n) => n.id === safeActiveNav);
+  const canToggleMaintenance = roleConfig.access.includes('settings');
+  const canQuickAdd = roleConfig.access.includes('add');
 
-  // ── Metrics ──────────────────────────────────────────────────────────
   const totalChapters = Object.values(chapters).reduce((a, c) => a + c.length, 0);
+  const totalReads = activeSeriesList.reduce((a, s) => a + (Number(s.reads_num) || 0), 0);
+  const ongoingCount = activeSeriesList.filter((s) => s.status === 'Devam Ediyor').length;
+  const completedCount = activeSeriesList.filter((s) => s.status === 'Tamamlandı').length;
+  const trendingCount = activeSeriesList.filter((s) => s.is_trending).length;
+
   const metrics = [
-    { label: 'Toplam Seri', value: series.length, icon: BookOpen, color: 'from-purple-600 to-purple-800', glow: 'rgba(168,85,247,0.3)', change: 'Katalog' },
-    { label: 'Toplam Okuma', value: series.reduce((a, s) => a + (s.reads_num || 0), 0), icon: Eye, color: 'from-blue-600 to-blue-800', glow: 'rgba(59,130,246,0.3)', change: 'Tüm zamanlar' },
-    { label: 'Kullanıcılar', value: registeredUsersLoading ? '…' : registeredUsersError ? '—' : registeredUsers.length, icon: Users, color: 'from-cyan-600 to-cyan-800', glow: 'rgba(6,182,212,0.3)', change: registeredUsersError ? 'Bağlantı yok' : 'Üye dizini' },
-    { label: 'Toplam Bölüm', value: totalChapters, icon: BookOpen, color: 'from-orange-600 to-orange-800', glow: 'rgba(249,115,22,0.3)', change: 'Yayın akışı' },
-    { label: 'Duyurular', value: announcements.length, icon: Globe, color: 'from-pink-600 to-pink-800', glow: 'rgba(236,72,153,0.3)', change: 'Topluluk' },
+    { label: 'Aktif Seri', value: activeSeriesList.length, icon: BookOpen, tone: 'text-indigo-300 bg-indigo-500/12 border-indigo-400/25', change: `${trendingCount} vitrin`, nav: 'content' },
+    { label: 'Toplam Bölüm', value: totalChapters, icon: Layers, tone: 'text-amber-300 bg-amber-500/12 border-amber-400/25', change: 'Yayın akışı', nav: 'chapterEditor' },
+    { label: 'Toplam Okuma', value: totalReads, icon: Eye, tone: 'text-sky-300 bg-sky-500/12 border-sky-400/25', change: 'Tüm zamanlar', nav: 'content' },
+    { label: 'Kayıtlı Üye', value: registeredUsersLoading ? '…' : registeredUsersError ? '—' : registeredUsers.length, icon: Users, tone: 'text-emerald-300 bg-emerald-500/12 border-emerald-400/25', change: registeredUsersError ? 'Bağlantı yok' : 'Üye dizini', nav: 'users' },
+    { label: 'Duyurular', value: announcements.length, icon: Bell, tone: 'text-fuchsia-300 bg-fuchsia-500/12 border-fuchsia-400/25', change: 'Topluluk', nav: 'announcements' },
   ];
 
-  const filteredSeries = series.filter(s => !s.is_deleted && (s.title || '').toLowerCase().includes(searchSeries.toLowerCase()));
-  const deletedSeries = series.filter(s => s.is_deleted && (s.title || '').toLowerCase().includes(searchSeries.toLowerCase()));
+  const navBadgeFor = (id) => {
+    if (id === 'content') return { val: activeSeriesList.length, danger: false };
+    if (id === 'users' && !registeredUsersLoading && !registeredUsersError && registeredUsers.length > 0) {
+      return { val: registeredUsers.length, danger: false };
+    }
+    if (id === 'trash' && deletedSeriesList.length > 0) {
+      return { val: deletedSeriesList.length, danger: true };
+    }
+    return null;
+  };
+
+  const handleToggleMaintenanceQuick = async () => {
+    if (!canToggleMaintenance || maintBusy) return;
+    setMaintBusy(true);
+    try {
+      await toggleMaintenance(!maintenanceMode);
+      showToast(!maintenanceMode ? 'Bakım modu aktif edildi.' : 'Bakım modu kapatıldı — site yayında!', 'success');
+    } catch (error) {
+      showToast(error.message || 'Bakım modu güncellenemedi.', 'error');
+    } finally {
+      setMaintBusy(false);
+    }
+  };
 
   const handleSaveSeries = async (e) => {
     e.preventDefault();
     try {
-      // Supabase'e gönderirken SADECE formda olan ve veritabanında var olan sütunları gönder!
       const safeUpdates = {
         title: editingSeries.title,
         author: editingSeries.author,
@@ -1988,7 +2094,7 @@ export default function Admin() {
         cover: editingSeries.cover,
         hero_bg: editingSeries.hero_bg,
         rating: editingSeries.rating,
-        status: editingSeries.status
+        status: editingSeries.status,
       };
       await updateSeries(editingSeries.id, safeUpdates);
       showToast('Seri detayları güncellendi!', 'success');
@@ -1998,462 +2104,823 @@ export default function Admin() {
     }
   };
 
+  const filteredCommands = allowedNavs.filter((item) => {
+    const q = cmdQuery.trim().toLocaleLowerCase('tr-TR');
+    if (!q) return true;
+    return `${item.label} ${item.group} ${item.id}`.toLocaleLowerCase('tr-TR').includes(q);
+  });
+
+  const navigateSection = (id) => {
+    if (!roleConfig.access.includes(id)) return;
+    setActiveNav(id);
+    if (isMobileLayout) setSidebarOpen(false);
+  };
+
   return (
-    <div className={`admin-shell flex min-h-screen pt-16 bg-[#070511] ${isMobileLayout && sidebarOpen ? 'admin-mobile-nav-open' : ''}`}>
-      {isMobileLayout && sidebarOpen && <button aria-label="Menüyü kapat" className="admin-sidebar-backdrop" onClick={() => setSidebarOpen(false)} />}
-      {/* ── SIDEBAR ── */}
-      <motion.aside
-        animate={{ width: sidebarOpen ? 260 : 64 }}
-        transition={{ duration: 0.3, ease: 'easeInOut' }}
-        className={`admin-sidebar fixed left-0 top-16 bottom-0 z-50 glass border-r border-white/8 flex flex-col overflow-hidden ${isMobileLayout && sidebarOpen ? 'admin-sidebar--mobile-open' : ''}`}
+    <div className="admin-shell flex min-h-screen">
+      {isMobileLayout && sidebarOpen && (
+        <button aria-label="Menüyü kapat" className="adm-backdrop" onClick={() => setSidebarOpen(false)} />
+      )}
+
+      {/* ── GROUPED COLLAPSIBLE SIDEBAR ── */}
+      <aside
+        className={`adm-sidebar ${!isMobileLayout && !sidebarOpen ? 'is-collapsed' : ''} ${isMobileLayout && sidebarOpen ? 'is-mobile-open' : ''}`}
       >
-        <div className="flex items-center justify-between p-4 border-b border-white/8 flex-shrink-0">
-          <AnimatePresence>
-            {sidebarOpen && (
-              <motion.div initial={{ opacity: 0, x: -10 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -10 }} className="flex items-center gap-2">
-                <Shield size={16} className="text-amber-400" />
-                <span className="text-sm font-bold text-white tracking-widest whitespace-nowrap">YÖNETİM PANELİ</span>
-              </motion.div>
-            )}
-          </AnimatePresence>
-          <button aria-label={sidebarOpen ? 'Menüyü daralt' : 'Menüyü genişlet'} onClick={() => setSidebarOpen(p => !p)} className="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-white/10 transition-all flex-shrink-0">
-            <ChevronRight size={16} className={`transition-transform duration-300 ${sidebarOpen ? 'rotate-180' : ''}`} />
+        <div className="adm-sidebar-brand">
+          {(sidebarOpen || isMobileLayout) && (
+            <div className="flex items-center gap-2.5 min-w-0">
+              <div className="adm-brand-badge">
+                <Shield size={15} />
+              </div>
+              <div className="min-w-0">
+                <div className="text-xs font-black tracking-wider text-white truncate">MAHORA STUDIO</div>
+                <div className="text-[10px] font-semibold text-slate-500 truncate">Komuta Merkezi</div>
+              </div>
+            </div>
+          )}
+          <button
+            type="button"
+            aria-label={sidebarOpen ? 'Kenar çubuğunu daralt' : 'Kenar çubuğunu genişlet'}
+            onClick={() => setSidebarOpen((p) => !p)}
+            className="grid h-8 w-8 shrink-0 place-items-center rounded-lg text-slate-400 hover:bg-white/[0.06] hover:text-white transition"
+          >
+            {sidebarOpen ? <PanelLeftClose size={16} /> : <PanelLeftOpen size={16} />}
           </button>
         </div>
 
-        <nav className="admin-navigation flex-1 p-3 space-y-1">
-          {allowedNavs.map(item => (
-            <button key={item.id} title={!sidebarOpen ? item.label : undefined} aria-current={safeActiveNav === item.id ? 'page' : undefined} onClick={() => { setActiveNav(item.id); if (isMobileLayout) setSidebarOpen(false); }}
-              className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition-all ${safeActiveNav === item.id ? 'bg-purple-600/20 text-purple-300 border border-purple-500/30' : 'text-slate-400 hover:text-white hover:bg-white/5'
-                }`}
-            >
-              <item.icon size={17} className="flex-shrink-0" />
-              <AnimatePresence>
-                {sidebarOpen && (
-                  <motion.span initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="whitespace-nowrap">
-                    {item.label}
-                  </motion.span>
-                )}
-              </AnimatePresence>
-            </button>
+        <nav className="adm-nav-scroll" aria-label="Yönetim menüsü">
+          {groupedNavs.map(({ group, items }) => (
+            <div key={group} className="adm-nav-group">
+              <div className="adm-nav-group-label">{group}</div>
+              {items.map((item) => {
+                const Icon = item.icon;
+                const active = safeActiveNav === item.id;
+                const badge = navBadgeFor(item.id);
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    title={!sidebarOpen && !isMobileLayout ? item.label : undefined}
+                    aria-current={active ? 'page' : undefined}
+                    onClick={() => navigateSection(item.id)}
+                    className={`adm-nav-btn ${active ? 'is-active' : ''}`}
+                  >
+                    <Icon size={16} className={`shrink-0 ${active ? 'text-indigo-300' : 'text-slate-400'}`} />
+                    {(sidebarOpen || isMobileLayout) && (
+                      <>
+                        <span className="truncate">{item.label}</span>
+                        {badge && (
+                          <span className={`adm-nav-pill ${badge.danger ? 'is-danger' : ''}`}>
+                            {badge.val}
+                          </span>
+                        )}
+                      </>
+                    )}
+                  </button>
+                );
+              })}
+            </div>
           ))}
         </nav>
 
-        <div className="p-4 border-t border-white/8">
-          <div className={`p-3 rounded-2xl border ${roleConfig.color}`}>
-            <div className="flex items-center gap-3">
-              <div className={`w-9 h-9 rounded-full ${roleConfig.badge} flex items-center justify-center text-white text-sm font-black shadow-lg flex-shrink-0`}>
-                {(user.username || 'A').charAt(0).toUpperCase()}
+        <div className="adm-sidebar-foot">
+          <div className="adm-user-card">
+            <div className={`h-8 w-8 shrink-0 rounded-lg ${roleConfig.badge} grid place-items-center text-xs font-black text-white`}>
+              {(user.username || 'A').charAt(0).toUpperCase()}
+            </div>
+            {(sidebarOpen || isMobileLayout) && (
+              <div className="min-w-0 flex-1">
+                <div className="truncate text-xs font-bold text-white">{user.username}</div>
+                <div className="truncate text-[10px] font-bold text-indigo-300">{userRole}</div>
               </div>
-              <AnimatePresence>
-                {sidebarOpen && (
-                  <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="flex-1 min-w-0">
-                    <p className="text-white text-xs font-bold truncate">{user.username}</p>
-                    <p className="text-[10px] font-black uppercase mt-0.5 opacity-90 truncate">{userRole}</p>
-                  </motion.div>
-                )}
-              </AnimatePresence>
+            )}
+          </div>
+        </div>
+      </aside>
+
+      {/* ── MAIN WORKSPACE ── */}
+      <div className={`adm-main ${!isMobileLayout && !sidebarOpen ? 'is-expanded' : ''}`}>
+        {/* STICKY PRECISION TOPBAR */}
+        <header className="adm-topbar">
+          <div className="adm-topbar-left">
+            {isMobileLayout && (
+              <button
+                type="button"
+                aria-label="Menüyü aç"
+                onClick={() => setSidebarOpen(true)}
+                className="grid h-9 w-9 shrink-0 place-items-center rounded-xl border border-white/10 bg-white/[0.04] text-slate-200"
+              >
+                <Menu size={17} />
+              </button>
+            )}
+            <div className="min-w-0">
+              <div className="adm-topbar-crumb">
+                <span>Yönetim</span>
+                <ChevronRight size={11} />
+                <span>{activeNavObj?.group || 'Genel'}</span>
+              </div>
+              <h1 className="adm-topbar-title">{activeNavObj?.label || 'Genel Bakış'}</h1>
             </div>
           </div>
-        </div>
-      </motion.aside>
 
-      {/* ── MAIN ── */}
-      <motion.main animate={{ marginLeft: sidebarOpen ? 260 : 64 }} transition={{ duration: 0.3, ease: 'easeInOut' }}
-        className="admin-main flex-1 min-h-screen p-4 sm:p-6 md:p-8">
+          <div className="adm-topbar-right">
+            <button
+              type="button"
+              onClick={() => { setCmdOpen(true); setCmdQuery(''); }}
+              className="adm-cmd-btn"
+              title="Hızlı Geçiş (Ctrl+K)"
+            >
+              <Command size={13} />
+              <span className="adm-cmd-text">Hızlı Geçiş</span>
+              <span className="adm-kbd">Ctrl K</span>
+            </button>
 
-        <div className="admin-topbar mb-8 flex items-center justify-between">
-          <div className="admin-page-heading">
-            <span className="admin-breadcrumb">MAHORAPEAK <ChevronRight size={12} /> YÖNETİM</span>
-            <h1 className="text-2xl sm:text-3xl font-black text-white">
-              {allowedNavs.find(n => n.id === safeActiveNav)?.label}
-            </h1>
-            <p>Platformunu tek merkezden yönet.</p>
+            {canToggleMaintenance && (
+              <button
+                type="button"
+                disabled={maintBusy}
+                onClick={handleToggleMaintenanceQuick}
+                className={`adm-status-toggle ${maintenanceMode ? 'is-maint' : ''}`}
+                title="Bakım modunu tek tıkla aç/kapat"
+              >
+                <span className={`h-2 w-2 rounded-full ${maintenanceMode ? 'bg-amber-400' : 'bg-emerald-400 animate-pulse'}`} />
+                <span className="hidden sm:inline">{maintenanceMode ? 'Bakımda' : 'Yayında'}</span>
+              </button>
+            )}
+
+            {canQuickAdd && safeActiveNav !== 'add' && (
+              <button
+                type="button"
+                onClick={() => navigateSection('add')}
+                className="adm-btn-primary hidden md:inline-flex"
+              >
+                <PlusCircle size={14} />
+                <span>Hızlı Ekle</span>
+              </button>
+            )}
+
+            <Link to="/" className="adm-btn-ghost hidden sm:inline-flex" title="Siteyi aç">
+              <span>Site</span>
+              <ExternalLink size={13} />
+            </Link>
           </div>
-        <div className={`admin-live-status flex items-center gap-2 px-3 py-1.5 rounded-full border ${maintenanceMode ? 'bg-amber-500/10 border-amber-400/25' : 'bg-emerald-500/10 border-emerald-400/25'}`}>
-            <div className={`w-2 h-2 rounded-full ${maintenanceMode ? 'bg-amber-300' : 'bg-emerald-400 animate-pulse'}`} />
-            <span className={`text-xs font-bold uppercase tracking-wider ${maintenanceMode ? 'text-amber-200' : 'text-emerald-300'}`}>{maintenanceMode ? 'Bakım modu açık' : 'Yönetim hazır'}</span>
-          </div>
-        </div>
+        </header>
 
-        {/* Dashboard */}
-        {safeActiveNav === 'dashboard' && (
-          <div className="space-y-6">
-            <section className="admin-dashboard-hero">
-              <div className="admin-dashboard-hero-copy">
-                <span className="admin-kicker"><Activity size={13} /> MAHORAPEAK KONTROL MERKEZİ</span>
-                <h2>Hoş geldin, <span>{user.username || 'Yönetici'}</span></h2>
-                <p>İçeriği, üyeleri ve topluluk akışını tek bir yerden yönet.</p>
-                <div className="admin-dashboard-actions">
-                  <button onClick={() => setActiveNav('content')}><BookOpen size={15} /> Serileri yönet</button>
-                  <button onClick={() => setActiveNav('users')}><Users size={15} /> Kullanıcıları aç</button>
-                  <button onClick={() => setActiveNav('announcements')}><Bell size={15} /> Duyuru yaz</button>
+        {/* WORKSPACE CONTENT */}
+        <div className="adm-content">
+          {/* ── 1. EXECUTIVE DASHBOARD ── */}
+          {safeActiveNav === 'dashboard' && (
+            <div className="space-y-6">
+              {/* KPI Row */}
+              <div className="adm-kpi-grid">
+                {metrics.map((m) => (
+                  <MetricCard
+                    key={m.label}
+                    {...m}
+                    onClick={() => navigateSection(m.nav)}
+                  />
+                ))}
+              </div>
+
+              {/* Quick Operator Actions */}
+              <div className="adm-quick-grid">
+                {[
+                  { id: 'add', title: 'Yeni Seri / Bölüm', sub: 'Hızlı yükleme formu', icon: PlusCircle, tone: 'text-indigo-300 bg-indigo-500/12 border-indigo-400/25' },
+                  { id: 'chapterEditor', title: 'Bölüm Editörü', sub: 'Sayfa sırala & düzenle', icon: Layers, tone: 'text-amber-300 bg-amber-500/12 border-amber-400/25' },
+                  { id: 'users', title: 'Üyeler & XP', sub: 'Rol, plan ve seviye ver', icon: UserCheck, tone: 'text-emerald-300 bg-emerald-500/12 border-emerald-400/25' },
+                  { id: 'announcements', title: 'Duyuru Yayınla', sub: 'Canlı bildirim gönder', icon: Bell, tone: 'text-fuchsia-300 bg-fuchsia-500/12 border-fuchsia-400/25' },
+                ].filter((q) => roleConfig.access.includes(q.id)).map((q) => {
+                  const Icon = q.icon;
+                  return (
+                    <button key={q.id} type="button" onClick={() => navigateSection(q.id)} className="adm-quick-tile">
+                      <div className={`grid h-10 w-10 shrink-0 place-items-center rounded-xl border ${q.tone}`}>
+                        <Icon size={18} />
+                      </div>
+                      <div className="min-w-0">
+                        <div className="text-xs font-extrabold text-white truncate">{q.title}</div>
+                        <div className="text-[11px] text-slate-400 truncate">{q.sub}</div>
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+
+              {/* 2-Column Operations Split */}
+              <div className="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start">
+                {/* Left 8 Cols: Top & Active Series Snapshot */}
+                <div className="xl:col-span-8 adm-card">
+                  <div className="adm-card-head">
+                    <div>
+                      <h2 className="text-sm font-extrabold text-white flex items-center gap-2">
+                        <Flame size={15} className="text-amber-400" /> En Çok Okunan Seriler
+                      </h2>
+                      <p className="text-[11px] text-slate-400 mt-0.5">Hızlı düzenleme veya vitrin kontrolü için doğrudan tıkla.</p>
+                    </div>
+                    <button type="button" onClick={() => navigateSection('content')} className="adm-btn-ghost h-8 text-xs">
+                      Tüm Envanter ({activeSeriesList.length}) <ChevronRight size={13} />
+                    </button>
+                  </div>
+
+                  <div className="divide-y divide-white/[0.05]">
+                    {topSeriesPreview.map((s) => (
+                      <div key={s.id} className="flex items-center justify-between gap-3 px-4 py-3 hover:bg-white/[0.025] transition">
+                        <div className="flex items-center gap-3 min-w-0">
+                          <img src={s.cover} alt="" className="h-12 w-9 rounded-lg object-cover border border-white/10 bg-black shrink-0" />
+                          <div className="min-w-0">
+                            <div className="flex items-center gap-2">
+                              <span className="truncate text-sm font-bold text-white">{s.title}</span>
+                              {s.is_trending && (
+                                <span className="rounded bg-amber-500/15 border border-amber-400/30 px-1.5 py-0.5 text-[9px] font-black uppercase text-amber-300 shrink-0">
+                                  Vitrin
+                                </span>
+                              )}
+                            </div>
+                            <div className="mt-0.5 flex items-center gap-3 text-[11px] text-slate-400 tabular-nums">
+                              <span>{(chapters[String(s.id)] || []).length} bölüm</span>
+                              <span>•</span>
+                              <span className="text-sky-300 font-semibold">{formatCompactCount(Number(s.reads_num) || 0)} okuma</span>
+                              <span>•</span>
+                              <span className="text-amber-300 font-semibold">★ {s.rating || '—'}</span>
+                            </div>
+                          </div>
+                        </div>
+
+                        <div className="flex items-center gap-1.5 shrink-0">
+                          <button
+                            type="button"
+                            onClick={() => setEditingSeries(s)}
+                            className="adm-btn-ghost h-8 px-2.5 text-[11px]"
+                          >
+                            <Edit3 size={13} /> Düzenle
+                          </button>
+                        </div>
+                      </div>
+                    ))}
+                    {topSeriesPreview.length === 0 && (
+                      <div className="p-8 text-center text-xs text-slate-500">Henüz aktif seri bulunmuyor.</div>
+                    )}
+                  </div>
+                </div>
+
+                {/* Right 4 Cols: System Control & Activity Feed */}
+                <div className="xl:col-span-4 space-y-5">
+                  {/* Live Status & Maintenance Control */}
+                  <div className="adm-card p-5 space-y-4">
+                    <div className="flex items-center justify-between">
+                      <span className="text-xs font-extrabold uppercase tracking-wider text-slate-300 flex items-center gap-2">
+                        <Activity size={14} className="text-emerald-400" /> Sistem Durumu
+                      </span>
+                      <span className={`rounded-full px-2.5 py-0.5 text-[10px] font-extrabold ${maintenanceMode ? 'bg-amber-500/15 text-amber-300 border border-amber-400/30' : 'bg-emerald-500/15 text-emerald-300 border border-emerald-400/30'}`}>
+                        {maintenanceMode ? 'Bakım Aktif' : 'Canlı Yayında'}
+                      </span>
+                    </div>
+
+                    {canToggleMaintenance && (
+                      <div className="flex items-center justify-between gap-3 rounded-xl border border-white/[0.08] bg-black/35 p-3.5">
+                        <div>
+                          <div className="text-xs font-bold text-white">Bakım Modu</div>
+                          <div className="text-[11px] text-slate-400">
+                            {maintenanceMode ? 'Geri sayım ekranı yayında.' : 'Tüm ziyaretçiler siteye girebilir.'}
+                          </div>
+                        </div>
+                        <button
+                          type="button"
+                          disabled={maintBusy}
+                          onClick={handleToggleMaintenanceQuick}
+                          className={`relative h-6 w-11 rounded-full transition-colors p-0.5 ${maintenanceMode ? 'bg-amber-500' : 'bg-white/15'}`}
+                          aria-label="Bakım modunu değiştir"
+                        >
+                          <span className={`block h-5 w-5 rounded-full bg-white transition-transform ${maintenanceMode ? 'translate-x-5' : 'translate-x-0'}`} />
+                        </button>
+                      </div>
+                    )}
+
+                    <div className="grid grid-cols-3 gap-2 text-center">
+                      <div className="rounded-xl border border-white/[0.07] bg-white/[0.02] p-2.5">
+                        <div className="text-sm font-black text-emerald-300 tabular-nums">{ongoingCount}</div>
+                        <div className="text-[10px] font-semibold text-slate-400">Devam</div>
+                      </div>
+                      <div className="rounded-xl border border-white/[0.07] bg-white/[0.02] p-2.5">
+                        <div className="text-sm font-black text-sky-300 tabular-nums">{completedCount}</div>
+                        <div className="text-[10px] font-semibold text-slate-400">Bitti</div>
+                      </div>
+                      <div className="rounded-xl border border-white/[0.07] bg-white/[0.02] p-2.5">
+                        <div className="text-sm font-black text-rose-300 tabular-nums">{deletedSeriesList.length}</div>
+                        <div className="text-[10px] font-semibold text-slate-400">Çöp</div>
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Recent Announcements */}
+                  <div className="adm-card">
+                    <div className="adm-card-head">
+                      <h2 className="text-xs font-extrabold uppercase tracking-wider text-slate-200 flex items-center gap-2">
+                        <Bell size={14} className="text-indigo-400" /> Son Duyurular
+                      </h2>
+                      <button type="button" onClick={() => navigateSection('announcements')} className="text-[11px] font-bold text-indigo-300 hover:text-white">
+                        Tümü
+                      </button>
+                    </div>
+                    <div className="p-3 space-y-1.5">
+                      {announcements.slice(0, 5).map((a) => (
+                        <div key={a.id} className="flex items-start justify-between gap-2.5 rounded-xl px-2.5 py-2 hover:bg-white/[0.03]">
+                          <div className="flex items-start gap-2 min-w-0">
+                            <span className={`mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full ${a.type === 'chapter' ? 'bg-emerald-400' : a.type === 'series' ? 'bg-sky-400' : 'bg-indigo-400'}`} />
+                            <span className="text-xs text-slate-300 line-clamp-2">{a.text}</span>
+                          </div>
+                          <span className="text-[10px] text-slate-500 whitespace-nowrap shrink-0">
+                            {a.created_at || a.ts ? new Date(a.created_at || a.ts).toLocaleDateString('tr-TR', { day: 'numeric', month: 'short' }) : '—'}
+                          </span>
+                        </div>
+                      ))}
+                      {announcements.length === 0 && (
+                        <div className="py-8 text-center text-xs text-slate-500">Henüz duyuru yayınlanmadı.</div>
+                      )}
+                    </div>
+                  </div>
                 </div>
               </div>
-              <div className="admin-dashboard-orbit" aria-hidden="true"><Shield size={36} /><span /></div>
-            </section>
-            <div className="admin-section-intro">
-              <div><span>GENEL BAKIŞ</span><h2>Platform özeti</h2></div>
-              <p>Yönetim verileri mevcut Supabase bağlantısından okunur.</p>
             </div>
-            <div className="admin-metric-grid">
-              {metrics.map((m, i) => <MetricCard key={m.label} {...m} />)}
-            </div>
-            <div className="admin-activity-panel">
-              <div className="admin-panel-heading"><div><span>SON GÜNCELLEMELER</span><h3><Activity size={18} /> Duyuru akışı</h3></div><button onClick={() => setActiveNav('announcements')}>Tüm duyurular <ChevronRight size={14} /></button></div>
-              <div className="space-y-3">
-                {announcements.slice(0, 6).map(a => (
-                  <div key={a.id} className="admin-activity-row">
-                    <div className="admin-activity-copy">
-                      <div className={`w-2 h-2 rounded-full ${a.type === 'chapter' ? 'bg-emerald-400' : a.type === 'series' ? 'bg-blue-400' : 'bg-purple-400'}`} />
-                      <span className="text-slate-300 text-sm line-clamp-1">{a.text}</span>
-                    </div>
-                    <span className="text-slate-500 text-xs whitespace-nowrap flex-shrink-0">
-                      {a.created_at || a.ts ? new Date(a.created_at || a.ts).toLocaleString('tr-TR', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '—'}
-                    </span>
-                  </div>
-                ))}
-                {announcements.length === 0 && <div className="admin-empty-state"><Bell size={25} /><h3>Henüz duyuru yok</h3><p>Yayınlanan duyurular bu alanda listelenir.</p></div>}
-              </div>
-            </div>
-          </div>
-        )}
+          )}
 
-        {/* Content (Series) */}
-        {safeActiveNav === 'content' && (
-          <div className="glass border border-white/8 rounded-2xl overflow-hidden">
-            <div className="p-5 border-b border-white/8 flex flex-col sm:flex-row sm:items-center gap-4 justify-between bg-black/20">
-              <h3 className="text-white font-bold text-lg">Seri Envanteri</h3>
-              <div className="relative">
-                <Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-500" />
-                <input type="text" placeholder="Başlığa göre ara..." value={searchSeries} onChange={e => setSearchSeries(e.target.value)}
-                  className="bg-[#0a0a14] border border-white/10 rounded-xl pl-9 pr-4 py-2.5 text-sm text-white focus:outline-none focus:border-purple-500 transition-all w-full sm:w-64" />
-              </div>
-            </div>
-            <div className="overflow-x-auto">
-              <table className="w-full text-sm">
-                <thead><tr className="border-b border-white/5 bg-black/40">
-                  {['Seri', 'İstatistik', 'Durum', 'Aksiyon'].map(h => (
-                    <th key={h} className="text-left text-xs uppercase tracking-wider text-slate-400 font-bold px-5 py-4">{h}</th>
+          {/* ── 2. SERİ ENVANTERİ ── */}
+          {safeActiveNav === 'content' && (
+            <div className="adm-card">
+              <div className="adm-card-head">
+                <div className="flex flex-wrap items-center gap-2">
+                  {[
+                    { id: 'all', label: `Tümü (${activeSeriesList.length})` },
+                    { id: 'ongoing', label: `Devam (${ongoingCount})` },
+                    { id: 'completed', label: `Tamamlandı (${completedCount})` },
+                    { id: 'trending', label: `Vitrin (${trendingCount})` },
+                  ].map((f) => (
+                    <button
+                      key={f.id}
+                      type="button"
+                      onClick={() => setSeriesStatusFilter(f.id)}
+                      className={`rounded-lg px-3 py-1.5 text-xs font-bold border transition ${
+                        seriesStatusFilter === f.id
+                          ? 'border-indigo-400/45 bg-indigo-500/18 text-white'
+                          : 'border-white/[0.08] bg-white/[0.025] text-slate-400 hover:text-white'
+                      }`}
+                    >
+                      {f.label}
+                    </button>
                   ))}
-                </tr></thead>
-                <tbody>
-                  <AnimatePresence>
-                    {filteredSeries.map(s => (
-                      <motion.tr key={s.id} initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
-                        className={`border-b border-white/5 transition-colors ${s.is_trending ? 'bg-orange-500/3 hover:bg-orange-500/5' : 'hover:bg-white/5'}`}>
-                        <td className="px-5 py-4">
-                          <div className="flex items-center gap-4">
-                            <div className="relative">
-                              <img src={s.cover} className="w-12 h-16 rounded-lg object-cover shadow-lg border border-white/10" alt="" />
-                              <div className="absolute -bottom-2 -right-2 bg-black/80 rounded border border-white/10 px-1 py-0.5 text-[9px] font-bold text-white">
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
+                  <div className="relative flex-1 sm:w-60">
+                    <Search size={14} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-slate-500" />
+                    <input
+                      type="text"
+                      placeholder="Seri veya yazar ara…"
+                      value={searchSeries}
+                      onChange={(e) => setSearchSeries(e.target.value)}
+                      className="w-full rounded-xl border border-white/10 pl-9 pr-3 py-2 text-xs text-white"
+                    />
+                  </div>
+                  <select
+                    aria-label="Sıralama"
+                    value={seriesSort}
+                    onChange={(e) => setSeriesSort(e.target.value)}
+                    className="rounded-xl border border-white/10 px-3 py-2 text-xs font-semibold text-slate-200"
+                  >
+                    <option value="reads">En Çok Okunan</option>
+                    <option value="rating">En Yüksek Puan</option>
+                    <option value="chapters">En Çok Bölüm</option>
+                    <option value="title">Ada Göre (A–Z)</option>
+                  </select>
+                  {canQuickAdd && (
+                    <button type="button" onClick={() => navigateSection('add')} className="adm-btn-primary h-9">
+                      <PlusCircle size={14} /> Yeni Ekle
+                    </button>
+                  )}
+                </div>
+              </div>
+
+              <div className="overflow-x-auto">
+                <table className="w-full text-sm">
+                  <thead>
+                    <tr>
+                      <th className="text-left px-5 py-3.5">Seri</th>
+                      <th className="text-left px-4 py-3.5">İstatistik</th>
+                      <th className="text-left px-4 py-3.5">Durum</th>
+                      <th className="text-right px-5 py-3.5">İşlem</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {filteredSeries.map((s) => (
+                      <tr key={s.id} className={s.is_trending ? 'bg-amber-500/[0.03]' : ''}>
+                        <td className="px-5 py-3.5">
+                          <div className="flex items-center gap-3.5">
+                            <div className="relative shrink-0">
+                              <img src={s.cover} className="h-14 w-10 rounded-lg object-cover border border-white/10 bg-black" loading="lazy" alt="" />
+                              <span className="absolute -bottom-1.5 -right-1.5 rounded bg-[#0b0c13] border border-white/15 px-1 py-0.5 text-[9px] font-extrabold text-slate-200 tabular-nums">
                                 {(chapters[String(s.id)] || []).length}B
-                              </div>
+                              </span>
                             </div>
-                            <div>
-                              <p className="text-white font-black">{s.title}</p>
-                              <p className="text-slate-400 text-xs mt-0.5">{s.author} · {s.year || 2025}</p>
+                            <div className="min-w-0">
+                              <p className="text-sm font-bold text-white truncate max-w-[260px] sm:max-w-[340px]">{s.title}</p>
+                              <p className="text-xs text-slate-400 truncate mt-0.5">{s.author || 'Belirtilmemiş'} · {s.year || 2025}</p>
                             </div>
                           </div>
                         </td>
-                        <td className="px-5 py-4">
-                          <div className="flex flex-col gap-1.5">
-                            <span className="flex items-center gap-1.5 text-xs text-amber-400 font-bold"><Star size={12} className="fill-amber-400" /> {s.rating}</span>
-                            <span className="flex items-center gap-1.5 text-xs text-blue-400 font-bold"><Eye size={12} /> {s.reads_num?.toLocaleString() || 0}</span>
+                        <td className="px-4 py-3.5">
+                          <div className="flex flex-col gap-1 tabular-nums">
+                            <span className="inline-flex items-center gap-1.5 text-xs font-bold text-amber-300">
+                              <Star size={12} className="fill-amber-300" /> {s.rating || '—'}
+                            </span>
+                            <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-sky-300">
+                              <Eye size={12} /> {(s.reads_num || 0).toLocaleString('tr-TR')}
+                            </span>
                           </div>
                         </td>
-                        <td className="px-5 py-4">
-                          <div className="flex flex-col gap-1.5">
-                            <button onClick={async () => {
-                              try {
-                                await toggleStatus(s.id);
-                              } catch (err) {
-                                showToast('Durum değiştirme hatası: ' + err.message, 'error');
-                              }
-                            }}
-                              className={`px-2.5 py-1 rounded-md text-[10px] uppercase tracking-widest font-black border transition-all hover:scale-[1.03] w-fit ${s.status === 'Devam Ediyor' ? 'text-emerald-400 border-emerald-500/30 bg-emerald-500/10' : 'text-blue-400 border-blue-500/30 bg-blue-500/10'}`}>
+                        <td className="px-4 py-3.5">
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <button
+                              type="button"
+                              onClick={async () => {
+                                try {
+                                  await toggleStatus(s.id);
+                                } catch (err) {
+                                  showToast('Durum değiştirme hatası: ' + err.message, 'error');
+                                }
+                              }}
+                              className={`rounded-lg border px-2.5 py-1 text-[10px] font-extrabold uppercase tracking-wider transition ${
+                                s.status === 'Devam Ediyor'
+                                  ? 'border-emerald-400/30 bg-emerald-500/12 text-emerald-300 hover:bg-emerald-500/20'
+                                  : 'border-sky-400/30 bg-sky-500/12 text-sky-300 hover:bg-sky-500/20'
+                              }`}
+                            >
                               {s.status}
                             </button>
                             {s.is_trending && (
-                              <span className="flex items-center gap-1 text-[9px] text-orange-400 font-black uppercase bg-orange-500/10 border border-orange-500/20 px-2 py-0.5 rounded-full w-fit">
-                                <Flame size={9} className="fill-orange-400" /> VİTRİN
+                              <span className="inline-flex items-center gap-1 rounded-lg border border-amber-400/30 bg-amber-500/12 px-2 py-1 text-[10px] font-extrabold uppercase text-amber-300">
+                                <Flame size={10} className="fill-amber-300" /> Vitrin
                               </span>
                             )}
                           </div>
                         </td>
-                        <td className="px-5 py-4 text-right">
+                        <td className="px-5 py-3.5 text-right">
                           <div className="flex justify-end gap-1.5">
                             {confirmDelSeries === s.id ? (
                               <>
-                                <button onClick={() => setConfirmDelSeries(null)} className="p-2 text-slate-400 hover:bg-white/10 rounded-lg"><X size={16} /></button>
-                                <button onClick={async () => { 
-                                  try {
-                                    await updateSeries(s.id, { is_deleted: true }); 
-                                    setConfirmDelSeries(null); 
-                                    showToast('Çöp kutusuna taşındı', 'error'); 
-                                  } catch (err) {
-                                    showToast('Silme hatası: Yetkiniz olmayabilir (RLS)', 'error');
-                                  }
-                                }}
-                                  className="p-2 text-red-500 hover:bg-red-500/20 rounded-lg bg-red-500/10 border border-red-500/30 font-bold text-xs flex items-center gap-1">
-                                  ONAYLA <Check size={14} />
+                                <button type="button" onClick={() => setConfirmDelSeries(null)} className="rounded-lg p-2 text-slate-400 hover:bg-white/10">
+                                  <X size={15} />
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={async () => {
+                                    try {
+                                      await updateSeries(s.id, { is_deleted: true });
+                                      setConfirmDelSeries(null);
+                                      showToast('Çöp kutusuna taşındı', 'error');
+                                    } catch {
+                                      showToast('Silme hatası: Yetkiniz olmayabilir (RLS)', 'error');
+                                    }
+                                  }}
+                                  className="inline-flex items-center gap-1 rounded-lg border border-rose-500/35 bg-rose-500/15 px-2.5 py-1.5 text-xs font-bold text-rose-200 hover:bg-rose-500/25"
+                                >
+                                  Onayla <Check size={13} />
                                 </button>
                               </>
                             ) : (
                               <>
-                                <button onClick={async () => {
-                                  try {
-                                    await toggleTrend(s.id);
-                                    showToast(s.is_trending ? 'Vitrinden kaldırıldı' : 'Vitrine eklendi!', 'success');
-                                  } catch (err) {
-                                    showToast('Hata: Yetkiniz olmayabilir (RLS)', 'error');
-                                  }
-                                }}
-                                  title="Ana Sayfa Vitrinine (Hero) Ekle/Çıkar"
-                                  className={`p-2 rounded-lg transition-all border ${s.is_trending ? 'text-orange-400 bg-orange-500/20 border-orange-500/30' : 'text-slate-500 border-transparent hover:text-orange-400 hover:border-orange-500/30 hover:bg-orange-500/10'}`}>
-                                  <Flame size={15} className={s.is_trending ? 'fill-orange-400' : ''} />
+                                <button
+                                  type="button"
+                                  onClick={async () => {
+                                    try {
+                                      await toggleTrend(s.id);
+                                      showToast(s.is_trending ? 'Vitrinden kaldırıldı' : 'Vitrine eklendi!', 'success');
+                                    } catch {
+                                      showToast('Hata: Yetkiniz olmayabilir (RLS)', 'error');
+                                    }
+                                  }}
+                                  title="Ana Sayfa Vitrinine Ekle/Çıkar"
+                                  className={`rounded-lg border p-2 transition ${
+                                    s.is_trending
+                                      ? 'border-amber-400/35 bg-amber-500/15 text-amber-300'
+                                      : 'border-transparent text-slate-500 hover:border-amber-400/30 hover:bg-amber-500/10 hover:text-amber-300'
+                                  }`}
+                                >
+                                  <Flame size={15} className={s.is_trending ? 'fill-amber-300' : ''} />
                                 </button>
-                                <button onClick={() => { setEditingSeries(s); setEditingSeriesTab('details'); }} className="p-2 text-blue-400 hover:bg-blue-500/20 rounded-lg transition-all">
-                                  <Edit3 size={16} />
+                                <button
+                                  type="button"
+                                  onClick={() => setEditingSeries(s)}
+                                  title="Seriyi düzenle"
+                                  className="rounded-lg p-2 text-indigo-300 hover:bg-indigo-500/15 transition"
+                                >
+                                  <Edit3 size={15} />
                                 </button>
-                                <button onClick={() => setConfirmDelSeries(s.id)} className="p-2 text-red-400 hover:bg-red-500/20 rounded-lg transition-all">
-                                  <Trash2 size={16} />
+                                <button
+                                  type="button"
+                                  onClick={() => setConfirmDelSeries(s.id)}
+                                  title="Çöp kutusuna taşı"
+                                  className="rounded-lg p-2 text-rose-400 hover:bg-rose-500/15 transition"
+                                >
+                                  <Trash2 size={15} />
                                 </button>
                               </>
                             )}
                           </div>
                         </td>
-                      </motion.tr>
+                      </tr>
                     ))}
-                  </AnimatePresence>
-                </tbody>
-              </table>
-            </div>
-          </div>
-        )}
-
-
-        {/* Trash */}
-        {safeActiveNav === 'trash' && (
-          <div className="glass border border-white/8 rounded-2xl overflow-hidden">
-            <div className="p-5 border-b border-white/8 bg-red-900/10 flex items-center gap-4 justify-between">
-              <h3 className="text-red-400 font-bold text-lg flex items-center gap-2"><Trash2 size={20} /> Çöp Kutusu</h3>
-              {deletedSeries.length > 0 && (
-                <div className="flex gap-2">
-                  <button onClick={async () => {
-                    if (window.confirm('Tüm çöpteki serileri geri yüklemek istiyor musunuz?')) {
-                      try {
-                        await restoreAllTrash();
-                        showToast('Tüm seriler geri yüklendi', 'success');
-                      } catch (err) { showToast('Hata: RLS Engeli', 'error'); }
-                    }
-                  }} className="px-4 py-2 bg-emerald-500/10 border border-emerald-500/20 text-emerald-400 rounded-xl text-xs font-bold hover:bg-emerald-500/20 transition-all flex items-center gap-2">
-                    <RefreshCw size={14} /> HEPSİNİ GERİ YÜKLE
-                  </button>
-                  <button onClick={async () => {
-                    if (window.confirm('TÜM ÇÖP KUTUSUNU KALICI OLARAK TEMİZLEMEK İSTİYOR MUSUNUZ? BU İŞLEM GERİ ALINAMAZ!')) {
-                      try {
-                        await deleteAllTrash();
-                        showToast('Çöp kutusu tamamen boşaltıldı', 'error');
-                      } catch (err) { showToast('Hata: RLS Engeli', 'error'); }
-                    }
-                  }} className="px-4 py-2 bg-red-500/10 border border-red-500/20 text-red-400 rounded-xl text-xs font-bold hover:bg-red-500/20 transition-all flex items-center gap-2">
-                    <Trash size={14} /> HEPSİNİ SİL
-                  </button>
-                </div>
-              )}
-            </div>
-            {deletedSeries.length > 0 ? (
-              <table className="w-full text-sm">
-                <tbody>
-                  {deletedSeries.map(s => (
-                    <tr key={s.id} className="border-b border-white/5 bg-red-900/5 hover:bg-white/5 transition-colors">
-                      <td className="px-5 py-4">
-                        <div className="flex items-center gap-4">
-                          <img src={s.cover} className="w-12 h-16 rounded-lg object-cover grayscale opacity-80 border border-red-500/20" alt="" />
-                          <p className="text-white font-black line-through opacity-70">{s.title}</p>
-                        </div>
-                      </td>
-                      <td className="px-5 py-4 text-right">
-                        <div className="flex justify-end gap-1.5">
-                          <button onClick={async () => { await updateSeries(s.id, { is_deleted: false }); showToast('Seri geri yüklendi!', 'success'); }}
-                            className="px-3 py-1.5 bg-emerald-500/20 text-emerald-400 hover:bg-emerald-500/30 rounded-lg text-xs font-bold">
-                            GERİ YÜKLE
-                          </button>
-                          <button onClick={async () => { await deleteSeries(s.id); showToast('Kalıcı olarak silindi!', 'error'); }}
-                            className="px-3 py-1.5 bg-red-600 text-white font-bold rounded-lg text-xs hover:bg-red-700">
-                            KALICI SİL
-                          </button>
-                        </div>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            ) : (
-              <div className="py-20 text-center text-slate-500">Çöp kutusu boş.</div>
-            )}
-          </div>
-        )}
-
-        {safeActiveNav === 'announcements' && <AnnouncementsPanel showToast={showToast} />}
-        {safeActiveNav === 'supportDesk' && <AdminSupportDesk />}
-        {safeActiveNav === 'users' && <UsersPanel showToast={showToast} />}
-        {safeActiveNav === 'tickets' && <TicketsPanel showToast={showToast} />}
-        {safeActiveNav === 'errorDecoder' && <ErrorDecoderPanel />}
-        {safeActiveNav === 'pages' && <PageManagement showToast={showToast} />}
-        {safeActiveNav === 'messages' && <InboxPanel showToast={showToast} />}
-        {safeActiveNav === 'add' && <QuickAddForm seriesList={series} showToast={showToast} />}
-        {safeActiveNav === 'chapterEditor' && <ChapterEditor seriesList={series} showToast={showToast} />}
-        {safeActiveNav === 'schedule' && <ScheduleManager showToast={showToast} />}
-        {safeActiveNav === 'suggestions' && <SuggestionsPanel />}
-        {safeActiveNav === 'promoCodes' && <PromoCodesPanel showToast={showToast} />}
-        {safeActiveNav === 'moderation' && <ModerationPanel showToast={showToast} />}
-
-        {/* Universe Settings */}
-        {safeActiveNav === 'settings' && (
-          <div className="space-y-6 max-w-4xl">
-            <div className="glass border border-white/8 rounded-2xl p-6">
-              <h3 className="text-xl font-black text-white mb-6 flex items-center gap-2">
-                <Globe className="text-blue-400" size={20} /> Genel Ayarlar
-              </h3>
-              <div className="space-y-8">
-                {/* Maintenance Mode */}
-                <div className="flex items-center justify-between p-4 bg-white/3 border border-white/8 rounded-2xl">
-                  <div>
-                    <p className="text-white font-bold text-sm">Bakım Modu</p>
-                    <p className="text-slate-500 text-xs mt-1">Aktif edildiğinde sadece Baş Admin siteye erişebilir.</p>
-                  </div>
-                  <button
-                    onClick={async () => {
-                      try {
-                        await toggleMaintenance(!maintenanceMode);
-                        showToast(!maintenanceMode ? 'Bakım modu açıldı.' : 'Bakım modu kapatıldı.', 'success');
-                      } catch (error) {
-                        showToast(error.message || 'Bakım modu güncellenemedi.', 'error');
-                      }
-                    }}
-                    className={`relative w-14 h-7 rounded-full transition-colors flex items-center px-1 ${maintenanceMode ? 'bg-red-600' : 'bg-white/10'}`}
-                  >
-                    <div className={`w-5 h-5 bg-white rounded-full transition-transform ${maintenanceMode ? 'translate-x-7' : 'translate-x-0'}`} />
-                  </button>
-                </div>
-
-                {/* System Logs / Stats */}
-                <div className="grid sm:grid-cols-2 gap-4">
-                  <div className="p-4 bg-white/3 border border-white/8 rounded-2xl">
-                    <div className="flex items-center gap-2 text-emerald-400 mb-2">
-                      <Activity size={14} /> <span className="text-[11px] font-black uppercase tracking-widest">Sistem Durumu</span>
-                    </div>
-                    <p className="text-2xl font-black text-white">YÜKSEK</p>
-                    <p className="text-[10px] text-slate-500 mt-1">Tüm sistem kanalları açık.</p>
-                  </div>
-                  <div className="p-4 bg-white/3 border border-white/8 rounded-2xl">
-                    <div className="flex items-center gap-2 text-purple-400 mb-2">
-                      <Check size={14} /> <span className="text-[11px] font-black uppercase tracking-widest">Otomatik Yedek</span>
-                    </div>
-                    <p className="text-2xl font-black text-white">AKTİF</p>
-                    <p className="text-[10px] text-slate-500 mt-1">Her 24 saatte bir senkronizasyon.</p>
-                  </div>
-                </div>
-
-                {/* Dangerous Actions */}
-                <div className="pt-6 border-t border-white/8">
-                  <p className="text-[11px] font-black text-red-400 uppercase tracking-widest mb-4">Kritik İşlemler</p>
-                  <button onClick={() => { if (window.confirm('Tüm önbelleği temizlemek istiyor musunuz?')) showToast('Sistem önbelleği temizlendi.', 'success'); }}
-                    className="px-6 py-2.5 bg-red-600/10 border border-red-500/20 text-red-500 rounded-xl text-xs font-bold hover:bg-red-600 hover:text-white transition-all">
-                    Önbelleği Boşalt
-                  </button>
-                </div>
-              </div>
-            </div>
-          </div>
-        )}
-
-      </motion.main>
-
-      {/* Toast */}
-      <AnimatePresence>
-        {toast && (
-          <motion.div initial={{ opacity: 0, y: 50 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: 50 }}
-            className={`fixed bottom-8 left-1/2 -translate-x-1/2 z-[200] px-6 py-3 rounded-2xl shadow-2xl flex items-center gap-3 glass-strong border ${toast.type === 'error' ? 'border-red-500/50 text-red-200' :
-              toast.type === 'info' ? 'border-blue-500/50 text-blue-200' :
-                'border-emerald-500/50 text-emerald-200'
-              }`}>
-            <div className={`w-2 h-2 rounded-full animate-pulse ${toast.type === 'error' ? 'bg-red-500' :
-              toast.type === 'info' ? 'bg-blue-500' :
-                'bg-emerald-500'
-              }`} />
-            <span className="text-sm font-bold">{toast.msg}</span>
-          </motion.div>
-        )}
-      </AnimatePresence>
-
-      {/* Chapter Editor Modal */}
-      {createPortal(
-        <AnimatePresence>
-          {safeActiveNav === 'chapterEditor' && (
-            <div className="fixed inset-0 z-[100] bg-black/95 backdrop-blur-xl pt-16">
-              <div className="absolute top-4 right-8 z-[110] flex gap-4">
-                <button onClick={() => setActiveNav('dashboard')} className="p-3 bg-white/5 border border-white/10 rounded-2xl text-white hover:bg-white/10 transition-all flex items-center gap-2 font-bold">
-                  <X size={20} /> Editörü Kapat
-                </button>
-              </div>
-              <div className="h-full w-full overflow-y-auto custom-scrollbar">
-                <ChapterEditor seriesList={series.filter(s => !s.is_deleted)} showToast={showToast} />
+                    {filteredSeries.length === 0 && (
+                      <tr>
+                        <td colSpan={4} className="py-14 text-center text-xs text-slate-500">
+                          Arama kriterine uyan seri bulunamadı.
+                        </td>
+                      </tr>
+                    )}
+                  </tbody>
+                </table>
               </div>
             </div>
           )}
-        </AnimatePresence>,
+
+          {/* ── 3. ÇÖP KUTUSU ── */}
+          {safeActiveNav === 'trash' && (
+            <div className="adm-card">
+              <div className="adm-card-head">
+                <h2 className="text-sm font-extrabold text-rose-300 flex items-center gap-2">
+                  <Trash2 size={16} /> Çöp Kutusu ({deletedSeries.length})
+                </h2>
+                {deletedSeries.length > 0 && (
+                  <div className="flex flex-wrap gap-2">
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        if (window.confirm('Tüm çöpteki serileri geri yüklemek istiyor musunuz?')) {
+                          try {
+                            await restoreAllTrash();
+                            showToast('Tüm seriler geri yüklendi', 'success');
+                          } catch { showToast('Hata: RLS Engeli', 'error'); }
+                        }
+                      }}
+                      className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-400/30 bg-emerald-500/12 px-3.5 py-2 text-xs font-bold text-emerald-300 hover:bg-emerald-500/20"
+                    >
+                      <RefreshCw size={13} /> Hepsini Geri Yükle
+                    </button>
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        if (window.confirm('TÜM ÇÖP KUTUSUNU KALICI OLARAK TEMİZLEMEK İSTİYOR MUSUNUZ? BU İŞLEM GERİ ALINAMAZ!')) {
+                          try {
+                            await deleteAllTrash();
+                            showToast('Çöp kutusu tamamen boşaltıldı', 'error');
+                          } catch { showToast('Hata: RLS Engeli', 'error'); }
+                        }
+                      }}
+                      className="inline-flex items-center gap-1.5 rounded-xl border border-rose-500/35 bg-rose-500/12 px-3.5 py-2 text-xs font-bold text-rose-300 hover:bg-rose-500/25"
+                    >
+                      <Trash size={13} /> Hepsini Kalıcı Sil
+                    </button>
+                  </div>
+                )}
+              </div>
+
+              {deletedSeries.length > 0 ? (
+                <table className="w-full text-sm">
+                  <tbody>
+                    {deletedSeries.map((s) => (
+                      <tr key={s.id}>
+                        <td className="px-5 py-3.5">
+                          <div className="flex items-center gap-3.5">
+                            <img src={s.cover} className="h-14 w-10 rounded-lg object-cover grayscale opacity-75 border border-rose-500/25" alt="" />
+                            <p className="text-sm font-bold text-slate-300 line-through">{s.title}</p>
+                          </div>
+                        </td>
+                        <td className="px-5 py-3.5 text-right">
+                          <div className="flex justify-end gap-2">
+                            <button
+                              type="button"
+                              onClick={async () => { await updateSeries(s.id, { is_deleted: false }); showToast('Seri geri yüklendi!', 'success'); }}
+                              className="rounded-lg border border-emerald-400/30 bg-emerald-500/15 px-3 py-1.5 text-xs font-bold text-emerald-300 hover:bg-emerald-500/25"
+                            >
+                              Geri Yükle
+                            </button>
+                            <button
+                              type="button"
+                              onClick={async () => { await deleteSeries(s.id); showToast('Kalıcı olarak silindi!', 'error'); }}
+                              className="rounded-lg bg-rose-600 px-3 py-1.5 text-xs font-bold text-white hover:bg-rose-500"
+                            >
+                              Kalıcı Sil
+                            </button>
+                          </div>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              ) : (
+                <div className="py-16 text-center text-xs text-slate-500">Çöp kutusu boş.</div>
+              )}
+            </div>
+          )}
+
+          {/* ── MODULES (ALL EXISTING UPLOAD / EDIT / USER / PROMO / MODERATION LOGIC 100% PRESERVED) ── */}
+          {safeActiveNav === 'announcements' && <AnnouncementsPanel showToast={showToast} />}
+          {safeActiveNav === 'supportDesk' && <AdminSupportDesk />}
+          {safeActiveNav === 'users' && <UsersPanel showToast={showToast} />}
+          {safeActiveNav === 'tickets' && <TicketsPanel showToast={showToast} />}
+          {safeActiveNav === 'errorDecoder' && <ErrorDecoderPanel />}
+          {safeActiveNav === 'pages' && <PageManagement showToast={showToast} />}
+          {safeActiveNav === 'messages' && <InboxPanel showToast={showToast} />}
+          {safeActiveNav === 'add' && <QuickAddForm seriesList={series} showToast={showToast} />}
+          {safeActiveNav === 'chapterEditor' && (
+            <div className="adm-card overflow-hidden">
+              <ChapterEditor seriesList={activeSeriesList} showToast={showToast} />
+            </div>
+          )}
+          {safeActiveNav === 'schedule' && <ScheduleManager showToast={showToast} />}
+          {safeActiveNav === 'suggestions' && <SuggestionsPanel />}
+          {safeActiveNav === 'promoCodes' && <PromoCodesPanel showToast={showToast} />}
+          {safeActiveNav === 'moderation' && <ModerationPanel showToast={showToast} />}
+
+          {/* ── GENEL AYARLAR ── */}
+          {safeActiveNav === 'settings' && (
+            <div className="max-w-3xl space-y-5">
+              <div className="adm-card p-6 space-y-6">
+                <div>
+                  <h2 className="text-lg font-black text-white flex items-center gap-2">
+                    <Globe className="text-indigo-400" size={18} /> Platform &amp; Bakım Ayarları
+                  </h2>
+                  <p className="text-xs text-slate-400 mt-1">Canlı yayın erişimini ve sistem bakım durumunu buradan kontrol et.</p>
+                </div>
+
+                <div className="flex items-center justify-between gap-4 rounded-2xl border border-white/[0.08] bg-black/35 p-4">
+                  <div>
+                    <p className="text-sm font-bold text-white">Bakım Modu</p>
+                    <p className="text-xs text-slate-400 mt-0.5">
+                      Açıkken normal ziyaretçiler geri sayım ekranını görür; yalnızca yöneticiler ve testerlar siteye erişir.
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    disabled={maintBusy}
+                    onClick={handleToggleMaintenanceQuick}
+                    className={`relative h-7 w-14 shrink-0 rounded-full transition-colors p-1 ${maintenanceMode ? 'bg-amber-500' : 'bg-white/15'}`}
+                  >
+                    <span className={`block h-5 w-5 rounded-full bg-white transition-transform ${maintenanceMode ? 'translate-x-7' : 'translate-x-0'}`} />
+                  </button>
+                </div>
+
+                <div className="grid sm:grid-cols-2 gap-3.5">
+                  <div className="rounded-2xl border border-white/[0.07] bg-white/[0.02] p-4">
+                    <div className="flex items-center gap-1.5 text-[11px] font-extrabold uppercase tracking-wider text-emerald-400">
+                      <Activity size={13} /> Sistem Sağlığı
+                    </div>
+                    <p className="mt-1.5 text-xl font-black text-white">Çevrimiçi</p>
+                    <p className="text-[11px] text-slate-400 mt-0.5">Veritabanı, medya ve bildirim kanalları aktif.</p>
+                  </div>
+                  <div className="rounded-2xl border border-white/[0.07] bg-white/[0.02] p-4">
+                    <div className="flex items-center gap-1.5 text-[11px] font-extrabold uppercase tracking-wider text-indigo-400">
+                      <Check size={13} /> Yayın Kodu
+                    </div>
+                    <p className="mt-1.5 text-xl font-black text-white">Erken Erişim</p>
+                    <p className="text-[11px] text-slate-400 mt-0.5">9 Ocak Cumartesi · 20:00 (TSİ) hedefi kilitli.</p>
+                  </div>
+                </div>
+
+                <div className="pt-4 border-t border-white/[0.07] flex flex-wrap items-center justify-between gap-3">
+                  <div>
+                    <div className="text-xs font-extrabold uppercase tracking-wider text-rose-300">Yerel Önbellek</div>
+                    <p className="text-[11px] text-slate-400">Oturumunu kapatmadan bu tarayıcıdaki katalog önbelleğini temizler.</p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      try {
+                        sessionStorage.clear();
+                        Object.keys(localStorage).forEach((k) => { if (!k.startsWith('sb-')) localStorage.removeItem(k); });
+                      } catch {}
+                      showToast('Yerel önbellek temizlendi.', 'success');
+                    }}
+                    className="rounded-xl border border-rose-500/30 bg-rose-500/12 px-4 py-2 text-xs font-bold text-rose-200 hover:bg-rose-500/25 transition"
+                  >
+                    Önbelleği Temizle
+                  </button>
+                </div>
+              </div>
+            </div>
+          )}
+        </div>
+      </div>
+
+      {/* ── COMMAND PALETTE (CTRL+K) ── */}
+      {cmdOpen && createPortal(
+        <div className="adm-cmd-backdrop" onClick={(e) => { if (e.target === e.currentTarget) setCmdOpen(false); }}>
+          <div role="dialog" aria-modal="true" aria-label="Hızlı Geçiş" className="adm-cmd-dialog">
+            <div className="flex items-center gap-2.5 border-b border-white/[0.08] px-4 py-3">
+              <Search size={15} className="text-slate-400 shrink-0" />
+              <input
+                type="text"
+                autoFocus
+                value={cmdQuery}
+                onChange={(e) => setCmdQuery(e.target.value)}
+                placeholder="Bölüm, seri, kullanıcı, bakım ara…"
+                className="w-full !bg-transparent !border-0 !p-0 !shadow-none text-sm text-white placeholder:text-slate-500 focus:outline-none"
+              />
+              <button type="button" onClick={() => setCmdOpen(false)} className="text-slate-400 hover:text-white">
+                <X size={15} />
+              </button>
+            </div>
+
+            <div className="max-h-80 overflow-y-auto py-1.5">
+              {filteredCommands.map((item) => {
+                const Icon = item.icon;
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => { navigateSection(item.id); setCmdOpen(false); }}
+                    className={`adm-cmd-item ${safeActiveNav === item.id ? 'is-selected' : ''}`}
+                  >
+                    <span className="flex items-center gap-2.5">
+                      <Icon size={15} className="text-indigo-300" />
+                      <span>{item.label}</span>
+                    </span>
+                    <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500">{item.group}</span>
+                  </button>
+                );
+              })}
+              {filteredCommands.length === 0 && (
+                <div className="py-8 text-center text-xs text-slate-500">Eşleşen yönetim modülü bulunamadı.</div>
+              )}
+            </div>
+          </div>
+        </div>,
         document.body
       )}
 
-      {/* Editing Series Modal */}
-      {createPortal(
-        <AnimatePresence>
-          {editingSeries && (
-            <div className="fixed inset-0 z-[150] overflow-y-auto custom-scrollbar bg-black/90 backdrop-blur-xl">
-               <div className="min-h-screen flex items-center justify-center py-20 px-4">
-                <motion.div initial={{ scale: 0.9, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} exit={{ scale: 0.9, opacity: 0 }}
-                  className="w-full max-w-4xl glass-strong border border-white/10 rounded-3xl overflow-hidden shadow-2xl">
-                <div className="p-6 border-b border-white/10 flex items-center justify-between">
-                  <h3 className="text-2xl font-black text-white">Seri Düzenle: {editingSeries.title}</h3>
-                  <button onClick={() => setEditingSeries(null)} className="p-2 text-slate-400 hover:text-white bg-white/5 rounded-xl"><X size={24} /></button>
+      {/* ── TOAST ── */}
+      {toast && (
+        <div
+          role="status"
+          className={`fixed bottom-6 right-6 z-[260] flex items-center gap-3 rounded-2xl border px-5 py-3 shadow-2xl bg-[#10121e] ${
+            toast.type === 'error'
+              ? 'border-rose-500/45 text-rose-200'
+              : toast.type === 'info'
+                ? 'border-sky-500/45 text-sky-200'
+                : 'border-emerald-500/45 text-emerald-200'
+          }`}
+        >
+          <span className={`h-2 w-2 rounded-full ${toast.type === 'error' ? 'bg-rose-400' : toast.type === 'info' ? 'bg-sky-400' : 'bg-emerald-400'}`} />
+          <span className="text-xs font-extrabold">{toast.msg}</span>
+        </div>
+      )}
+
+      {/* ── EDITING SERIES MODAL ── */}
+      {editingSeries && createPortal(
+        <div
+          className="fixed inset-0 z-[240] overflow-y-auto bg-black/82 backdrop-blur-md"
+          onClick={(e) => { if (e.target === e.currentTarget) setEditingSeries(null); }}
+        >
+          <div className="min-h-screen flex items-center justify-center py-12 px-4">
+            <div className="w-full max-w-4xl rounded-2xl border border-white/12 bg-[#0f111a] overflow-hidden shadow-2xl">
+              <div className="px-6 py-4 border-b border-white/[0.08] flex items-center justify-between">
+                <h3 className="text-lg font-black text-white truncate">Seri Düzenle · {editingSeries.title}</h3>
+                <button type="button" onClick={() => setEditingSeries(null)} className="grid h-8 w-8 place-items-center rounded-lg bg-white/[0.05] text-slate-400 hover:text-white">
+                  <X size={18} />
+                </button>
               </div>
 
               <form onSubmit={handleSaveSeries} className="p-6 space-y-6" noValidate>
                 <div className="grid md:grid-cols-2 gap-6">
                   <div className="space-y-4">
                     <div>
-                      <label className="block text-xs font-black text-slate-400 uppercase mb-1.5 tracking-widest">Başlık</label>
-                      <input type="text" value={editingSeries.title} onChange={e => setEditingSeries({ ...editingSeries, title: e.target.value })}
-                        className="w-full bg-black/40 border border-white/10 rounded-xl px-4 py-3 text-white focus:border-purple-500 outline-none" />
+                      <label className="block text-[11px] font-extrabold text-slate-400 uppercase mb-1.5 tracking-wider">Başlık</label>
+                      <input type="text" value={editingSeries.title} onChange={(e) => setEditingSeries({ ...editingSeries, title: e.target.value })}
+                        className="w-full rounded-xl border border-white/10 px-4 py-2.5 text-sm text-white" />
                     </div>
                     <div>
-                      <label className="block text-xs font-black text-slate-400 uppercase mb-1.5 tracking-widest">Yazar</label>
-                      <input type="text" value={editingSeries.author || ''} onChange={e => setEditingSeries({ ...editingSeries, author: e.target.value })}
-                        className="w-full bg-black/40 border border-white/10 rounded-xl px-4 py-3 text-white focus:border-purple-500 outline-none" />
+                      <label className="block text-[11px] font-extrabold text-slate-400 uppercase mb-1.5 tracking-wider">Yazar</label>
+                      <input type="text" value={editingSeries.author || ''} onChange={(e) => setEditingSeries({ ...editingSeries, author: e.target.value })}
+                        className="w-full rounded-xl border border-white/10 px-4 py-2.5 text-sm text-white" />
                     </div>
                     <div>
-                      <label className="block text-xs font-black text-slate-400 uppercase mb-1.5 tracking-widest">Açıklama</label>
-                      <textarea rows={4} value={editingSeries.description || ''} onChange={e => setEditingSeries({ ...editingSeries, description: e.target.value })}
-                        className="w-full bg-black/40 border border-white/10 rounded-xl px-4 py-3 text-white focus:border-purple-500 outline-none resize-none" />
+                      <label className="block text-[11px] font-extrabold text-slate-400 uppercase mb-1.5 tracking-wider">Açıklama</label>
+                      <textarea rows={5} value={editingSeries.description || ''} onChange={(e) => setEditingSeries({ ...editingSeries, description: e.target.value })}
+                        className="w-full rounded-xl border border-white/10 px-4 py-2.5 text-sm text-white resize-none" />
                     </div>
                   </div>
                   <div className="space-y-4">
                     <div>
-                      <label className="block text-xs font-black text-slate-400 uppercase mb-1.5 tracking-widest">Kapak Görseli</label>
-                      <div className="flex gap-4 items-start">
-                        <img src={editingSeries.cover} className="w-24 h-32 rounded-xl object-cover border border-white/10 shadow-lg" alt="" />
+                      <label className="block text-[11px] font-extrabold text-slate-400 uppercase mb-1.5 tracking-wider">Kapak Görseli</label>
+                      <div className="flex gap-3.5 items-start">
+                        <img src={editingSeries.cover} className="w-20 h-28 rounded-xl object-cover border border-white/10 shrink-0" alt="" />
                         <div className="flex-1 space-y-2">
-                          <input type="text" value={editingSeries.cover} onChange={e => setEditingSeries({ ...editingSeries, cover: e.target.value })}
-                            className="w-full bg-black/40 border border-white/10 rounded-xl px-4 py-3 text-white focus:border-purple-500 outline-none text-xs" placeholder="Görsel URL" />
-                          <label className="flex items-center justify-center gap-2 w-full py-2.5 bg-purple-600/20 hover:bg-purple-600/40 text-purple-400 font-bold text-xs rounded-xl cursor-pointer transition-colors border border-purple-500/30">
-                            <Upload size={14} /> PC'den Yükle
+                          <input type="text" value={editingSeries.cover} onChange={(e) => setEditingSeries({ ...editingSeries, cover: e.target.value })}
+                            className="w-full rounded-xl border border-white/10 px-3 py-2 text-xs text-white" placeholder="Görsel URL" />
+                          <label className="flex items-center justify-center gap-2 w-full py-2 bg-indigo-500/15 hover:bg-indigo-500/25 text-indigo-300 font-bold text-xs rounded-xl cursor-pointer transition border border-indigo-400/30">
+                            <Upload size={13} /> PC&apos;den Yükle
                             <input type="file" accept="image/*" className="hidden" onChange={async (e) => {
                               const file = e.target.files?.[0];
                               if (!file) return;
-                              showToast('Kapak yükleniyor...', 'info');
+                              showToast('Kapak yükleniyor…', 'info');
                               const url = await uploadAdminImage(file, 'cover');
                               if (url) {
                                 setEditingSeries({ ...editingSeries, cover: url });
@@ -2465,20 +2932,20 @@ export default function Admin() {
                       </div>
                     </div>
                     <div>
-                      <label className="block text-xs font-black text-slate-400 uppercase mb-1.5 tracking-widest flex items-center gap-2">
-                        Arka Plan (VİTRİN) URL <span className="text-[9px] bg-purple-500/20 text-purple-400 px-2 py-0.5 rounded-full lowercase">Görsel varsa ana sayfada vitrinde çıkar</span>
+                      <label className="block text-[11px] font-extrabold text-slate-400 uppercase mb-1.5 tracking-wider">
+                        Arka Plan (Vitrin) URL
                       </label>
-                      <div className="flex gap-4 items-start">
-                        {editingSeries.hero_bg ? <img src={editingSeries.hero_bg} className="w-32 h-20 rounded-xl object-cover border border-white/10 shadow-lg" alt="Hero" /> : null}
+                      <div className="flex gap-3.5 items-start">
+                        {editingSeries.hero_bg ? <img src={editingSeries.hero_bg} className="w-28 h-16 rounded-xl object-cover border border-white/10 shrink-0" alt="Hero" /> : null}
                         <div className="flex-1 space-y-2">
-                          <input type="text" value={editingSeries.hero_bg || ''} onChange={e => setEditingSeries({ ...editingSeries, hero_bg: e.target.value })}
-                            className="w-full bg-black/40 border border-white/10 rounded-xl px-4 py-3 text-white focus:border-purple-500 outline-none text-xs" placeholder="Görsel URL (Boş bırakırsanız vitrinden kalkar)" />
-                          <label className="flex items-center justify-center gap-2 w-full py-2.5 bg-blue-600/20 hover:bg-blue-600/40 text-blue-400 font-bold text-xs rounded-xl cursor-pointer transition-colors border border-blue-500/30">
-                            <Upload size={14} /> PC'den Yükle
+                          <input type="text" value={editingSeries.hero_bg || ''} onChange={(e) => setEditingSeries({ ...editingSeries, hero_bg: e.target.value })}
+                            className="w-full rounded-xl border border-white/10 px-3 py-2 text-xs text-white" placeholder="Boş bırakırsanız vitrinden kalkar" />
+                          <label className="flex items-center justify-center gap-2 w-full py-2 bg-sky-500/15 hover:bg-sky-500/25 text-sky-300 font-bold text-xs rounded-xl cursor-pointer transition border border-sky-400/30">
+                            <Upload size={13} /> PC&apos;den Yükle
                             <input type="file" accept="image/*" className="hidden" onChange={async (e) => {
                               const file = e.target.files?.[0];
                               if (!file) return;
-                              showToast('Arka plan yükleniyor...', 'info');
+                              showToast('Arka plan yükleniyor…', 'info');
                               const url = await uploadAdminImage(file, 'hero');
                               if (url) {
                                 setEditingSeries({ ...editingSeries, hero_bg: url });
@@ -2489,16 +2956,16 @@ export default function Admin() {
                         </div>
                       </div>
                     </div>
-                    <div className="grid grid-cols-2 gap-4">
+                    <div className="grid grid-cols-2 gap-3.5">
                       <div>
-                        <label className="block text-xs font-black text-slate-400 uppercase mb-1.5 tracking-widest">Puan</label>
-                        <input type="number" step="0.1" value={editingSeries.rating} onChange={e => setEditingSeries({ ...editingSeries, rating: Number(e.target.value) })}
-                          className="w-full bg-black/40 border border-white/10 rounded-xl px-4 py-3 text-white focus:border-purple-500 outline-none" />
+                        <label className="block text-[11px] font-extrabold text-slate-400 uppercase mb-1.5 tracking-wider">Puan</label>
+                        <input type="number" step="0.1" value={editingSeries.rating} onChange={(e) => setEditingSeries({ ...editingSeries, rating: Number(e.target.value) })}
+                          className="w-full rounded-xl border border-white/10 px-3.5 py-2.5 text-sm text-white" />
                       </div>
                       <div>
-                        <label className="block text-xs font-black text-slate-400 uppercase mb-1.5 tracking-widest">Durum</label>
-                        <select value={editingSeries.status} onChange={e => setEditingSeries({ ...editingSeries, status: e.target.value })}
-                          className="w-full bg-black/40 border border-white/10 rounded-xl px-4 py-3 text-white focus:border-purple-500 outline-none cursor-pointer">
+                        <label className="block text-[11px] font-extrabold text-slate-400 uppercase mb-1.5 tracking-wider">Durum</label>
+                        <select value={editingSeries.status} onChange={(e) => setEditingSeries({ ...editingSeries, status: e.target.value })}
+                          className="w-full rounded-xl border border-white/10 px-3.5 py-2.5 text-sm text-white">
                           <option value="Devam Ediyor">Devam Ediyor</option>
                           <option value="Tamamlandı">Tamamlandı</option>
                         </select>
@@ -2506,18 +2973,16 @@ export default function Admin() {
                     </div>
                   </div>
                 </div>
-                <div className="pt-6 border-t border-white/10 flex justify-end gap-3">
-                  <button type="button" onClick={() => setEditingSeries(null)} className="px-6 py-3 rounded-xl text-slate-400 hover:text-white font-bold">Vazgeç</button>
-                  <button type="submit" className="px-10 py-3 bg-gradient-to-r from-purple-600 to-blue-600 text-white rounded-xl font-black shadow-neon-purple hover:scale-[1.02] transition-transform flex items-center gap-2">
-                    <Save size={18} /> Değişiklikleri Kaydet
+                <div className="pt-4 border-t border-white/[0.08] flex justify-end gap-2.5">
+                  <button type="button" onClick={() => setEditingSeries(null)} className="adm-btn-ghost">Vazgeç</button>
+                  <button type="submit" className="adm-btn-primary px-6">
+                    <Save size={15} /> Değişiklikleri Kaydet
                   </button>
                 </div>
               </form>
-            </motion.div>
             </div>
-            </div>
-          )}
-        </AnimatePresence>,
+          </div>
+        </div>,
         document.body
       )}
     </div>
