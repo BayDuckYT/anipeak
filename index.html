@@ -125,6 +125,7 @@
     /* Görsel yüklenirken yer tutucu — Layout Shift sıfır olsun (CLS=0) */
     img { display: block; max-width: 100%; }
 
+.skip-to-main { position: fixed; top: 0.75rem; left: 0.75rem; z-index: 9999; transform: translateY(-200%); opacity: 0; pointer-events: none; }
   </style>
 
   <!-- Duplicate JSON-LD removed — SearchAction merged into primary @graph above -->
@@ -324,12 +325,13 @@
   .mp-loader__progress span { width: 72%; }
   .mp-loader__button { transition: none; }
 }
+.skip-to-main { position: fixed; top: 0.75rem; left: 0.75rem; z-index: 9999; transform: translateY(-200%); opacity: 0; pointer-events: none; }
   </style>
 </head>
 
 <body>
   <!-- Skip-to-content: Accessibility (keyboard & screen reader navigation) -->
-  <a href="#main-content" style="position:absolute;left:-9999px;top:auto;width:1px;height:1px;overflow:hidden;z-index:9999;" onfocus="this.style.cssText='position:fixed;top:0;left:0;right:0;z-index:9999;padding:1rem;background:#a855f7;color:white;text-align:center;font-weight:900;font-size:1rem;width:auto;height:auto;overflow:visible;'">İçeriğe Atla</a>
+  <a href="#main-content" class="skip-to-main">İçeriğe Atla</a>
 
   <!-- Yükleme ekranı (React başlamadan görünür — FCP hızlanır) -->
   <noscript>
