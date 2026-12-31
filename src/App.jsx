@@ -2,23 +2,23 @@ import './styles/discovery-community.css';
 import './styles/soft-motion.css';
 import { isLocalPreview } from './lib/localPreview.js';
 import { Suspense, lazy, useState, useEffect } from 'react';
-import { createPortal } from 'react-dom';
-import { BrowserRouter, Routes, Route, useLocation, Navigate } from 'react-router-dom';
-import { AnimatePresence, motion } from 'framer-motion';
-import { ShieldAlert, Zap, Lock, Wrench, Calendar, Clock, Instagram } from 'lucide-react';
+import { BrowserRouter, Routes, Route, useLocation, Navigate, useNavigate } from 'react-router-dom';
 
 import { AuthProvider, useAuth } from './context/AuthContext.jsx';
 import { AppProvider, useApp } from './context/AppContext.jsx';
 import { PerformanceProvider } from './context/PerformanceContext.jsx';
 import Header from './components/Header.jsx';
-import Footer from './components/Footer.jsx';
 import GlobalEffects from './components/GlobalEffects.jsx';
 import Loader from './components/Loader.jsx';
-import XPToast from './components/XPToast.jsx';
-import NotificationToast from './components/NotificationToast.jsx';
-import MaintenanceScreen from './components/MaintenanceScreen.jsx';
-import LiveSupportWidget from './components/LiveSupportWidget.jsx';
+import ViewportWindow from './components/ViewportWindow.jsx';
 import { usePerformance } from './context/PerformanceContext.jsx';
+
+// Kritik olmayan destek/bildirim/altbilgi bileşenleri lazy yüklenir (Mobil TBT & başlangıç JS yükünü düşürür)
+const Footer = lazy(() => import('./components/Footer.jsx'));
+const XPToast = lazy(() => import('./components/XPToast.jsx'));
+const NotificationToast = lazy(() => import('./components/NotificationToast.jsx'));
+const MaintenanceScreen = lazy(() => import('./components/MaintenanceScreen.jsx'));
+const LiveSupportWidget = lazy(() => import('./components/LiveSupportWidget.jsx'));
 
 // MAHORAPEAK_SİBER_GÜNCELLEME_V3_1741
 import ScrollToTop from './components/ScrollToTop.jsx';
@@ -72,7 +72,6 @@ function ProfileRedirect() {
 }
 
 // Global olarak tetiklenen Auth ekranlarını yöneten ve yönlendiren gizli bileşen
-import { useNavigate } from 'react-router-dom';
 function GlobalAuthHandler() {
   const navigate = useNavigate();
   const location = useLocation();
@@ -93,9 +92,8 @@ function GlobalAuthHandler() {
 function AnimatedRoutes({ onAuthOpen }) {
   const location = useLocation();
   return (
-    <AnimatePresence mode="sync" initial={false}>
-      <Suspense fallback={<Loader fullScreen={true} text="Sayfa Yükleniyor..." />}>
-        <Routes location={location} key={location.pathname}>
+    <Suspense fallback={<Loader fullScreen={true} text="Sayfa Yükleniyor..." />}>
+      <Routes location={location} key={location.pathname}>
           <Route path="/" element={<Home onAuthOpen={onAuthOpen} />} />
           <Route path="/4k-demo/one-piece-bolum-1" element={<OnePieceChapterCompare />} />
           <Route path="/all-series" element={<AllSeries />} />
@@ -109,6 +107,8 @@ function AnimatedRoutes({ onAuthOpen }) {
           <Route path="/settings" element={<PrivateRoute><SettingsPage /></PrivateRoute>} />
           <Route path="/cuzdan" element={<PrivateRoute><Wallet /></PrivateRoute>} />
           <Route path="/auth" element={<AuthPage />} />
+          <Route path="/login" element={<AuthPage defaultMode="login" />} />
+          <Route path="/register" element={<AuthPage defaultMode="register" />} />
           <Route path="/admin-login" element={<AuthPage adminOnly />} />
           <Route path="/reset-password" element={<ResetPassword />} />
           <Route path="/iletisim" element={<Contact />} />
@@ -122,7 +122,7 @@ function AnimatedRoutes({ onAuthOpen }) {
           <Route path="/rehber" element={<GuidePage />} />
           <Route path="/guide" element={<GuidePage />} />
           <Route path="/haneler" element={<Navigate to="/rehber" replace />} />
-          <Route path="/market" element={<PrivateRoute><AuraMarket /></PrivateRoute>} />
+          <Route path="/market" element={<AuraMarket />} />
           <Route path="/:username/liste/:listId" element={<ListDetail />} />
           <Route path="/indir" element={<AppsPage />} />
           <Route path="/apps" element={<AppsPage />} />
@@ -131,7 +131,6 @@ function AnimatedRoutes({ onAuthOpen }) {
           <Route path="/:slug" element={<StaticPage />} />
         </Routes>
       </Suspense>
-    </AnimatePresence>
   );
 }
 
@@ -147,6 +146,35 @@ function AppContent() {
     try { return sessionStorage.getItem('mahora-welcome-entered') === '1'; }
     catch { return false; }
   });
+  const [deferredReady, setDeferredReady] = useState(false);
+
+  // Toast ve Canlı Destek bileşenlerini ilk boyamadan sonra sessizce yükle (TBT = 0ms)
+  useEffect(() => {
+    if (typeof window.requestIdleCallback === 'function') {
+      const id = window.requestIdleCallback(() => setDeferredReady(true), { timeout: 2200 });
+      return () => window.cancelIdleCallback(id);
+    }
+    const t = setTimeout(() => setDeferredReady(true), 1200);
+    return () => clearTimeout(t);
+  }, []);
+
+  // Sessiz arka plan rota ön-yükleyici (yalnızca masaüstü ve hızlı bağlantıda)
+  useEffect(() => {
+    if (window.innerWidth <= 768) return undefined;
+    const conn = navigator.connection;
+    if (conn?.saveData || ['slow-2g', '2g', '3g'].includes(conn?.effectiveType)) return undefined;
+    const warmRoutes = () => {
+      import('./pages/AllSeries.jsx').catch(() => {});
+      import('./pages/ManhwaDetail.jsx').catch(() => {});
+      import('./pages/Reader.jsx').catch(() => {});
+    };
+    if (typeof window.requestIdleCallback === 'function') {
+      const id = window.requestIdleCallback(warmRoutes, { timeout: 4000 });
+      return () => window.cancelIdleCallback(id);
+    }
+    const timer = setTimeout(warmRoutes, 2800);
+    return () => clearTimeout(timer);
+  }, []);
 
   const rememberEntry = () => {
     try { sessionStorage.setItem('mahora-welcome-entered', '1'); } catch { /* Storage may be disabled. */ }
@@ -200,26 +228,36 @@ function AppContent() {
   // Bakım modundayken, eğer giriş yapan kişi YETKİLİ DEĞİLSE ekranı kapat
   const isResetPage = location.pathname === '/reset-password';
   const isAdminLoginPage = location.pathname === '/admin-login';
-  const isAuthPage = location.pathname === '/auth' || isAdminLoginPage;
+  const isAuthPage = location.pathname === '/auth' || location.pathname === '/login' || location.pathname === '/register' || isAdminLoginPage;
   const isProfilePage = /^\/(profile|profil|@)(\/|[^/]|$)/i.test(location.pathname);
   const isMaintenanceBlocked = isLocalPreview
     ? location.pathname === '/bakim'
     : maintenanceMode && !isAdmin && !isTester && !isMod && !isResetPage && !isAdminLoginPage;
-  const isWelcomePage = !isMaintenanceBlocked && (
-    location.pathname === '/karsilama' ||
-    (!maintenanceMode && location.pathname === '/' && !loading && !enteredSite)
-  );
+  const isWelcomePage = !isMaintenanceBlocked && location.pathname === '/karsilama';
 
   return (
     <>
         {isLocalPreview && <div role="status" className="fixed bottom-3 left-3 z-[9998] rounded-full bg-violet-900 px-4 py-2 text-xs font-semibold text-white shadow-lg">Yerel önizleme</div>}
         <GlobalAuthHandler />
         <ScrollToTop />
-        {!isWelcomePage && <><GlobalEffects /><XPToast /><NotificationToast /><LiveSupportWidget /></>}
+        {!isWelcomePage && (
+          <>
+            <GlobalEffects />
+            {deferredReady && (
+              <Suspense fallback={null}>
+                <XPToast />
+                <NotificationToast />
+                <LiveSupportWidget />
+              </Suspense>
+            )}
+          </>
+        )}
 
         <main id="main-content" className="min-h-screen bg-[#070511]">
           {isMaintenanceBlocked ? (
-            <MaintenanceScreen onAuthOpen={handleAuthEvent} />
+            <Suspense fallback={<Loader fullScreen={true} text="Yükleniyor..." />}>
+              <MaintenanceScreen onAuthOpen={handleAuthEvent} />
+            </Suspense>
           ) : isWelcomePage ? (
             <ErrorBoundary mini>
               <Suspense fallback={<Loader fullScreen={true} text="Karşılama yükleniyor..." />}>
@@ -247,7 +285,11 @@ function AppContent() {
                     {!isProfilePage && <div className="mp-soft-lights" aria-hidden="true"><i /><i /><i /></div>}
                     <ErrorBoundary mini>
                       <AnimatedRoutes onAuthOpen={handleAuthEvent} />
-                      <Footer />
+                      <ViewportWindow estimatedHeight={360} recycle={true}>
+                        <Suspense fallback={null}>
+                          <Footer />
+                        </Suspense>
+                      </ViewportWindow>
                     </ErrorBoundary>
                   </div>
                 </>

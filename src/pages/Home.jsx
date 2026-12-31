@@ -1,746 +1,578 @@
-import { useEffect, useRef, useMemo, useState, useCallback, Children } from 'react';
+import { useEffect, useRef, useMemo, useState, useCallback, memo } from 'react';
 import { Link, useLocation } from 'react-router-dom';
-import { motion, AnimatePresence } from 'framer-motion';
 import {
-  Star, BookOpen, ChevronRight, ChevronLeft, Flame, Play, Crown, Sparkles,
-  ArrowRight, Info, History, TrendingUp, Zap, CheckCircle2, Trophy, Eye, Clock
+  Star, BookOpen, ChevronRight, ChevronLeft, Sparkles, ArrowRight,
+  Info, History, Flame, Play, Compass, Layers, Zap, MoveHorizontal
 } from 'lucide-react';
 
 import { useAuth } from '../context/AuthContext.jsx';
 import { useApp } from '../context/AppContext.jsx';
 import { handleImageError, getOptimizedImage } from '../utils/imageOpt.js';
 import { useSEO } from '../hooks/useSEO';
+import ViewportWindow from '../components/ViewportWindow.jsx';
 import '../styles/home.css';
 
-const HERO_DURATION = 7000;
+const HERO_DURATION = 7500;
 
-// ── Ultra-Akıcı Donanım Hızlandırmalı Motion Varyantları ──
-const fadeInUp = {
-  hidden: { opacity: 0, y: 20 },
-  visible: { 
-    opacity: 1, 
-    y: 0, 
-    transition: { duration: 0.45, ease: [0.16, 1, 0.3, 1] } 
-  }
+// Yüksek çözünürlüklü yatay (landscape) hero & spotlight görselleri (AGENTS.md)
+// mobileSrc mobilde 38-76 KB hafif WebP sunarak LCP'yi hızlandırır (görüntü kalitesinden ödün vermeden)
+const FEATURED_ART = {
+  'one-piece': { src: '/featured/one-piece.webp', mobileSrc: '/welcome/one-piece-960.webp', pos: 'center 24%', posMobile: '58% 24%' },
+  'jujutsu-kaisen': { src: '/featured/jujutsu-kaisen.webp', mobileSrc: '/welcome/jujutsu-kaisen-960.webp', pos: 'center 24%', posMobile: '62% 24%' },
+  'solo-leveling': { src: '/featured/solo-leveling.webp', mobileSrc: '/welcome/solo-leveling-banner.webp', pos: 'center 22%', posMobile: '56% 22%' },
+  'coffee-thief': { src: '/featured/coffee-thief.webp', mobileSrc: '/welcome/coffee-thief-banner.webp', pos: 'center 30%', posMobile: '55% 28%' },
 };
 
-const staggerContainer = {
-  hidden: { opacity: 0 },
-  visible: {
-    opacity: 1,
-    transition: {
-      staggerChildren: 0.08,
-      delayChildren: 0.05
-    }
-  }
-};
-
-// ── Yardımcı Fonksiyonlar ──
 const genresOf = (s) => (Array.isArray(s?.genre) ? s.genre : s?.genre ? [s.genre] : []);
 const fmtRating = (r) => (r ? Number(r).toFixed(1) : null);
-const fmtReads = (n) => {
-  if (!n) return null;
-  if (n >= 1000000) return `${(n / 1000000).toFixed(1)}M`;
-  if (n >= 1000) return `${(n / 1000).toFixed(1)}K`;
-  return String(n);
-};
 
-// ════════════════════════════════════════════════════════════════════════
-// ORTAK BİLEŞENLER
-// ════════════════════════════════════════════════════════════════════════
-
-function SectionHeader({ icon: Icon, title, subtitle, to, children }) {
-  return (
-    <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3 mb-6">
-      <div className="flex items-center gap-3.5 min-w-0">
-        <div className="w-11 h-11 flex-shrink-0 rounded-2xl bg-gradient-to-br from-violet-600/35 via-fuchsia-600/20 to-transparent border border-violet-500/30 flex items-center justify-center shadow-[0_0_25px_rgba(139,92,246,0.28)]">
-          <Icon size={20} className="text-violet-300" />
-        </div>
-        <div className="min-w-0">
-          <h2 className="text-white text-xl sm:text-2xl font-black tracking-tight leading-tight flex items-center gap-2">
-            {title}
-          </h2>
-          {subtitle && <p className="text-slate-400 text-xs sm:text-sm mt-0.5 truncate">{subtitle}</p>}
-        </div>
-      </div>
-      <div className="flex items-center gap-3 flex-wrap">
-        {children}
-        {to && (
-          <Link
-            to={to}
-            className="group inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-white/[0.04] hover:bg-violet-600/20 border border-white/10 hover:border-violet-500/40 text-xs font-bold text-violet-300 hover:text-white transition-all whitespace-nowrap shadow-sm"
-          >
-            Tümünü Gör
-            <ArrowRight size={14} className="transition-transform group-hover:translate-x-1" />
-          </Link>
-        )}
-      </div>
-    </div>
-  );
+function fmtRelativeTime(iso) {
+  if (!iso || iso === '1970-01-01') return 'Güncel';
+  const ts = Date.parse(iso);
+  if (!Number.isFinite(ts)) return 'Güncel';
+  const diffMin = Math.max(1, Math.floor((Date.now() - ts) / 60000));
+  if (diffMin < 60) return `${diffMin} dk önce`;
+  const diffHr = Math.floor(diffMin / 60);
+  if (diffHr < 24) return `${diffHr} saat önce`;
+  const diffDay = Math.floor(diffHr / 24);
+  if (diffDay === 1) return 'Dün';
+  if (diffDay < 30) return `${diffDay} gün önce`;
+  return 'Yeni';
 }
 
-function ScrollRow({ children, variant = 'poster' }) {
-  const ref = useRef(null);
-  const [canLeft, setCanLeft] = useState(false);
-  const [canRight, setCanRight] = useState(false);
-  const count = Children.count(children);
+// ════════════════════════════════════════════════════════════════════════
+// 1. FULL-VIEWPORT ANIZIUM-STYLE CINEMATIC HERO
+// ════════════════════════════════════════════════════════════════════════
+const CinemaHero = memo(function CinemaHero({ items, getChapterTotal }) {
+  const [index, setIndex] = useState(0);
+  const [paused, setPaused] = useState(false);
+  const [manualPause, setManualPause] = useState(false);
+  const [tabHidden, setTabHidden] = useState(false);
+  const [failedSrc, setFailedSrc] = useState(null);
 
-  const update = useCallback(() => {
-    const el = ref.current;
-    if (!el) return;
-    setCanLeft(el.scrollLeft > 6);
-    setCanRight(el.scrollLeft + el.clientWidth < el.scrollWidth - 6);
+  const count = items.length;
+  const active = items[index % count];
+
+  useEffect(() => {
+    const onVis = () => setTabHidden(document.hidden);
+    document.addEventListener('visibilitychange', onVis);
+    return () => document.removeEventListener('visibilitychange', onVis);
   }, []);
 
   useEffect(() => {
-    const el = ref.current;
-    if (!el) return;
-    update();
-    el.addEventListener('scroll', update, { passive: true });
-    const ro = new ResizeObserver(update);
-    ro.observe(el);
-    return () => {
-      el.removeEventListener('scroll', update);
-      ro.disconnect();
-    };
-  }, [update, count]);
+    if (count <= 1 || paused || manualPause || tabHidden) return undefined;
+    const timer = setTimeout(() => setIndex((i) => (i + 1) % count), HERO_DURATION);
+    return () => clearTimeout(timer);
+  }, [index, count, paused, manualPause, tabHidden]);
 
-  const scroll = (dir) => {
-    const el = ref.current;
-    if (el) el.scrollBy({ left: dir * el.clientWidth * 0.82, behavior: 'smooth' });
-  };
+  const move = useCallback((dir) => {
+    setIndex((i) => (i + dir + count) % count);
+  }, [count]);
 
-  return (
-    <div className="relative group/row">
-      {canLeft && (
-        <button type="button" onClick={() => scroll(-1)} className="mp-row-arrow mp-row-arrow--left" aria-label="Sola kaydır">
-          <ChevronLeft size={20} />
-        </button>
-      )}
-      <div ref={ref} className={`mp-row mp-row--${variant}`}>{children}</div>
-      {canRight && (
-        <button type="button" onClick={() => scroll(1)} className="mp-row-arrow mp-row-arrow--right" aria-label="Sağa kaydır">
-          <ChevronRight size={20} />
-        </button>
-      )}
-    </div>
-  );
-}
-
-function RatingBadge({ rating, className = '' }) {
-  const r = fmtRating(rating);
-  if (!r) return null;
-  return (
-    <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-black/70 backdrop-blur-md border border-white/15 text-[11px] font-black text-amber-300 shadow-md ${className}`}>
-      <Star size={11} className="text-amber-400 fill-amber-400" />
-      {r}
-    </span>
-  );
-}
-
-const RANK_STYLES = {
-  1: 'from-amber-300 via-amber-400 to-amber-600 text-black shadow-[0_0_20px_rgba(251,191,36,0.6)]',
-  2: 'from-slate-100 via-slate-300 to-slate-400 text-[#111] shadow-[0_0_15px_rgba(203,213,225,0.4)]',
-  3: 'from-orange-400 via-orange-500 to-amber-700 text-white shadow-[0_0_15px_rgba(249,115,22,0.4)]',
-};
-
-// ════════════════════════════════════════════════════════════════════════
-// YENİLENMİŞ ULTRA-MODERN POSTER KARTI (Gören "Off Muk" Desin!)
-// ════════════════════════════════════════════════════════════════════════
-function PosterCard({ item, rank, isNew, meta, badge }) {
-  const genres = genresOf(item);
-  const primaryGenre = genres[0] || null;
+  const feat = FEATURED_ART[active.slug];
+  const rawSrc = active.hero_bg || active.cover;
+  const heroUrl = feat?.src || getOptimizedImage(rawSrc, 2400).replace(/([?&])w=\d+/, '$1w=2400').replace(/([?&])q=\d+/, '$1q=90');
+  const fallbackCover = getOptimizedImage(active.cover, 1200);
+  const chTotal = getChapterTotal(active.id);
+  const uniqueGenres = [...new Set(genresOf(active))].slice(0, 3);
+  const rating = fmtRating(active.rating);
 
   return (
-    <Link 
-      to={`/manga/${item.slug}`} 
-      className="group block relative" 
-      aria-label={`${item.title} detaylarını gör`}
+    <section
+      className="mpz-hero"
+      aria-label="Öne çıkan seriler"
+      onMouseEnter={() => setPaused(true)}
+      onMouseLeave={() => setPaused(false)}
     >
-      {/* Kartın arkasındaki neon ambient aura */}
-      <div className="mp-card-aura" />
-
-      <article 
-        style={{ contentVisibility: 'auto', containIntrinsicSize: '190px 290px' }}
-        className="mp-card h-full rounded-2xl overflow-hidden bg-[#0F0B24]/90 border border-white/[0.08] group-hover:border-violet-500/60 shadow-[0_10px_30px_-10px_rgba(0,0,0,0.7)] group-hover:shadow-[0_20px_40px_-12px_rgba(139,92,246,0.45)]"
-      >
-        <div className="relative aspect-[3/4.2] overflow-hidden bg-[#070511]">
-          {/* Kapak Resmi */}
+      <div className="mpz-hero-media" aria-hidden="true">
+        <picture>
+          {feat?.mobileSrc && failedSrc !== heroUrl && (
+            <source media="(max-width: 768px)" srcSet={feat.mobileSrc} />
+          )}
           <img
-            src={getOptimizedImage(item.cover, 280)}
-            alt={item.title}
-            width={240}
-            height={336}
-            loading="lazy"
+            key={`${active.id}-${index}`}
+            className="mpz-hero-img"
+            src={failedSrc === heroUrl ? fallbackCover : heroUrl}
+            alt=""
+            width="1920"
+            height="1080"
+            fetchPriority="high"
             decoding="async"
-            onError={handleImageError}
-            className="w-full h-full object-cover transition-transform duration-500 ease-out group-hover:scale-108"
+            style={{
+              '--hero-pos': feat?.pos || 'center 25%',
+              '--hero-pos-mobile': feat?.posMobile || '60% 24%',
+            }}
+            onError={(e) => {
+              if (failedSrc !== heroUrl) setFailedSrc(heroUrl);
+              else handleImageError(e);
+            }}
           />
-
-          {/* Cam Yansıması Overlay */}
-          <div className="mp-glass-gloss absolute inset-0 opacity-40 group-hover:opacity-70 transition-opacity" />
-
-          {/* Alt Karartma Gradient */}
-          <div className="absolute inset-x-0 bottom-0 h-1/2 bg-gradient-to-t from-[#0F0B24] via-[#0F0B24]/70 to-transparent" />
-
-          {/* Rank Badge */}
-          {rank && (
-            <span className={`absolute top-2.5 left-2.5 w-7 h-7 rounded-xl bg-gradient-to-br ${RANK_STYLES[rank] || 'from-violet-600 to-indigo-700 text-white'} text-xs font-black flex items-center justify-center border border-white/20`}>
-              {rank <= 3 ? (
-                <span>#{rank}</span>
-              ) : (
-                rank
-              )}
-            </span>
-          )}
-
-          {/* Yeni Rozeti */}
-          {isNew && !rank && (
-            <span className="absolute top-2.5 left-2.5 inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-gradient-to-r from-violet-600 to-fuchsia-600 text-white text-[10px] font-black uppercase tracking-wider shadow-lg shadow-violet-900/60 border border-violet-400/30">
-              <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-ping" />
-              Yeni
-            </span>
-          )}
-
-          {/* Özel Badge */}
-          {badge && !rank && !isNew && (
-            <span className="absolute top-2.5 left-2.5 px-2 py-0.5 rounded-lg bg-violet-600/80 backdrop-blur-md text-white text-[10px] font-bold border border-violet-400/30">
-              {badge}
-            </span>
-          )}
-
-          {/* Puan Rozeti */}
-          <RatingBadge rating={item.rating} className="absolute top-2.5 right-2.5" />
-
-          {/* Hover Hızlı Okuma Overlay Aksiyonu */}
-          <div className="absolute inset-0 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity duration-300 bg-black/40 backdrop-blur-[2px] pointer-events-none">
-            <span className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-violet-600/90 text-white text-xs font-bold shadow-[0_0_20px_rgba(139,92,246,0.8)] border border-violet-300/40 transform translate-y-3 group-hover:translate-y-0 transition-transform duration-300">
-              <Play size={12} className="fill-current" /> Oku
-            </span>
-          </div>
-
-          {/* Görselin Altında Minik Bölüm veya Tür Rozeti */}
-          <div className="absolute bottom-2 left-2.5 right-2.5 flex items-center justify-between text-[11px] font-semibold text-slate-300">
-            {meta && (
-              <span className="px-2 py-0.5 rounded-md bg-black/60 backdrop-blur-md border border-white/10 text-[10px] font-bold text-violet-300">
-                {meta}
-              </span>
-            )}
-            {primaryGenre && (
-              <span className="ml-auto px-1.5 py-0.5 rounded-md bg-white/[0.08] backdrop-blur-md text-[10px] text-slate-300 truncate max-w-[70px]">
-                {primaryGenre}
-              </span>
-            )}
-          </div>
-        </div>
-
-        {/* Kart Başlığı */}
-        <div className="p-3 pt-2">
-          <h3 className="text-white text-xs sm:text-[13px] font-bold truncate group-hover:text-violet-300 transition-colors">
-            {item.title}
-          </h3>
-          <div className="flex items-center justify-between mt-1 text-[11px] text-slate-400">
-            <span className="truncate">{item.author || item.status || 'Webtoon'}</span>
-            {fmtReads(item.reads_num) && (
-              <span className="flex items-center gap-1 text-[10px] text-slate-400 font-medium">
-                <Eye size={11} className="text-slate-500" />
-                {fmtReads(item.reads_num)}
-              </span>
-            )}
-          </div>
-        </div>
-      </article>
-    </Link>
-  );
-}
-
-// ════════════════════════════════════════════════════════════════════════
-// YENİ: DEV SPOTLIGHT / ÖNE ÇIKAN AMBIENT DEV KARTLAR (BENTO SHOWCASE)
-// ════════════════════════════════════════════════════════════════════════
-function GiantSpotlightCard({ item, chapters, badge = 'Haftanın Bombası', accent = 'violet' }) {
-  if (!item) return null;
-  const itemChapters = chapters[String(item.id)] || [];
-  const latestChs = itemChapters.slice(0, 3);
-  const genres = genresOf(item);
-
-  return (
-    <article className="mp-giant-card group relative flex flex-col md:flex-row items-stretch p-5 sm:p-7 md:p-8 gap-6 md:gap-8">
-      {/* 1. Arka Plandaki Devasa Bulanıklaştırılmış Ambient Cover Görseli */}
-      <div 
-        className="mp-giant-ambient-bg"
-        style={{
-          backgroundImage: `url(${getOptimizedImage(item.hero_bg || item.cover, 500)})`,
-          backgroundPosition: 'center',
-          backgroundSize: 'cover'
-        }}
-      />
-      <div className="absolute inset-0 bg-gradient-to-r from-[#0C081F] via-[#0C081F]/90 to-[#0C081F]/60" />
-      <div className="absolute inset-0 bg-gradient-to-t from-[#0C081F] via-transparent to-transparent md:hidden" />
-
-      {/* 2. Sol Bölüm: 3D Dikey Poster */}
-      <div className="relative z-10 flex-shrink-0 mx-auto md:mx-0 w-[170px] sm:w-[200px] md:w-[220px] mp-giant-poster-wrapper">
-        <Link to={`/manga/${item.slug}`} className="block relative aspect-[3/4.2] rounded-2xl overflow-hidden mp-giant-poster border-2 border-white/15">
-          <img
-            src={getOptimizedImage(item.cover, 340)}
-            alt={item.title}
-            width={240}
-            height={336}
-            loading="lazy"
-            decoding="async"
-            onError={handleImageError}
-            className="w-full h-full object-cover"
-          />
-          <div className="mp-glass-gloss absolute inset-0" />
-          <RatingBadge rating={item.rating} className="absolute top-3 right-3 text-xs" />
-          <div className="absolute inset-x-0 bottom-0 p-3 bg-gradient-to-t from-black/90 via-black/50 to-transparent flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity">
-            <span className="text-xs font-bold text-white flex items-center gap-1.5">
-              <Info size={14} className="text-violet-300" /> Detayları Gör
-            </span>
-          </div>
-        </Link>
+        </picture>
       </div>
+      <div className="mpz-hero-shade" aria-hidden="true" />
 
-      {/* 3. Sağ Bölüm: Zengin Detaylar & Hızlı Bölüm Butonları */}
-      <div className="relative z-10 flex-1 flex flex-col justify-between min-w-0">
-        <div>
-          {/* Badge & Meta */}
-          <div className="flex flex-wrap items-center gap-2.5 mb-3">
-            <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-gradient-to-r from-violet-600/30 to-fuchsia-600/30 border border-violet-400/40 text-violet-200 text-xs font-black uppercase tracking-wider backdrop-blur-md">
-              <Sparkles size={13} className="text-amber-300" />
-              {badge}
+      <div className="mpz-shell">
+        <div className="mpz-hero-content" key={active.id}>
+          <div className="mpz-hero-eyebrow mpz-reveal-1">
+            <span className="mpz-live-dot" />
+            <span>MahoraPeak Seçkisi</span>
+            <span className="mpz-hero-counter">
+              {String((index % count) + 1).padStart(2, '0')} / {String(count).padStart(2, '0')}
             </span>
-            {item.status && (
-              <span className="px-2.5 py-0.5 rounded-full bg-white/[0.07] border border-white/10 text-slate-300 text-[11px] font-semibold">
-                {item.status}
+          </div>
+
+          <h1 className="mpz-hero-title mpz-text-shimmer mpz-reveal-2">
+            {active.title}
+          </h1>
+
+          <div className="mpz-gold-row mpz-reveal-3">
+            <span className="mpz-gold-chip">4K AI</span>
+            <span className="mpz-gold-chip mpz-gold-chip--violet">TR ÇEVİRİ</span>
+            {rating && (
+              <span className="mpz-gold-chip">
+                <Star size={12} fill="currentColor" /> {rating}
               </span>
             )}
-            {itemChapters.length > 0 && (
-              <span className="px-2.5 py-0.5 rounded-full bg-violet-500/10 border border-violet-500/20 text-violet-300 text-[11px] font-bold">
-                {itemChapters.length} Bölüm
+            {chTotal > 0 && (
+              <span className="mpz-gold-chip mpz-gold-chip--violet">
+                {chTotal} BÖLÜM
               </span>
             )}
           </div>
 
-          {/* Başlık */}
-          <Link to={`/manga/${item.slug}`}>
-            <h3 className="text-2xl sm:text-3xl lg:text-4xl font-black text-white hover:text-violet-200 transition-colors tracking-tight leading-tight mb-3 line-clamp-2">
-              {item.title}
-            </h3>
-          </Link>
+          <p className="mpz-hero-desc mpz-reveal-4">
+            {active.description || 'Bu serinin evrenine adım at ve yüksek çözünürlüklü 4K AI okuma deneyimini keşfet.'}
+          </p>
 
-          {/* Türler */}
-          <div className="flex flex-wrap gap-1.5 mb-3">
-            {genres.slice(0, 5).map((g) => (
-              <span
-                key={g}
-                className="px-2.5 py-1 rounded-lg bg-white/[0.06] hover:bg-white/[0.12] border border-white/10 text-slate-200 text-[11px] font-bold tracking-wide transition-colors"
-              >
-                {g}
-              </span>
+          <div className="mpz-meta-row mpz-reveal-4">
+            <span className="mpz-age-chip">+13</span>
+            {uniqueGenres.map((g) => (
+              <span className="mpz-genre-pill" key={g}>{g}</span>
             ))}
           </div>
 
-          {/* Özet Metni */}
-          <p className="text-slate-300 text-sm leading-relaxed line-clamp-3 sm:line-clamp-4 mb-5 max-w-2xl">
-            {item.description || 'Efsanevi karakterler, soluksuz bir aksiyon ve sürükleyici bir kurgu MahoraPeak kalitesiyle seni bekliyor.'}
-          </p>
-        </div>
-
-        {/* Alt Aksiyonlar & Hızlı Bölüm Kısayolları */}
-        <div className="pt-4 border-t border-white/[0.08] flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-          {/* Son Çıkan Bölümlerin Hızlı Butonları */}
-          {latestChs.length > 0 ? (
-            <div className="flex items-center gap-2 flex-wrap">
-              <span className="text-xs font-bold text-slate-400 flex items-center gap-1 mr-1">
-                <Clock size={13} className="text-violet-400" /> Son Bölümler:
-              </span>
-              {latestChs.map((ch) => (
-                <Link
-                  key={ch.id || ch.number}
-                  to={`/manga/${item.slug}/bolum-${ch.number}`}
-                  className="px-3 py-1.5 rounded-xl bg-white/[0.06] hover:bg-violet-600/30 border border-white/10 hover:border-violet-400/50 text-xs font-bold text-slate-200 hover:text-white transition-all shadow-sm active:scale-95"
-                >
-                  Bölüm {ch.number}
-                </Link>
-              ))}
-            </div>
-          ) : (
-            <div />
-          )}
-
-          {/* Ana Butonlar */}
-          <div className="flex items-center gap-3">
-            <Link
-              to={latestChs[0] ? `/manga/${item.slug}/bolum-1` : `/manga/${item.slug}`}
-              className="inline-flex items-center justify-center gap-2 px-6 py-2.5 rounded-xl bg-gradient-to-r from-violet-600 to-fuchsia-600 text-white text-xs sm:text-sm font-bold shadow-[0_8px_25px_-6px_rgba(139,92,246,0.7)] hover:shadow-[0_12px_32px_-4px_rgba(168,85,247,0.85)] hover:brightness-110 active:scale-95 transition-all"
-            >
-              <BookOpen size={16} /> Şimdi Oku
+          <div className="mpz-actions mpz-reveal-5">
+            <Link className="mpz-btn-primary" to={`/manga/${active.slug}`}>
+              <Play size={15} fill="currentColor" />
+              Okumaya Başla
             </Link>
-            <Link
-              to={`/manga/${item.slug}`}
-              className="inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl bg-white/[0.06] hover:bg-white/[0.12] border border-white/15 text-white text-xs sm:text-sm font-semibold transition-all active:scale-95"
-            >
-              İncele
+            <Link className="mpz-btn-secondary" to={`/manga/${active.slug}`}>
+              <Info size={16} />
+              Detaylar
             </Link>
           </div>
         </div>
       </div>
-    </article>
-  );
-}
 
-// ════════════════════════════════════════════════════════════════════════
-// DEVAM ET KARTI
-// ════════════════════════════════════════════════════════════════════════
-function ContinueCard({ item }) {
-  const pct = item.total > 0 ? Math.min(100, Math.round((item.lastReadChapter / item.total) * 100)) : 0;
-  return (
-    <Link
-      to={`/manga/${item.slug}/bolum-${item.lastReadChapter}`}
-      className="group block relative"
-      title={`${item.title} - Bölüm ${item.lastReadChapter} okumaya devam et`}
-    >
-      <div className="mp-card-aura" />
-      <article className="mp-card h-full rounded-2xl overflow-hidden bg-[#0F0B24]/90 border border-white/[0.08] group-hover:border-violet-500/50 shadow-xl">
-        <div className="relative aspect-[16/10] overflow-hidden bg-[#070511]">
-          <img
-            src={getOptimizedImage(item.hero_bg || item.cover, 340)}
-            alt={item.title}
-            width={320}
-            height={200}
-            loading="lazy"
-            decoding="async"
-            onError={handleImageError}
-            className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-106"
-          />
-          <div className="absolute inset-0 bg-gradient-to-t from-[#0F0B24] via-black/40 to-transparent" />
-          <RatingBadge rating={item.rating} className="absolute top-2.5 right-2.5" />
-          
-          <div className="absolute inset-0 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity">
-            <span className="w-10 h-10 rounded-full bg-violet-600/90 flex items-center justify-center text-white shadow-[0_0_20px_rgba(139,92,246,0.9)] transform scale-75 group-hover:scale-100 transition-transform">
-              <Play size={18} className="fill-current ml-0.5" />
-            </span>
-          </div>
-        </div>
-        <div className="p-3.5">
-          <h3 className="text-white text-xs sm:text-sm font-bold truncate group-hover:text-violet-200 transition-colors">
-            {item.title}
-          </h3>
-          <div className="flex items-center justify-between text-[11px] text-slate-400 mt-2">
-            <span>Bölüm {item.lastReadChapter}{item.total > 0 ? ` / ${item.total}` : ''}</span>
-            {item.total > 0 && <span className="text-violet-300 font-bold">%{pct}</span>}
-          </div>
-          <div className="h-1.5 rounded-full bg-white/10 mt-2 overflow-hidden">
-            <div 
-              className="h-full rounded-full bg-gradient-to-r from-violet-500 via-fuchsia-500 to-pink-500 transition-all duration-500" 
-              style={{ width: `${pct}%` }} 
-            />
-          </div>
-        </div>
-      </article>
-    </Link>
-  );
-}
+      <div className="mpz-hero-footer">
+        <div className="mpz-shell" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 16 }}>
+          <a className="mpz-scroll-cue" href="#trendler">
+            <span className="mpz-scroll-icon">↓</span>
+            <span>Keşfetmek için kaydır</span>
+          </a>
 
-// ════════════════════════════════════════════════════════════════════════
-// HERO (Kullanıcının Korunmasını İstediği Muhteşem Vitrin)
-// ════════════════════════════════════════════════════════════════════════
-function Hero({ items, getChapters, chapterCounts, readingHistory }) {
-  const [index, setIndex] = useState(0);
-  const [paused, setPaused] = useState(false);
-  const [manualPause, setManualPause] = useState(() => window.matchMedia('(prefers-reduced-motion: reduce)').matches);
-  const [hidden, setHidden] = useState(document.hidden);
-  useEffect(() => {
-    const update = () => setHidden(document.hidden);
-    document.addEventListener('visibilitychange', update);
-    return () => document.removeEventListener('visibilitychange', update);
-  }, []);
-  const count = items.length;
-
-  useEffect(() => {
-    if (count <= 1 || paused || manualPause || hidden) return;
-    const t = setTimeout(() => setIndex((p) => (p + 1) % count), HERO_DURATION);
-    return () => clearTimeout(t);
-  }, [index, count, paused, manualPause, hidden]);
-
-  useEffect(() => {
-    if (!items[0]) return;
-    const isMobile = typeof window !== 'undefined' && window.innerWidth < 640;
-    const src = getOptimizedImage(items[0].hero_bg || items[0].cover, isMobile ? 480 : 1000);
-    if (!src || src.startsWith('/')) return;
-    document.querySelector('link[data-hero-preload]')?.remove();
-    const link = document.createElement('link');
-    link.rel = 'preload';
-    link.as = 'image';
-    link.href = src;
-    link.setAttribute('data-hero-preload', 'true');
-    link.setAttribute('fetchpriority', 'high');
-    document.head.appendChild(link);
-  }, [items]);
-
-  const safeIndex = index < count ? index : 0;
-  const active = items[safeIndex] || items[0];
-  if (!active) return null;
-
-  const chapterList = getChapters(active.id) || [];
-  const chapterCount = chapterCounts[String(active.id)] ?? chapterList.length;
-  const history = readingHistory?.find((h) => String(h.manhwaId) === String(active.id));
-  const readLink = history
-    ? `/manga/${active.slug}/bolum-${history.lastChapter}`
-     : `/manga/${active.slug}`;
-
-  const go = (dir) => setIndex((p) => (p + dir + count) % count);
-  const thumbs = count > 1 ? Array.from({ length: Math.min(3, count) }, (_, i) => items[(safeIndex + i) % count]) : [];
-
-  return (
-    <section className="relative pt-24 sm:pt-28" aria-label="Öne çıkan seriler">
-      <div className="mp-container">
-        <div
-          className="mp-hero-surface relative h-[530px] sm:h-[480px] lg:h-[500px] rounded-3xl overflow-hidden border border-white/[0.09] bg-[#0E0B1F] shadow-[0_30px_90px_-20px_rgba(124,58,237,0.45)]"
-          onMouseEnter={() => setPaused(true)}
-          onMouseLeave={() => setPaused(false)}
-          onFocusCapture={() => setPaused(true)}
-          onBlurCapture={event => { if (!event.currentTarget.contains(event.relatedTarget)) setPaused(false); }}
-        >
-          {/* Arkaplan */}
-          <AnimatePresence initial={false}>
-            <motion.div
-              key={active.id}
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              exit={{ opacity: 0 }}
-              transition={{ duration: 0.85 }}
-              className="absolute inset-0"
-            >
-              <img
-                src={active.hero_bg ? getOptimizedImage(active.hero_bg, 1200) : '/tokyo-night-4k.jpg'}
-                srcSet={active.hero_bg ? `
-                  ${getOptimizedImage(active.hero_bg || active.cover, 480)} 480w,
-                  ${getOptimizedImage(active.hero_bg || active.cover, 800)} 800w,
-                  ${getOptimizedImage(active.hero_bg || active.cover, 1200)} 1200w
-                ` : undefined}
-                sizes="(max-width: 640px) 100vw, (max-width: 1024px) 90vw, 1200px"
-                alt={`${active.title} arkaplan`}
-                width={1200}
-                height={500}
-                fetchPriority={index === 0 ? 'high' : 'auto'}
-                loading={index === 0 ? 'eager' : 'lazy'}
-                decoding="async"
-                onError={handleImageError}
-                className="mp-kenburns w-full h-full object-cover object-[center_25%]"
-              />
-            </motion.div>
-          </AnimatePresence>
-
-          {!active.hero_bg && (
-            <a className="absolute bottom-2 right-3 z-20 text-[10px] text-white/75 underline" href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noreferrer">
-              David Kernan · Tokyo Tower (kırpılmış) · CC BY 4.0
-            </a>
-          )}
-
-          {/* Sinematik Gradiyentler */}
-          <div className="absolute inset-0 bg-gradient-to-r from-[#070511] via-[#070511]/85 to-transparent sm:w-[75%]" />
-          <div className="absolute inset-0 bg-gradient-to-t from-[#070511] via-[#070511]/40 to-transparent" />
-          <div className="absolute inset-0 bg-[radial-gradient(650px_350px_at_15%_100%,rgba(124,58,237,0.3),transparent)]" />
-
-          {/* İçerik */}
-          <div className="relative z-10 h-full flex items-end sm:items-center px-6 sm:px-14 lg:px-16 pb-16 sm:pb-0">
-            <AnimatePresence mode="wait">
-              <motion.div
-                key={`c-${active.id}`}
-                initial={{ opacity: 0, y: 16 }}
-                animate={{ opacity: 1, y: 0 }}
-                exit={{ opacity: 0, y: -10 }}
-                transition={{ duration: 0.45, ease: 'easeOut' }}
-                className="max-w-xl"
-              >
-                <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-violet-600/30 border border-violet-400/40 text-violet-100 text-[11px] font-black uppercase tracking-wider backdrop-blur-md mb-4 shadow-lg shadow-violet-950/50">
-                  <Flame size={14} className="text-orange-400" /> Öne Çıkan
-                </span>
-
-                <h1 className="text-4xl sm:text-5xl lg:text-6xl font-black text-white tracking-tight leading-[1.05] mb-4 drop-shadow-[0_4px_24px_rgba(0,0,0,0.8)] line-clamp-2">
-                  {active.title}
-                </h1>
-
-                <div className="flex flex-wrap items-center gap-x-4 gap-y-2 mb-4">
-                  {fmtRating(active.rating) && (
-                    <span className="flex items-center gap-1.5 text-white font-bold">
-                      <Star size={16} className="text-amber-400 fill-amber-400" /> {fmtRating(active.rating)}
-                    </span>
-                  )}
-                  <span className="text-slate-300 text-sm font-semibold">{chapterCount} BÖLÜM</span>
-                  <div className="flex flex-wrap gap-1.5">
-                    {genresOf(active).slice(0, 4).map((g) => (
-                      <span key={g} className="px-2.5 py-1 rounded-md bg-white/[0.08] border border-white/15 text-slate-200 text-[10px] font-bold uppercase tracking-wider backdrop-blur-sm">
-                        {g}
-                      </span>
-                    ))}
-                  </div>
-                </div>
-
-                <p className="text-slate-300 text-sm sm:text-[15px] leading-relaxed mb-7 line-clamp-2 sm:line-clamp-3">
-                  {active.description || 'Efsanevi maceraya hemen katıl. Yüksek kaliteli çevirilerle kesintisiz okuma deneyimi seni bekliyor.'}
-                </p>
-
-                <div className="flex flex-wrap items-center gap-3">
-                  <Link
-                    to={readLink}
-                    className="inline-flex items-center gap-2 px-6 py-3 rounded-xl bg-gradient-to-r from-violet-600 to-fuchsia-600 text-white text-sm font-bold shadow-[0_10px_30px_-8px_rgba(139,92,246,0.85)] hover:shadow-[0_14px_38px_-6px_rgba(168,85,247,0.95)] hover:brightness-110 active:scale-95 transition-all"
-                  >
-                    <BookOpen size={17} /> {history ? 'Devam Et' : 'Okumaya Başla'}
-                  </Link>
-                  <Link
-                    to={`/manga/${active.slug}`}
-                    className="inline-flex items-center gap-2 px-6 py-3 rounded-xl bg-white/[0.07] border border-white/15 text-white text-sm font-semibold backdrop-blur-md hover:bg-white/[0.14] hover:border-violet-400/50 active:scale-95 transition-all"
-                  >
-                    <Info size={17} /> Seriyi İncele
-                  </Link>
-                </div>
-              </motion.div>
-            </AnimatePresence>
-          </div>
-
-          {/* Sağ küçük önizlemeler */}
-          {thumbs.length > 0 && (
-            <div className="hidden lg:flex absolute right-16 top-1/2 -translate-y-1/2 z-20 flex-col gap-3 w-[124px]">
-              {thumbs.map((t, i) => (
-                <button
-                  key={`${t.id}-${i}`}
-                  type="button"
-                  onClick={() => setIndex((index + i) % count)}
-                  className={`group relative rounded-xl overflow-hidden text-left transition-all duration-300 ${
-                    i === 0
-                      ? 'border-2 border-violet-400 shadow-[0_0_25px_rgba(139,92,246,0.65)] scale-102'
-                      : 'border border-white/10 opacity-70 hover:opacity-100 hover:border-violet-400/60'
-                  }`}
-                  aria-label={`${t.title} göster`}
-                >
-                  <img
-                    src={getOptimizedImage(t.cover, 160)}
-                    alt=""
-                    loading="lazy"
-                    decoding="async"
-                    onError={handleImageError}
-                    className={`w-full object-cover ${i === 0 ? 'aspect-[4/5]' : 'aspect-[16/10]'}`}
-                  />
-                  {i === 0 && (
-                    <div className="absolute inset-x-0 bottom-0 p-2 bg-gradient-to-t from-black/95 via-black/70 to-transparent">
-                      <p className="text-white text-[11px] font-bold truncate">{t.title}</p>
-                      <p className="text-slate-300 text-[10px]">{(getChapters(t.id) || []).length} Bölüm</p>
-                    </div>
-                  )}
-                </button>
-              ))}
-            </div>
-          )}
-
-          {/* Oklar */}
           {count > 1 && (
-            <>
+            <div className="mpz-hero-controls">
               <button
                 type="button"
-                onClick={() => go(-1)}
-                className="absolute left-3 top-1/2 -translate-y-1/2 z-20 w-10 h-10 rounded-full hidden sm:flex items-center justify-center bg-black/45 border border-white/15 text-white backdrop-blur-md hover:bg-violet-600 hover:border-violet-400 transition-all active:scale-95 shadow-lg"
+                className="mpz-hero-nav-btn"
+                onClick={() => move(-1)}
                 aria-label="Önceki seri"
               >
-                <ChevronLeft size={20} />
+                <ChevronLeft size={18} />
               </button>
-              <button
-                type="button"
-                onClick={() => go(1)}
-                className="absolute right-3 top-1/2 -translate-y-1/2 z-20 w-10 h-10 rounded-full hidden sm:flex items-center justify-center bg-black/45 border border-white/15 text-white backdrop-blur-md hover:bg-violet-600 hover:border-violet-400 transition-all active:scale-95 shadow-lg"
-                aria-label="Sonraki seri"
-              >
-                <ChevronRight size={20} />
-              </button>
-
-              <button type="button" onClick={() => setManualPause(value => !value)}
-                className="absolute top-4 right-4 z-20 rounded-full border border-white/20 bg-black/50 px-3 py-1.5 text-xs font-semibold text-white hover:bg-black/70"
-                aria-label={manualPause ? 'Slaytları oynat' : 'Slaytları duraklat'}>
-                {manualPause ? 'Oynat' : 'Duraklat'}
-              </button>
-              {/* Noktalar */}
-              <div className="absolute bottom-5 left-6 sm:left-auto sm:right-16 lg:right-[210px] z-20 flex items-center gap-1.5">
-                {items.slice(0, 8).map((_, i) => (
+              <div className="mpz-hero-dots" role="tablist" aria-label="Öne çıkan slaytlar">
+                {items.map((item, i) => (
                   <button
-                    key={i}
+                    key={item.id}
                     type="button"
+                    role="tab"
+                    className="mpz-dot-btn"
+                    aria-label={`${item.title} göster`}
+                    aria-selected={i === index % count}
                     onClick={() => setIndex(i)}
-                    className="p-1.5"
-                    aria-label={`Slayt ${i + 1}`}
-                    aria-current={i === index}
                   >
-                    <span className={`relative block h-1.5 rounded-full overflow-hidden transition-all duration-300 ${i === index ? 'w-8 bg-white/20' : 'w-2 bg-white/35 hover:bg-white/60'}`}>
-                      {i === index && (
+                    <span className="mpz-dot-track">
+                      {i === index % count && (
                         <span
-                          key={`${index}-${paused}`}
-                          className={`absolute inset-0 bg-gradient-to-r from-violet-400 to-fuchsia-400 rounded-full ${paused || manualPause || hidden ? '' : 'mp-dot-progress'}`}
-                          style={{ '--mp-hero-duration': `${HERO_DURATION}ms` }}
+                          key={`${index}-${paused}-${manualPause}`}
+                          className="mpz-dot-fill"
+                          style={{
+                            '--mpz-hero-dur': `${HERO_DURATION}ms`,
+                            animationPlayState: paused || manualPause || tabHidden ? 'paused' : 'running',
+                          }}
                         />
                       )}
                     </span>
                   </button>
                 ))}
               </div>
-            </>
+              <button
+                type="button"
+                className="mpz-hero-nav-btn"
+                onClick={() => move(1)}
+                aria-label="Sonraki seri"
+              >
+                <ChevronRight size={18} />
+              </button>
+              <button
+                type="button"
+                className="mpz-pause-btn"
+                onClick={() => setManualPause((v) => !v)}
+                aria-label={manualPause ? 'Slaytları oynat' : 'Slaytları duraklat'}
+              >
+                {manualPause ? 'Oynat' : 'Duraklat'}
+              </button>
+            </div>
           )}
+        </div>
+      </div>
+    </section>
+  );
+});
+
+// ════════════════════════════════════════════════════════════════════════
+// 2. SECTION HEADER & HORIZONTAL CAROUSEL WRAPPER
+// ════════════════════════════════════════════════════════════════════════
+function SectionHead({ title, accent, subtitle, to, onPrev, onNext }) {
+  return (
+    <div className="mpz-sec-head">
+      <div className="mpz-sec-title-wrap">
+        <span className="mpz-sec-bar" aria-hidden="true" />
+        <div>
+          <h2 className="mpz-sec-title">
+            {title} {accent && <span className="mpz-accent-text">{accent}</span>}
+          </h2>
+          {subtitle && <p className="mpz-sec-sub">{subtitle}</p>}
+        </div>
+      </div>
+      <div className="mpz-sec-right">
+        {to && (
+          <Link to={to} className="mpz-see-all">
+            Tümünü Gör <ArrowRight size={15} />
+          </Link>
+        )}
+        {onPrev && onNext && (
+          <div className="mpz-row-nav">
+            <button type="button" className="mpz-row-btn" onClick={onPrev} aria-label="Sola kaydır">
+              <ChevronLeft size={16} />
+            </button>
+            <button type="button" className="mpz-row-btn" onClick={onNext} aria-label="Sağa kaydır">
+              <ChevronRight size={16} />
+            </button>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function CarouselRow({ title, accent, subtitle, to, children, railClass = '' }) {
+  const railRef = useRef(null);
+  const slide = useCallback((dir) => {
+    const el = railRef.current;
+    if (!el) return;
+    const dist = Math.max(320, Math.round(el.clientWidth * 0.78));
+    el.scrollBy({ left: dir * dist, behavior: 'smooth' });
+  }, []);
+
+  return (
+    <section className="mpz-section">
+      <div className="mpz-shell">
+        <SectionHead
+          title={title}
+          accent={accent}
+          subtitle={subtitle}
+          to={to}
+          onPrev={() => slide(-1)}
+          onNext={() => slide(1)}
+        />
+        <div className={`mpz-rail ${railClass}`} ref={railRef}>
+          {children}
         </div>
       </div>
     </section>
   );
 }
 
-function HeroSkeleton() {
-  return (
-    <section className="pt-24 sm:pt-28">
-      <div className="mp-container">
-        <div className="h-[530px] sm:h-[480px] lg:h-[500px] rounded-3xl border border-white/[0.06] bg-[#0E0B1F] animate-pulse" />
-      </div>
-    </section>
-  );
-}
-
 // ════════════════════════════════════════════════════════════════════════
-// ZİRVEDEKİLER (PODYUM)
+// 3. CARDS (TOP-10, LATEST SPLIT-FADE, SHARP 2:3 POSTER)
 // ════════════════════════════════════════════════════════════════════════
-const PODIUM = {
-  1: { card: 'w-[40%] max-w-[175px] border-amber-400/90 shadow-[0_0_45px_rgba(251,191,36,0.45)]', badge: 'from-amber-300 to-amber-600 text-[#1a1203]', ped: 'mp-pedestal--gold', z: 'z-10' },
-  2: { card: 'w-[29%] max-w-[130px] border-slate-300/70 shadow-[0_0_30px_rgba(148,163,184,0.3)]', badge: 'from-slate-200 to-slate-400 text-[#111]', ped: 'mp-pedestal--silver', z: '' },
-  3: { card: 'w-[29%] max-w-[130px] border-orange-500/70 shadow-[0_0_30px_rgba(249,115,22,0.3)]', badge: 'from-orange-400 to-orange-700 text-white', ped: 'mp-pedestal--bronze', z: '' },
-};
-
-function PodiumCard({ item, place }) {
-  const s = PODIUM[place];
+const TopTenCard = memo(function TopTenCard({ item, rank, chapterTotal }) {
+  const rating = fmtRating(item.rating);
   return (
-    <Link to={`/manga/${item.slug}`} className={`group relative flex flex-col items-center ${s.card.split(' ').slice(0, 2).join(' ')} ${s.z}`}>
-      {place === 1 && (
-        <Crown size={28} className="mp-float text-amber-400 fill-amber-400/40 mb-1 drop-shadow-[0_0_12px_rgba(251,191,36,0.9)]" />
-      )}
-      <div className={`relative w-full rounded-2xl overflow-hidden border-2 ${s.card.split(' ').slice(2).join(' ')} transition-all duration-300 group-hover:-translate-y-2 group-hover:scale-102`}>
+    <Link to={`/manga/${item.slug}`} className="mpz-top10-card">
+      <div className="mpz-top10-poster">
         <img
-          src={getOptimizedImage(item.cover, place === 1 ? 340 : 250)}
+          src={getOptimizedImage(item.cover, 360)}
           alt={item.title}
+          width="240"
+          height="360"
           loading="lazy"
           decoding="async"
           onError={handleImageError}
-          className="w-full aspect-[3/4.2] object-cover"
         />
-        <span className={`absolute top-2 left-1/2 -translate-x-1/2 w-7 h-7 rounded-lg bg-gradient-to-br ${s.badge} text-xs font-black flex items-center justify-center shadow-lg border border-white/20`}>
-          #{place}
-        </span>
-        <div className="absolute inset-x-0 bottom-0 p-2.5 pt-8 bg-gradient-to-t from-black/95 via-black/70 to-transparent">
-          <p className="text-white text-xs sm:text-[13px] font-bold truncate group-hover:text-violet-200 transition-colors">{item.title}</p>
-          {fmtRating(item.rating) && (
-            <p className="flex items-center gap-1 text-[11px] text-amber-300 font-bold mt-0.5">
-              <Star size={11} className="text-amber-400 fill-amber-400" /> {fmtRating(item.rating)}
-            </p>
-          )}
+        {rating ? (
+          <span className="mpz-mini-gold">
+            <Star size={10} fill="currentColor" /> {rating}
+          </span>
+        ) : (
+          <span className="mpz-mini-gold">4K</span>
+        )}
+        <div className="mpz-top10-overlay">
+          <h3 className="mpz-top10-title">{item.title}</h3>
+          <span className="mpz-top10-meta">
+            {chapterTotal > 0 ? `${chapterTotal} Bölüm` : (genresOf(item)[0] || 'Manga')}
+          </span>
         </div>
       </div>
-      <div className={`mp-pedestal ${s.ped} w-[130%] h-6 -mt-2`} />
+      <span className="mpz-top10-num" aria-hidden="true">{rank}</span>
     </Link>
   );
-}
+});
+
+const LatestSplitCard = memo(function LatestSplitCard({ item, chapterNo, recency, progressPct, to }) {
+  const bgSrc =
+    FEATURED_ART[item.slug]?.mobileSrc ||
+    FEATURED_ART[item.slug]?.src ||
+    getOptimizedImage(item.hero_bg || item.cover, 480);
+  const subLabel = chapterNo > 0
+    ? `Bölüm ${chapterNo}`
+    : (genresOf(item)[0] || 'Seriyi Keşfet');
+
+  return (
+    <Link to={to || `/manga/${item.slug}`} className="mpz-latest-card">
+      <div className="mpz-latest-bg" aria-hidden="true">
+        <img
+          src={bgSrc}
+          alt=""
+          width="320"
+          height="180"
+          loading="lazy"
+          decoding="async"
+          onError={handleImageError}
+        />
+      </div>
+      <div className="mpz-latest-fade" aria-hidden="true" />
+      <div className="mpz-latest-body">
+        <div className="mpz-latest-text">
+          <h3>{item.title}</h3>
+          <div className="mpz-latest-sub">
+            <BookOpen size={12} style={{ color: '#c4b5fd', flexShrink: 0 }} />
+            <span>{subLabel}</span>
+          </div>
+        </div>
+        {recency && <span className="mpz-latest-time">{recency}</span>}
+      </div>
+      {typeof progressPct === 'number' && (
+        <div className="mpz-latest-progress" aria-hidden="true">
+          <span style={{ width: `${Math.max(8, Math.min(100, progressPct))}%` }} />
+        </div>
+      )}
+    </Link>
+  );
+});
+
+const PosterCard = memo(function PosterCard({ item, chapterTotal, badgeText, grid = false }) {
+  const rating = fmtRating(item.rating);
+  const genre = genresOf(item)[0];
+
+  return (
+    <Link
+      to={`/manga/${item.slug}`}
+      className={`mpz-poster-card ${grid ? 'mpz-poster-card--grid' : ''}`}
+    >
+      <div className="mpz-poster-art">
+        <img
+          src={getOptimizedImage(item.cover, 360)}
+          alt={item.title}
+          width="240"
+          height="360"
+          loading="lazy"
+          decoding="async"
+          onError={handleImageError}
+        />
+        {(badgeText || rating) && (
+          <span className="mpz-mini-gold">
+            {badgeText ? badgeText : <><Star size={10} fill="currentColor" /> {rating}</>}
+          </span>
+        )}
+        <div className="mpz-poster-cta" aria-hidden="true">
+          <Play size={18} fill="currentColor" style={{ marginLeft: 2 }} />
+        </div>
+        <div className="mpz-poster-grad">
+          <h3 className="mpz-poster-title">{item.title}</h3>
+          <div className="mpz-poster-meta">
+            <span>{genre || 'Manga'}</span>
+            {chapterTotal > 0 && <span>{chapterTotal} Böl.</span>}
+          </div>
+        </div>
+      </div>
+    </Link>
+  );
+});
+
+// ════════════════════════════════════════════════════════════════════════
+// 4. FULL-BLEED PARALLAX SPOTLIGHT #1 (Editörün Seçimi)
+// ════════════════════════════════════════════════════════════════════════
+const EditorSpotlight = memo(function EditorSpotlight({ item, chapterTotal }) {
+  if (!item) return null;
+  const isMobile = typeof window !== 'undefined' && window.innerWidth <= 768;
+  const featArt = FEATURED_ART[item.slug];
+  const art = (isMobile ? featArt?.mobileSrc : null) || featArt?.src || getOptimizedImage(item.hero_bg || item.cover, isMobile ? 800 : 1600);
+  const rating = fmtRating(item.rating);
+  const uniqueGenres = [...new Set(genresOf(item))].slice(0, 3);
+
+  return (
+    <section className="mpz-spotlight" aria-label="Editörün seçimi">
+      <div className="mpz-spotlight-bg" style={{ backgroundImage: `url(${art})` }} aria-hidden="true" />
+      <div className="mpz-spotlight-scrim" aria-hidden="true" />
+      <div className="mpz-shell">
+        <div className="mpz-spotlight-grid">
+          <div>
+            <span className="mpz-spotlight-kicker">
+              <Flame size={15} /> Editörün Seçimi • Öne Çıkan Evren
+            </span>
+            <h2 className="mpz-spotlight-title mpz-text-shimmer">{item.title}</h2>
+            <div className="mpz-gold-row">
+              <span className="mpz-gold-chip">4K AI</span>
+              {rating && (
+                <span className="mpz-gold-chip">
+                  <Star size={12} fill="currentColor" /> {rating}
+                </span>
+              )}
+              {chapterTotal > 0 && (
+                <span className="mpz-gold-chip mpz-gold-chip--violet">{chapterTotal} BÖLÜM</span>
+              )}
+            </div>
+            <p className="mpz-spotlight-desc">
+              {item.description || 'Sürükleyici kurgusu, unutulmaz çizimleri ve yüksek tempolu hikâyesiyle MahoraPeak topluluğunun favorisi.'}
+            </p>
+            <div className="mpz-meta-row">
+              {uniqueGenres.map((g) => (
+                <span className="mpz-genre-pill" key={g}>{g}</span>
+              ))}
+            </div>
+            <div className="mpz-actions">
+              <Link to={`/manga/${item.slug}`} className="mpz-btn-primary">
+                <Play size={15} fill="currentColor" />
+                Hemen Oku
+              </Link>
+              <Link to="/popular" className="mpz-btn-secondary">
+                Popüler Liste
+              </Link>
+            </div>
+          </div>
+
+          <Link to={`/manga/${item.slug}`} className="mpz-spotlight-frame" aria-label={`${item.title} görseli`}>
+            <img src={art} alt={item.title} width="1280" height="720" loading="lazy" decoding="async" onError={handleImageError} />
+          </Link>
+        </div>
+      </div>
+    </section>
+  );
+});
+
+// ════════════════════════════════════════════════════════════════════════
+// 5. FULL-BLEED PARALLAX SPOTLIGHT #2 (4K AI & +387 Efekt İnteraktif Vitrini)
+// ════════════════════════════════════════════════════════════════════════
+const QualityExperienceSpotlight = memo(function QualityExperienceSpotlight({ seriesCount }) {
+  const [split, setSplit] = useState(54);
+
+  return (
+    <section className="mpz-spotlight" aria-label="MahoraPeak 4K AI ve Efekt Deneyimi">
+      <div
+        className="mpz-spotlight-bg"
+        style={{ backgroundImage: 'url(/welcome/quality/pepper-scene-1-4k-ai.webp)' }}
+        aria-hidden="true"
+      />
+      <div className="mpz-spotlight-scrim" aria-hidden="true" />
+      <div className="mpz-shell">
+        <div className="mpz-spotlight-grid">
+          <div>
+            <span className="mpz-spotlight-kicker">
+              <Sparkles size={15} /> MahoraPeak Yeni Nesil Deneyim
+            </span>
+            <h2 className="mpz-spotlight-title">
+              Sadece Okuma, <span className="mpz-accent-text">Hisset.</span>
+            </h2>
+            <p className="mpz-spotlight-desc">
+              Yapay zekâ destekli 4K panel netleştirme, +387 profil &amp; isim efekti ve ruh hâline göre kişisel keşif motoru Oracle ile manga deneyimini bir üst seviyeye taşı.
+            </p>
+
+            <div className="mpz-feature-list">
+              <div className="mpz-feature-stat">
+                <strong>4K AI</strong>
+                <span>Ultra Net Paneller</span>
+              </div>
+              <div className="mpz-feature-stat">
+                <strong>+387</strong>
+                <span>Efekt &amp; Yazı Tipi</span>
+              </div>
+              <div className="mpz-feature-stat">
+                <strong>{Math.max(127, seriesCount)}+</strong>
+                <span>Güncel Seri</span>
+              </div>
+            </div>
+
+            <div className="mpz-actions">
+              <Link to="/4k-demo/one-piece-bolum-1" className="mpz-btn-primary">
+                <Zap size={15} />
+                4K AI Demo
+              </Link>
+              <Link to="/market" className="mpz-btn-secondary">
+                <Layers size={15} />
+                Efekt Marketi
+              </Link>
+              <Link to="/oracle" className="mpz-btn-secondary">
+                <Compass size={15} />
+                Oracle
+              </Link>
+            </div>
+          </div>
+
+          <div className="mpz-compare-frame">
+            <img
+              src="/welcome/quality/pepper-scene-1-4k-ai.webp"
+              alt="4K AI Yükseltilmiş Manga Paneli"
+              width="1280"
+              height="720"
+              className="mpz-compare-img"
+              loading="lazy"
+              decoding="async"
+            />
+            <img
+              src="/welcome/quality/pepper-scene-1-1080.webp"
+              alt="Standart 1080p Manga Paneli"
+              width="1280"
+              height="720"
+              className="mpz-compare-img mpz-compare-img--low"
+              style={{ clipPath: `inset(0 ${100 - split}% 0 0)` }}
+              loading="lazy"
+              decoding="async"
+            />
+            <span className="mpz-compare-badge mpz-compare-badge--left">Standart 1080p</span>
+            <span className="mpz-compare-badge mpz-compare-badge--right">4K AI Yükseltme</span>
+            <div className="mpz-compare-divider" style={{ left: `${split}%` }}>
+              <span className="mpz-compare-handle">
+                <MoveHorizontal size={17} />
+              </span>
+            </div>
+            <input
+              type="range"
+              min="8"
+              max="92"
+              value={split}
+              onChange={(e) => setSplit(Number(e.target.value))}
+              className="mpz-compare-range"
+              aria-label="Standart ve 4K AI karşılaştırma kaydırıcısı"
+            />
+          </div>
+        </div>
+      </div>
+    </section>
+  );
+});
 
 // ════════════════════════════════════════════════════════════════════════
 // MAIN HOME COMPONENT
@@ -749,16 +581,14 @@ export default function Home() {
   const trendRef = useRef(null);
   const location = useLocation();
   const { user, readingHistory } = useAuth();
-  const { sortedSeries, chapters, getChapters, chapterCounts, catalogError, retryCatalog, loading } = useApp();
-  const [currentTime] = useState(() => Date.now());
+  const { sortedSeries, chapters, chapterCounts, catalogError, retryCatalog, loading } = useApp();
 
   useSEO({
     title: 'Ana Sayfa',
-    description: 'MahoraPeak - Premium Manhwa ve Webtoon okuma platformu. En popüler manga, manhwa, manhua ve webtoonları keşfet, oku ve eğlen.',
-    url: 'https://mahorapeak.com.tr/'
+    description: 'MahoraPeak - Yeni nesil 4K AI destekli manga, manhwa ve webtoon platformu. En popüler serileri keşfet ve hemen oku.',
+    url: 'https://mahorapeak.com.tr/',
   });
 
-  // Performans: en fazla 500 seri üzerinden işlem yap
   const validSeries = useMemo(() => {
     const arr = [];
     for (let i = 0; i < sortedSeries.length; i++) {
@@ -770,84 +600,86 @@ export default function Home() {
     return arr;
   }, [sortedSeries]);
 
-  const latestChapterNo = useCallback(
-    (id) => {
-      const list = chapters[String(id)] || [];
-      const n = Number(list[0]?.number);
-      return Math.max(Number.isFinite(n) ? n : 0, list.length);
-    },
-    [chapters]
-  );
+  // chapterCounts fallback ile "0 bölüm" hatasını tamamen önler
+  const getChapterTotal = useCallback((id) => {
+    const key = String(id);
+    const list = chapters[key] || [];
+    const latestNum = Number(list[0]?.number);
+    const fromCount = Number(chapterCounts?.[key] || 0);
+    return Math.max(Number.isFinite(latestNum) ? latestNum : 0, list.length, Number.isFinite(fromCount) ? fromCount : 0);
+  }, [chapters, chapterCounts]);
 
-  // Hero Items
+// İlk milisaniyede LCP'yi anında boyamak için iyimser varsayılan hero (Supabase cevabı beklenmeden 0ms)
+const OPTIMISTIC_HERO_FALLBACK = [
+  {
+    id: '__optimistic-one-piece',
+    slug: 'one-piece',
+    title: 'One Piece',
+    description:
+      'Gol D. Roger’ın bıraktığı efsanevi hazinenin peşinde Grand Line’a yelken açan Monkey D. Luffy ve Hasır Şapka tayfasının destansı macerası.',
+    genre: ['Aksiyon', 'Macera', 'Fantastik'],
+    rating: 9.2,
+    cover: '/welcome/one-piece-960.webp',
+    hero_bg: '/featured/one-piece.webp',
+  },
+];
+
+// Hero slides: high-res landscape FEATURED_ART serileri öncelikli
   const heroItems = useMemo(() => {
-    const featured = validSeries.filter(s => FEATURED_ART[s.slug]);
-    if (featured.length > 1) return featured.slice(0, 8);
+    const featured = validSeries.filter((s) => FEATURED_ART[s.slug]);
+    if (featured.length > 1) return featured.slice(0, 6);
     const picked = validSeries.filter((s) => s.is_trending || (s.hero_bg && s.hero_bg.trim() !== ''));
-    return (picked.length > 0 ? picked : validSeries.slice(0, 5)).slice(0, 8);
-  }, [validSeries]);
-
-  // DEV KARTLAR (Spotlight Showcase): Kullanıcının istediği dev kartlar için 2 harika seri seçiyoruz
-  const giantSpotlightItems = useMemo(() => {
-    // Hero harici en yüksek puanlı veya popüler serilerden 2 tanesini dev kart olarak öne çıkaralım
-    const candidates = validSeries.filter((s) => !heroItems.slice(0, 2).some((h) => h.id === s.id));
-    const sorted = [...candidates].sort((a, b) => (b.reads_num || 0) - (a.reads_num || 0));
-    return sorted.slice(0, 2);
-  }, [validSeries, heroItems]);
+    const list = (picked.length > 0 ? picked : validSeries.slice(0, 5)).slice(0, 6);
+    return list.length > 0 ? list : (loading ? OPTIMISTIC_HERO_FALLBACK : []);
+  }, [validSeries, loading]);
 
   // Kaldığın yerden devam et
   const continueItems = useMemo(() => {
     if (!user || !readingHistory?.length) return [];
     return readingHistory
-      .slice(0, 12)
+      .slice(0, 8)
       .map((rh) => {
         const s = validSeries.find((x) => String(x.id) === String(rh.manhwaId));
-        return s ? { ...s, lastReadChapter: rh.lastChapter, total: latestChapterNo(s.id) } : null;
+        if (!s) return null;
+        const total = getChapterTotal(s.id);
+        const pct = total > 0 ? Math.round((Number(rh.lastChapter || 1) / total) * 100) : 35;
+        return { ...s, lastReadChapter: rh.lastChapter, progressPct: pct };
       })
       .filter(Boolean);
-  }, [user, readingHistory, validSeries, latestChapterNo]);
+  }, [user, readingHistory, validSeries, getChapterTotal]);
 
-  // Popüler seriler: en çok okunanlar
-  const popularSeries = useMemo(
-    () => [...validSeries].sort((a, b) => (b.reads_num || 0) - (a.reads_num || 0)).slice(0, 16),
+  // Haftanın En Çok Okunanları (Top 10)
+  const popularTop10 = useMemo(
+    () => [...validSeries].sort((a, b) => (b.reads_num || 0) - (a.reads_num || 0)).slice(0, 10),
     [validSeries]
   );
 
-  // Yeni eklenen bölümler (tür filtresiyle)
-  const [activeType, setActiveType] = useState('TÜMÜ');
+  // Son Eklenen Bölümler (4x2 -> 16 kart genişletilebilir + tür filtresi)
+  const [activeGenre, setActiveGenre] = useState('TÜMÜ');
+  const [showAllLatest, setShowAllLatest] = useState(false);
+
   const genreFilters = useMemo(() => {
     const counts = new Map();
-    validSeries.forEach(series => [...new Set(genresOf(series))].forEach(genre => {
-      if (typeof genre === 'string' && genre.trim()) counts.set(genre, (counts.get(genre) || 0) + 1);
-    }));
-    return [...counts].sort((a, b) => b[1] - a[1]).slice(0, 5).map(([genre]) => genre);
+    validSeries.forEach((s) => {
+      [...new Set(genresOf(s))].forEach((g) => {
+        if (typeof g === 'string' && g.trim()) counts.set(g, (counts.get(g) || 0) + 1);
+      });
+    });
+    return [...counts].sort((a, b) => b[1] - a[1]).slice(0, 5).map(([g]) => g);
   }, [validSeries]);
-  const newChapterSeries = useMemo(() => {
+
+  const latestSeries = useMemo(() => {
     let list = validSeries;
-    if (activeType !== 'TÜMÜ') {
-      list = list.filter((s) => genresOf(s).some((g) => String(g).toLowerCase() === activeType.toLowerCase()));
+    if (activeGenre !== 'TÜMÜ') {
+      list = list.filter((s) => genresOf(s).some((g) => String(g).toLowerCase() === activeGenre.toLowerCase()));
     }
     return list
-      .map((s) => ({ ...s, ts: chapters[String(s.id)]?.[0]?.created_at || '1970-01-01' }))
-      .sort((a, b) => b.ts.localeCompare(a.ts))
-      .slice(0, 18);
-  }, [validSeries, chapters, activeType]);
+      .map((s) => ({ ...s, ts: chapters[String(s.id)]?.[0]?.created_at || s.updated_at || '1970-01-01' }))
+      .sort((a, b) => String(b.ts).localeCompare(String(a.ts)))
+      .slice(0, 16);
+  }, [validSeries, chapters, activeGenre]);
 
-  // Zirvedekiler: puan + okunma
-  const topRated = useMemo(
-    () =>
-      [...validSeries]
-        .sort((a, b) => (b.rating || 0) - (a.rating || 0) || (b.reads_num || 0) - (a.reads_num || 0))
-        .slice(0, 10),
-    [validSeries]
-  );
-
-  useEffect(() => {
-    if (location.hash === '#trendler' && trendRef.current) {
-      setTimeout(() => trendRef.current?.scrollIntoView({ behavior: 'smooth' }), 100);
-    }
-  }, [location.hash]);
-
+  // Ruh hâline göre keşif (#kesfet)
   const [mood, setMood] = useState('Aksiyon');
   const moods = useMemo(() => {
     const choices = [
@@ -858,155 +690,311 @@ export default function Home() {
       { name: 'Macera', tags: ['macera', 'adventure'] },
       { name: 'Dram', tags: ['dram', 'drama'] },
     ];
-    return choices.map(choice => ({
-      ...choice,
-      series: popularSeries.concat(validSeries.filter(s => !popularSeries.some(p => p.id === s.id)))
-        .filter(s => genresOf(s).some(g => choice.tags.some(tag => String(g).toLocaleLowerCase('tr-TR').includes(tag))))
-        .slice(0, 6)
-    })).filter(choice => choice.series.length > 0);
-  }, [validSeries, popularSeries]);
-  const selectedMood = moods.find(item => item.name === mood) || moods[0];
+    const pool = popularTop10.concat(validSeries.filter((s) => !popularTop10.some((p) => p.id === s.id)));
+    return choices
+      .map((choice) => ({
+        ...choice,
+        series: pool
+          .filter((s) => genresOf(s).some((g) => choice.tags.some((t) => String(g).toLocaleLowerCase('tr-TR').includes(t))))
+          .slice(0, 6),
+      }))
+      .filter((c) => c.series.length > 0);
+  }, [validSeries, popularTop10]);
+  const selectedMood = moods.find((m) => m.name === mood) || moods[0];
+
+  // Editörün Seçimi (Parallax Spotlight #1: Hero 1'den farklı, yüksek çözünürlüklü artwork öncelikli)
+  const editorPick = useMemo(() => {
+    const firstId = heroItems[0]?.id;
+    const altFeatured = heroItems.find((h) => h.id !== firstId && FEATURED_ART[h.slug]);
+    if (altFeatured) return altFeatured;
+    return popularTop10.find((s) => s.id !== firstId) || validSeries[0] || null;
+  }, [heroItems, popularTop10, validSeries]);
+
+  // En Yüksek Puanlılar
+  const topRated = useMemo(
+    () =>
+      [...validSeries]
+        .sort((a, b) => (b.rating || 0) - (a.rating || 0) || (b.reads_num || 0) - (a.reads_num || 0))
+        .slice(0, 12),
+    [validSeries]
+  );
+
+  // Az Bilinen Cevherler (En Yüksek Puanlılar & Top 10'dan farklı, daha az keşfedilmiş gizli hazineler)
+  const hiddenGems = useMemo(() => {
+    const excludeIds = new Set([
+      ...popularTop10.slice(0, 8).map((s) => s.id),
+      ...topRated.slice(0, 8).map((s) => s.id),
+    ]);
+    return [...validSeries]
+      .filter((s) => !excludeIds.has(s.id))
+      .sort((a, b) => (b.rating || 0) - (a.rating || 0) || (a.reads_num || 0) - (b.reads_num || 0))
+      .slice(0, 12);
+  }, [validSeries, popularTop10, topRated]);
+
+  // Tek Oturuşta Bitecek Seriler / Hızlı Akış
+  const bingeSeries = useMemo(() => {
+    return [...validSeries]
+      .filter((s) => {
+        const total = getChapterTotal(s.id);
+        return total > 0 && total <= 85;
+      })
+      .sort((a, b) => (b.rating || 0) - (a.rating || 0))
+      .slice(0, 12);
+  }, [validSeries, getChapterTotal]);
+
+  useEffect(() => {
+    if (location.hash === '#trendler' && trendRef.current) {
+      setTimeout(() => trendRef.current?.scrollIntoView({ behavior: 'smooth' }), 100);
+    }
+  }, [location.hash]);
 
   return (
-    <main className="home-studio min-h-screen" id="home-top">
-        {heroItems.length ? (
-          <StudioHero items={heroItems} />
-        ) : loading ? <HeroSkeleton /> : (
-          <div className="studio-empty">
-            <h1>{catalogError ? 'Katalog yüklenemedi' : 'Henüz yayınlanmış seri yok'}</h1>
-            {catalogError && <button onClick={retryCatalog}>Tekrar dene</button>}
+    <main className="mpz-home" id="home-top">
+      {/* 1. FULL-VIEWPORT CINEMATIC HERO */}
+      {heroItems.length > 0 ? (
+        <CinemaHero items={heroItems} getChapterTotal={getChapterTotal} />
+      ) : loading ? (
+        <div className="mpz-skeleton-hero" aria-busy="true" />
+      ) : (
+        <div className="mpz-empty">
+          <div>
+            <h1 className="mpz-spotlight-title">
+              {catalogError ? 'Katalog yüklenemedi' : 'Henüz yayınlanmış seri yok'}
+            </h1>
+            {catalogError && (
+              <button type="button" className="mpz-btn-primary" onClick={retryCatalog}>
+                Tekrar Dene
+              </button>
+            )}
           </div>
-        )}
+        </div>
+      )}
 
-      <div className="studio-shell">
-        {continueItems.length > 0 && (
-          <section className="studio-section">
-            <StudioHeading icon={History} title="Kaldığın yerden devam et" />
-            <div className="studio-grid">
-              {continueItems.slice(0, 6).map(item => <StudioPoster key={item.id} item={item} detail={`Bölüm ${item.lastReadChapter}`} chapter={item.lastReadChapter} />)}
-            </div>
-          </section>
-        )}
-
-        {selectedMood && (
-          <section className="studio-section mood-section" id="kesfet">
-            <div className="mood-intro">
-              <div>
-                <span className="mood-kicker"><Sparkles size={14} /> MahoraPeak seçkileri</span>
-                <h2>Bugün ne okumak istersin?</h2>
-                <p>Ruh hâlini seç, sana uygun serileri keşfet.</p>
-              </div>
-              <Link to="/all-series" className="studio-more">Tüm kataloğu aç <ArrowRight size={16} /></Link>
-            </div>
-            <div className="mood-options" aria-label="Ruh hâli seçimi">
-              {moods.map((item, i) => (
-                <button key={item.name} type="button" className="mood-option" aria-pressed={selectedMood.name === item.name}
-                  onClick={() => setMood(item.name)} style={{ '--mood-hue': 190 + i * 24 }}>
-                  <span>{item.name}</span><small>{item.series.length} öneri</small>
-                </button>
+      {/* 2. HAFTANIN EN ÇOK OKUNANLARI — TOP 10 NUMARALI KARUSEL */}
+      {popularTop10.length > 0 && (
+        <ViewportWindow id="trendler" estimatedHeight={430}>
+          <div ref={trendRef}>
+            <CarouselRow
+              title="Haftanın En Çok"
+              accent="Okunanları"
+              subtitle="Topluluğun zirveye taşıdığı ilk 10 seri."
+              to="/popular"
+              railClass="mpz-top10-rail"
+            >
+              {popularTop10.map((item, i) => (
+                <TopTenCard
+                  key={item.id}
+                  item={item}
+                  rank={i + 1}
+                  chapterTotal={getChapterTotal(item.id)}
+                />
               ))}
-            </div>
-            <div className="studio-grid mood-results" aria-label={selectedMood.name + ' serileri'}>
-              {selectedMood.series.map(item => <StudioPoster key={item.id} item={item} detail={genresOf(item)[0]} />)}
+            </CarouselRow>
+          </div>
+        </ViewportWindow>
+      )}
+
+      {/* 3. KALDIĞIN YERDEN DEVAM ET (Giriş yapmış okurlar — #trendler aşağı itilmeden CLS=0) */}
+      {continueItems.length > 0 && (
+        <ViewportWindow estimatedHeight={240}>
+          <section className="mpz-section">
+            <div className="mpz-shell">
+              <SectionHead
+                title="Kaldığın Yerden"
+                accent="Devam Et"
+                subtitle="Son okuduğun bölüme tek tıkla geri dön."
+              />
+              <div className="mpz-latest-grid">
+                {continueItems.slice(0, 4).map((item) => (
+                  <LatestSplitCard
+                    key={item.id}
+                    item={item}
+                    chapterNo={item.lastReadChapter}
+                    recency={`%${item.progressPct}`}
+                    progressPct={item.progressPct}
+                    to={`/manga/${item.slug}/bolum-${item.lastReadChapter}`}
+                  />
+                ))}
+              </div>
             </div>
           </section>
-        )}
+        </ViewportWindow>
+      )}
 
-        <section className="studio-section" id="trendler" ref={trendRef}>
-          <StudioHeading icon={TrendingUp} title="Popüler seriler" subtitle="Topluluğun en çok okuduğu serileri keşfet." to="/popular" />
-          <div className="studio-grid">
-            {popularSeries.slice(0, 12).map((item, i) => <StudioPoster key={item.id} item={item} rank={i + 1} detail={`${latestChapterNo(item.id)} bölüm`} />)}
-          </div>
-        </section>
+      {/* 4. SON EKLENEN BÖLÜMLER — ANIZIUM 4x2 SPLIT-FADE GRID */}
+      {validSeries.length > 0 && (
+        <ViewportWindow estimatedHeight={440}>
+          <section className="mpz-section">
+            <div className="mpz-shell">
+              <SectionHead
+                title="Son Eklenen"
+                accent="Bölümler"
+                subtitle="Katalogdaki en güncel manga ve manhwa bölümleri."
+                to="/all-series"
+              />
+              <div className="mpz-filter-bar" aria-label="Tür filtresi">
+                {['TÜMÜ', ...genreFilters].map((genre) => (
+                  <button
+                    key={genre}
+                    type="button"
+                    className="mpz-filter-pill"
+                    aria-pressed={activeGenre === genre}
+                    onClick={() => {
+                      setActiveGenre(genre);
+                      setShowAllLatest(false);
+                    }}
+                  >
+                    {genre}
+                  </button>
+                ))}
+              </div>
 
-        <section className="studio-section">
-          <StudioHeading icon={Clock} title="Yeni eklenenler" subtitle="Son güncellenen serilere göz at." to="/all-series" />
-          <div className="studio-filters" aria-label="Tür filtresi">
-            {['TÜMÜ', ...genreFilters].map(type => (
-              <button key={type} type="button" aria-pressed={activeType === type} onClick={() => setActiveType(type)}>{type}</button>
+              <div className="mpz-latest-grid">
+                {latestSeries.slice(0, showAllLatest ? 16 : 8).map((item) => (
+                  <LatestSplitCard
+                    key={item.id}
+                    item={item}
+                    chapterNo={getChapterTotal(item.id)}
+                    recency={fmtRelativeTime(item.ts)}
+                  />
+                ))}
+              </div>
+
+              {latestSeries.length > 8 && (
+                <div className="mpz-more-wrap">
+                  <button
+                    type="button"
+                    className="mpz-btn-secondary"
+                    onClick={() => setShowAllLatest((v) => !v)}
+                  >
+                    {showAllLatest ? 'Daha Az Göster' : 'Daha Fazla Bölüm'}
+                  </button>
+                </div>
+              )}
+            </div>
+          </section>
+        </ViewportWindow>
+      )}
+
+      {/* 5. RUH HÂLİNE GÖRE KEŞFET (#kesfet) */}
+      {selectedMood && (
+        <ViewportWindow id="kesfet" estimatedHeight={540}>
+          <section className="mpz-section">
+            <div className="mpz-shell">
+              <div className="mpz-mood-box">
+                <SectionHead
+                  title="Bugün Ne Okumak"
+                  accent="İstersin?"
+                  subtitle="Ruh hâlini seç, sana en uygun seriler anında sıralansın."
+                  to="/oracle"
+                />
+                <div className="mpz-mood-tabs" aria-label="Ruh hâli seçimi">
+                  {moods.map((item) => (
+                    <button
+                      key={item.name}
+                      type="button"
+                      className="mpz-mood-tab"
+                      aria-pressed={selectedMood.name === item.name}
+                      onClick={() => setMood(item.name)}
+                    >
+                      <span>{item.name}</span>
+                      <small>{item.series.length} seçili seri</small>
+                    </button>
+                  ))}
+                </div>
+                <div className="mpz-mood-grid" aria-label={`${selectedMood.name} serileri`}>
+                  {selectedMood.series.map((item) => (
+                    <PosterCard
+                      key={item.id}
+                      item={item}
+                      chapterTotal={getChapterTotal(item.id)}
+                      grid
+                    />
+                  ))}
+                </div>
+              </div>
+            </div>
+          </section>
+        </ViewportWindow>
+      )}
+
+      {/* 6. FULL-BLEED PARALLAX SPOTLIGHT #1 — EDİTÖRÜN SEÇİMİ */}
+      {validSeries.length > 0 && editorPick && (
+        <ViewportWindow estimatedHeight={540}>
+          <EditorSpotlight
+            item={editorPick}
+            chapterTotal={getChapterTotal(editorPick.id)}
+          />
+        </ViewportWindow>
+      )}
+
+      {/* 7. EN YÜKSEK PUANLILAR KARUSELİ */}
+      {topRated.length > 0 && (
+        <ViewportWindow estimatedHeight={410}>
+          <CarouselRow
+            title="En Yüksek"
+            accent="Puanlılar"
+            subtitle="Okurların en çok beğendiği başyapıtlar."
+            to="/all-series"
+          >
+            {topRated.map((item) => (
+              <PosterCard
+                key={item.id}
+                item={item}
+                chapterTotal={getChapterTotal(item.id)}
+              />
             ))}
-          </div>
-          <div className="studio-grid">
-            {newChapterSeries.map(item => <StudioPoster key={item.id} item={item} detail={`${latestChapterNo(item.id)} bölüm`} />)}
-          </div>
-          {!newChapterSeries.length && <p className="studio-muted">Bu türde henüz seri bulunamadı.</p>}
-        </section>
+          </CarouselRow>
+        </ViewportWindow>
+      )}
 
-        <section className="studio-section">
-          <StudioHeading icon={Star} title="En yüksek puanlılar" subtitle="Okurların beğendiği seriler." to="/all-series" />
-          <div className="studio-grid">
-            {topRated.map(item => <StudioPoster key={item.id} item={item} detail={genresOf(item)[0]} />)}
-          </div>
-        </section>
-      </div>
+      {/* 8. AZ BİLİNEN CEVHERLER KARUSELİ */}
+      {hiddenGems.length > 0 && (
+        <ViewportWindow estimatedHeight={410}>
+          <CarouselRow
+            title="Az Bilinen"
+            accent="Cevherler"
+            subtitle="Henüz herkesin fark etmediği yüksek puanlı gizli hazineler."
+            to="/all-series"
+          >
+            {hiddenGems.map((item) => (
+              <PosterCard
+                key={item.id}
+                item={item}
+                chapterTotal={getChapterTotal(item.id)}
+                badgeText="CEVHER"
+              />
+            ))}
+          </CarouselRow>
+        </ViewportWindow>
+      )}
+
+      {/* 9. FULL-BLEED PARALLAX SPOTLIGHT #2 — 4K AI & +387 EFEKT VİTRİNİ */}
+      {validSeries.length > 0 && (
+        <ViewportWindow estimatedHeight={540}>
+          <QualityExperienceSpotlight seriesCount={validSeries.length} />
+        </ViewportWindow>
+      )}
+
+      {/* 10. TEK OTURUŞTA BİTECEK SERİLER */}
+      {bingeSeries.length > 0 && (
+        <ViewportWindow estimatedHeight={410}>
+          <CarouselRow
+            title="Tek Gecede"
+            accent="Bitirin"
+            subtitle="Kısa sürede soluksuz tamamlayabileceğin sürükleyici seriler."
+            to="/all-series"
+          >
+            {bingeSeries.map((item) => (
+              <PosterCard
+                key={item.id}
+                item={item}
+                chapterTotal={getChapterTotal(item.id)}
+              />
+            ))}
+          </CarouselRow>
+        </ViewportWindow>
+      )}
     </main>
   );
-}
-
-function StudioHeading({ icon: Icon, title, subtitle, to }) {
-  return <div className="studio-heading">
-    <div>
-      <div className="studio-title"><Icon size={19} aria-hidden="true" /><h2>{title}</h2></div>
-      {subtitle && <p>{subtitle}</p>}
-    </div>
-    {to && <Link to={to} className="studio-more">Tümünü gör <ArrowRight size={16} /></Link>}
-  </div>;
-}
-
-function StudioPoster({ item, rank, detail, chapter }) {
-  const target = `/manga/${item.slug}${chapter != null ? `/bolum-${chapter}` : ''}`;
-  return <Link className="studio-poster" to={target}>
-    <div className="studio-poster-art">
-      <img src={getOptimizedImage(item.cover, 360)} alt="" loading="lazy" decoding="async" onError={handleImageError} />
-      {rank && <span className="studio-rank">#{rank}</span>}
-      {fmtRating(item.rating) && <span className="studio-score"><Star size={13} fill="currentColor" /> {fmtRating(item.rating)}</span>}
-    </div>
-    <div className="studio-poster-info"><h3>{item.title}</h3><p>{detail || 'Seriyi keşfet'}</p></div>
-  </Link>;
-}
-
-const FEATURED_ART = {
-  'one-piece': '/featured/one-piece.webp',
-  'jujutsu-kaisen': '/featured/jujutsu-kaisen.webp',
-  'solo-leveling': '/featured/solo-leveling.webp',
-  'coffee-thief': '/featured/coffee-thief.webp',
-};
-
-function StudioHero({ items }) {
-  const [index, setIndex] = useState(0);
-  const active = items[index % items.length];
-  const [failedSource, setFailedSource] = useState(null);
-  const source = active.hero_bg || active.cover;
-  const heroUrl = FEATURED_ART[active.slug] || getOptimizedImage(source, 3840).replace(/([?&])w=\d+/, '$1w=3840').replace(/([?&])q=\d+/, '$1q=90');
-  const coverUrl = getOptimizedImage(active.cover, 1200);
-  const move = direction => setIndex(i => (i + direction + items.length) % items.length);
-  return <section className="studio-hero" aria-label="Öne çıkan seriler">
-    <div className="studio-hero-back" aria-hidden="true">
-      <img className="studio-hero-art" key={source} src={failedSource === source ? coverUrl : heroUrl} alt="" decoding="async"
-        onError={event => {
-          if (failedSource !== source) setFailedSource(source);
-          else handleImageError(event);
-        }} />
-    </div>
-    <div className="studio-hero-shade" />
-    <div className="studio-hero-content">
-      <span className="studio-eyebrow"><Sparkles size={14} /> MahoraPeak seçkisi <span className="hero-count">{String(index + 1).padStart(2, '0')} / {String(items.length).padStart(2, '0')}</span></span>
-      <h1>{active.title}</h1>
-      <div className="studio-meta">
-        {fmtRating(active.rating) && <span className="studio-rating"><Star size={15} fill="currentColor" /> {fmtRating(active.rating)}</span>}
-        {genresOf(active).filter((g, i, a) => a.indexOf(g) === i).slice(0, 3).map(g => <span className="studio-tag" key={g}>{g}</span>)}
-      </div>
-      <p className="studio-description">{active.description || 'Serinin hikâyesini keşfet.'}</p>
-      <div className="studio-actions">
-        <Link className="studio-primary" to={`/manga/${active.slug}`}><BookOpen size={18} /> Okumaya başla</Link>
-        <Link className="studio-secondary" to={`/manga/${active.slug}`}><Info size={17} /> Seri detayları</Link>
-      </div>
-    </div>
-    <a className="studio-scroll" href="#kesfet"><span>↓</span> Keşfetmek için kaydır</a>
-    {items.length > 1 && <div className="studio-controls">
-      <button type="button" onClick={() => move(-1)} aria-label="Önceki seri"><ChevronLeft size={19} /></button>
-      <div className="studio-dots">{items.map((item, i) => <button key={item.id} type="button" aria-label={`${item.title} göster`} aria-current={i === index} onClick={() => setIndex(i)} />)}</div>
-      <button type="button" onClick={() => move(1)} aria-label="Sonraki seri"><ChevronRight size={19} /></button>
-    </div>}
-  </section>;
 }

@@ -1,586 +1,609 @@
-import { useState } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
+import '../styles/apps-page.css';
+import { useState, useMemo, useCallback } from 'react';
 import { Link } from 'react-router-dom';
 import {
   Smartphone, Monitor, Download, ShieldCheck, Zap, Bell,
-  Moon, ChevronDown, Check, ArrowRight, ExternalLink, Sparkles,
-  Laptop, AlertCircle, RefreshCw, Compass, QrCode, Sliders,
-  CheckCircle2, Info, Keyboard, ScreenShare
+  Moon, ChevronDown, Check, Sparkles, Laptop, AlertCircle,
+  RefreshCw, Compass, Copy, CheckCircle2, Keyboard,
+  ScreenShare, Layers, ArrowRight, Globe
 } from 'lucide-react';
 import { useSEO } from '../hooks/useSEO';
+import ViewportWindow from '../components/ViewportWindow.jsx';
 
-// ── SVG QR KOD BİLEŞENİ ──
-function MahoraQRCode({ size = 130 }) {
-  return (
-    <div className="relative p-2.5 bg-white rounded-2xl shadow-xl flex items-center justify-center shrink-0">
-      <svg width={size} height={size} viewBox="0 0 160 160" fill="none" xmlns="http://www.w3.org/2000/svg">
-        <rect width="160" height="160" fill="white" rx="12" />
-        
-        {/* Corners */}
-        <rect x="12" y="12" width="36" height="36" rx="6" fill="#0f0728" />
-        <rect x="18" y="18" width="24" height="24" rx="4" fill="white" />
-        <rect x="22" y="22" width="16" height="16" rx="3" fill="#8b5cf6" />
-        
-        <rect x="112" y="12" width="36" height="36" rx="6" fill="#0f0728" />
-        <rect x="118" y="18" width="24" height="24" rx="4" fill="white" />
-        <rect x="122" y="22" width="16" height="16" rx="3" fill="#8b5cf6" />
-        
-        <rect x="12" y="112" width="36" height="36" rx="6" fill="#0f0728" />
-        <rect x="18" y="118" width="24" height="24" rx="4" fill="white" />
-        <rect x="22" y="122" width="16" height="16" rx="3" fill="#8b5cf6" />
-        
-        {/* Matrix Dots */}
-        <g fill="#180e38">
-          <rect x="12" y="56" width="6" height="6" rx="1.5" />
-          <rect x="24" y="56" width="6" height="6" rx="1.5" />
-          <rect x="18" y="66" width="6" height="6" rx="1.5" />
-          <rect x="30" y="66" width="6" height="6" rx="1.5" />
-          <rect x="12" y="78" width="6" height="6" rx="1.5" />
-          <rect x="24" y="88" width="6" height="6" rx="1.5" />
-          <rect x="36" y="98" width="6" height="6" rx="1.5" />
-          
-          <rect x="56" y="14" width="6" height="6" rx="1.5" />
-          <rect x="68" y="14" width="6" height="6" rx="1.5" />
-          <rect x="80" y="20" width="6" height="6" rx="1.5" />
-          <rect x="94" y="14" width="6" height="6" rx="1.5" />
-          <rect x="56" y="30" width="6" height="6" rx="1.5" />
-          <rect x="70" y="32" width="6" height="6" rx="1.5" />
-          <rect x="90" y="32" width="6" height="6" rx="1.5" />
-
-          <rect x="56" y="50" width="6" height="6" rx="1.5" />
-          <rect x="66" y="58" width="6" height="6" rx="1.5" />
-          <rect x="76" y="50" width="6" height="6" rx="1.5" />
-          <rect x="88" y="58" width="6" height="6" rx="1.5" />
-          <rect x="98" y="50" width="6" height="6" rx="1.5" />
-
-          <rect x="54" y="72" width="6" height="6" rx="1.5" />
-          <rect x="66" y="78" width="6" height="6" rx="1.5" />
-          <rect x="88" y="72" width="6" height="6" rx="1.5" />
-          <rect x="100" y="78" width="6" height="6" rx="1.5" />
-
-          <rect x="56" y="94" width="6" height="6" rx="1.5" />
-          <rect x="68" y="100" width="6" height="6" rx="1.5" />
-          <rect x="80" y="94" width="6" height="6" rx="1.5" />
-          <rect x="94" y="102" width="6" height="6" rx="1.5" />
-
-          <rect x="56" y="120" width="6" height="6" rx="1.5" />
-          <rect x="68" y="132" width="6" height="6" rx="1.5" />
-          <rect x="80" y="122" width="6" height="6" rx="1.5" />
-          <rect x="92" y="138" width="6" height="6" rx="1.5" />
-
-          <rect x="114" y="56" width="6" height="6" rx="1.5" />
-          <rect x="126" y="64" width="6" height="6" rx="1.5" />
-          <rect x="138" y="56" width="6" height="6" rx="1.5" />
-          <rect x="114" y="76" width="6" height="6" rx="1.5" />
-          <rect x="130" y="82" width="6" height="6" rx="1.5" />
-          <rect x="142" y="76" width="6" height="6" rx="1.5" />
-
-          <rect x="114" y="100" width="6" height="6" rx="1.5" />
-          <rect x="126" y="112" width="6" height="6" rx="1.5" />
-          <rect x="138" y="102" width="6" height="6" rx="1.5" />
-          <rect x="118" y="128" width="6" height="6" rx="1.5" />
-          <rect x="130" y="136" width="6" height="6" rx="1.5" />
-          <rect x="142" y="124" width="6" height="6" rx="1.5" />
-        </g>
-
-        {/* Center Logo Badge */}
-        <rect x="66" y="66" width="28" height="28" rx="7" fill="#8b5cf6" />
-        <path d="M73 80L80 73L87 80" stroke="white" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" />
-        <path d="M80 73V87" stroke="white" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" />
-      </svg>
-    </div>
-  );
+// Cihaz işletim sistemini otomatik tespit et (önerilen platformu öne çıkarmak için)
+function detectUserPlatform() {
+  if (typeof navigator === 'undefined') return 'android';
+  const ua = navigator.userAgent || '';
+  if (/android/i.test(ua)) return 'android';
+  if (/iphone|ipad|ipod/i.test(ua)) return 'ios';
+  if (/windows/i.test(ua)) return 'windows';
+  return 'android';
 }
 
-// ── PLATFORM VERİLERİ (GERÇEK LİNKLER VE BİLGİLER) ──
+// ── GERÇEK PLATFORM VERİLERİ VE RESMİ İNDİRME LİNKLERİ ──
 const PLATFORM_DATA = {
   android: {
     id: 'android',
     name: 'Android APK',
-    title: 'MahoraPeak Android Uygulaması',
+    shortName: 'Android',
+    title: 'MahoraPeak Android',
     version: 'v1.2.1',
     status: 'active',
     statusBadge: 'Stabil Sürüm',
     size: '~10 MB',
-    os: 'Android 8.0 ve üzeri',
+    os: 'Android 8.0+',
     downloadUrl: 'https://github.com/BayDuckYT/anipeak/releases/download/android-v1.2.1/mahorapeak-android.apk',
     fileName: 'mahorapeak-android.apk',
-    tagline: 'Telefonunda hızlı, reklamsız ve akıcı webtoon/manga okuma deneyimi.',
-    accentColor: 'emerald',
-    badgeColor: 'bg-emerald-500/20 text-emerald-300 border-emerald-500/30',
-    glowColor: 'from-emerald-600/20 via-teal-600/10 to-transparent',
-    btnGradient: 'bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white shadow-[0_0_25px_rgba(16,185,129,0.4)]',
+    tagline: 'AMOLED saf siyah gece modu, anlık bölüm bildirimleri ve sıfır reklam ile cebindeki en hızlı manga deneyimi.',
     icon: Smartphone,
-    iconColor: 'text-emerald-400',
+    heroStat: '10 MB',
+    heroStatLabel: 'Ultra Hafif Paket',
     steps: [
       {
         num: '01',
         title: 'APK Dosyasını İndir',
-        desc: 'Doğrudan APK İndir butonuna tıklayarak mahorapeak-android.apk dosyasını telefonuna kaydet.'
+        desc: 'Doğrudan İndir butonuna dokunarak resmi GitHub deposundan mahorapeak-android.apk dosyasını telefonuna kaydet.',
       },
       {
         num: '02',
-        title: 'Bilinmeyen Kaynaklara İzin Ver',
-        desc: 'İndirme tamamlandığında telefonunda "Ayarlar > Güvenlik > Bu kaynaktan yüklemeye izin ver" onayını ver.'
+        title: 'Kurulum İznini Onayla',
+        desc: 'Dosyayı açtığında telefonun sorarsa "Ayarlar > Bu kaynaktan yüklemeye izin ver" seçeneğini aktif et.',
       },
       {
         num: '03',
-        title: 'Yükle ve Okumaya Başla',
-        desc: 'Dosyayı açıp "Yükle" seçeneğine bas. Kurulum bittiğinde hesabına giriş yapıp sınırsız oku!'
-      }
+        title: 'Giriş Yap ve 4K Oku',
+        desc: 'Kurulum saniyeler içinde tamamlanır. Hesabınla giriş yaptığında okuma geçmişin ve XP puanların anında eşitlenir.',
+      },
     ],
     features: [
-      { icon: Zap, title: 'Hafif ve Hızlı', desc: 'Sadece 10 MB boyut, düşük bellek tüketimi ve anında açılan bölümler.' },
-      { icon: Bell, title: 'Bölüm Bildirimleri', desc: 'Takip ettiğin seriler yeni bölüm yayınladığı an cihazına anlık bildirim gelir.' },
-      { icon: Moon, title: 'AMOLED Saf Gece Modu', desc: 'Gerçek siyah pikseller pil tüketimini düşürür, gece gözü yormaz.' },
-      { icon: ShieldCheck, title: 'Reklamsız Deneyim', desc: 'Açılır pencereler, sahte yönlendirmeler ve can sıkıcı reklamlar yok.' }
+      { icon: Zap, title: 'Hafif ve Anında Açılış', desc: 'Sadece ~10 MB boyut, minimum RAM tüketimi ve akıcı 60 FPS dikey kaydırma.' },
+      { icon: Bell, title: 'Anlık Bölüm Bildirimleri', desc: 'Takip ettiğin serilere yeni bölüm eklendiği saniye telefonuna bildirim düşer.' },
+      { icon: Moon, title: 'AMOLED Saf Gece Modu', desc: 'Gerçek siyah pikseller pil ömrünü uzatır, gece geç saatlerde gözünü yormaz.' },
+      { icon: ShieldCheck, title: 'Sıfır Reklam, Sıfır Yönlendirme', desc: 'Açılır pencereler veya sahte linkler olmadan kesintisiz manga okuma akışı.' },
     ],
     faqs: [
       {
         q: 'APK kurulumu telefonum için güvenli mi?',
-        a: 'Evet, indirme doğrudan resmi GitHub Releases depomuzdan sağlanır. Dosyalarımız üçüncü taraf zararlı kod veya casus yazılım içermez.'
+        a: 'Evet. İndirme bağlantısı doğrudan resmi GitHub Releases depomuza gider; dosyalarımız zararlı yazılım, izleyici veya gizli reklam kodu içermez.',
       },
       {
         q: 'Yeni güncellemeleri nasıl alırım?',
-        a: 'Uygulama açılışında yeni bir sürüm çıktığında ekranda güncelleme bildirimi belirir ve tek tıkla en son sürüme geçebilirsin.'
+        a: 'Yeni sürüm yayınlandığında uygulama açılışında otomatik güncelleme uyarısı görünür ve tek dokunuşla en güncel sürüme geçebilirsin.',
       },
       {
-        q: 'Hangi Android sürümlerini destekliyor?',
-        a: 'Android 8.0 (Oreo) ve üzeri tüm Android telefon ve tabletlerde sorunsuz çalışır.'
-      }
-    ]
+        q: 'Hangi Android cihazlar destekleniyor?',
+        a: 'Android 8.0 (Oreo) ve üzeri tüm Android telefon ve tabletlerde sorunsuz çalışır.',
+      },
+    ],
   },
   windows: {
     id: 'windows',
     name: 'Windows (PC)',
-    title: 'MahoraPeak Windows Masaüstü',
+    shortName: 'Windows',
+    title: 'MahoraPeak Desktop',
     version: 'v1.5.6',
     status: 'active',
     statusBadge: '64-bit Kurulum',
     size: '~65 MB',
-    os: 'Windows 10 / 11 (64-bit)',
+    os: 'Windows 10 / 11 (x64)',
     downloadUrl: 'https://github.com/BayDuckYT/anipeak/releases/download/desktop-v1.5.6/MahoraPeak.Desktop_1.5.6_x64-setup.exe',
     fileName: 'MahoraPeak.Desktop_1.5.6_x64-setup.exe',
-    tagline: 'Geniş ekran monitörler ve klavye kısayollarıyla donatılmış masaüstü istemcisi.',
-    accentColor: 'blue',
-    badgeColor: 'bg-blue-500/20 text-blue-300 border-blue-500/30',
-    glowColor: 'from-blue-600/20 via-indigo-600/10 to-transparent',
-    btnGradient: 'bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-500 hover:to-indigo-500 text-white shadow-[0_0_25px_rgba(59,130,246,0.4)]',
+    tagline: 'Geniş monitörler, klavye kısayolları ve tarayıcı sekmelerinden bağımsız ultra-akıcı 4K masaüstü okuyucusu.',
     icon: Monitor,
-    iconColor: 'text-blue-400',
+    heroStat: '64-BIT',
+    heroStatLabel: 'Düşük RAM Mimarisi',
     steps: [
       {
         num: '01',
-        title: 'Setup Dosyasını İndir',
-        desc: 'MahoraPeak.Desktop_1.5.6_x64-setup.exe dosyasını bilgisayarına indir.'
+        title: 'Kurulum Dosyasını İndir',
+        desc: 'MahoraPeak.Desktop_1.5.6_x64-setup.exe dosyasını bilgisayarına indir.',
       },
       {
         num: '02',
-        title: 'Kurulumu Çalıştır',
-        desc: 'İndirilen dosyaya çift tıkla. Windows SmartScreen uyarısı verirse "Ek Bilgi > Yine de Çalıştır" de.'
+        title: 'SmartScreen Onayıyla Kur',
+        desc: 'Windows SmartScreen uyarısı çıkarsa "Ek Bilgi > Yine de Çalıştır" adımıyla resmi kurulumu başlat.',
       },
       {
         num: '03',
-        title: 'Masaüstünden Tek Tıkla Aç',
-        desc: 'Kurulum tamamlandıktan sonra masaüstündeki MahoraPeak simgesine tıklayarak tam ekran okumaya başla.'
-      }
+        title: 'Klavye Kısayollarıyla Oku',
+        desc: 'Masaüstü kısayolundan tek tıkla aç; F11 tam ekran ve yön tuşlarıyla monitöründe sinematik okuma deneyimi yaşa.',
+      },
     ],
     features: [
-      { icon: ScreenShare, title: 'Tam Ekran & Ultra-Wide', desc: 'Monitörün tüm alanını kaplayan sinematik okuma modu.' },
-      { icon: Keyboard, title: 'Klavye Yön Tuşları', desc: 'Sağ/sol ok tuşlarıyla pratik sayfa çevirme ve F11 tam ekran kontrolü.' },
-      { icon: Zap, title: 'Düşük RAM Tüketimi', desc: 'Tarayıcı sekmelerinin aksine hafiftir, bilgisayarını yormaz ve kasmaz.' },
-      { icon: RefreshCw, title: 'Otomatik Güncelleme', desc: 'Yeni bir yama geldiğinde uygulama içinden tek tıkla otomatik güncellenir.' }
+      { icon: ScreenShare, title: 'Tam Ekran & Ultra-Wide', desc: 'Monitörünün tamamını kaplayan kenarlıksız sinematik manga panel deneyimi.' },
+      { icon: Keyboard, title: 'Klavye Kısayolları', desc: 'Sağ/sol ok tuşlarıyla seri sayfa geçişi ve F11 ile tek tuş tam ekran.' },
+      { icon: Zap, title: 'Tarayıcıdan Daha Hafif', desc: 'Ağır tarayıcı sekmeleri olmadan düşük RAM ve CPU kullanımıyla yağ gibi akıcılık.' },
+      { icon: RefreshCw, title: 'Otomatik Güncelleme', desc: 'Yeni sürümler uygulama içinden tek tıkla iner, tekrar dosya araman gerekmez.' },
     ],
     faqs: [
       {
-        q: 'Windows SmartScreen uyarısı çıkarsa ne yapmalıyım?',
-        a: 'Yeni sürümler Microsoft tarafından indekslenene kadar mavi uyarı çıkabilir. "Ek Bilgi"ye tıklayıp ardından "Yine de Çalıştır" butonuna basarak güvenle kurabilirsin.'
+        q: 'Windows SmartScreen mavi uyarısı çıkarsa ne yapmalıyım?',
+        a: 'Yeni çıkan bağımsız masaüstü sürümleri Microsoft tarafından indekslenene kadar SmartScreen uyarısı gösterebilir. "Ek Bilgi" → "Yine de Çalıştır" diyerek güvenle kurabilirsin.',
       },
       {
-        q: 'Windows 7 veya 32-bit destekliyor mu?',
-        a: 'Uygulama modern 64-bit mimariye sahip olup Windows 10 ve Windows 11 için optimize edilmiştir.'
+        q: 'Okuma geçmişim web ve telefonla senkronize mi?',
+        a: 'Evet! Hesabına giriş yaptığında kaldığın bölüm, takip ettiğin seriler, kozmetiklerin ve XP puanın tüm cihazlarda anlık eşitlenir.',
       },
       {
-        q: 'Okuma geçmişim web sitesiyle senkronize olur mu?',
-        a: 'Evet, hesabına giriş yaptığında okuduğun bölümler, yer imlerin ve profil ayarların anlık olarak eşitlenir.'
-      }
-    ]
+        q: 'Windows 10 ve Windows 11 destekliyor mu?',
+        a: 'Modern 64-bit Windows 10 ve Windows 11 sistemler için özel olarak optimize edilmiştir.',
+      },
+    ],
   },
   ios: {
     id: 'ios',
     name: 'iOS / iPadOS',
-    title: 'MahoraPeak iOS & iPadOS',
-    version: 'Geliştiriliyor',
+    shortName: 'iOS / iPad',
+    title: 'MahoraPeak iOS',
+    version: 'PWA + Yakında',
     status: 'maintenance',
-    statusBadge: 'Bakımda & Çok Yakında',
-    size: 'App Store',
+    statusBadge: 'Safari PWA Hazır',
+    size: 'App Store Yakında',
     os: 'iOS 15.0+ (iPhone & iPad)',
     downloadUrl: '/',
     fileName: '',
-    tagline: 'Apple cihazları için özel native uygulama şu anda geliştirme ve test aşamasındadır.',
-    accentColor: 'amber',
-    badgeColor: 'bg-amber-500/20 text-amber-300 border-amber-500/30',
-    glowColor: 'from-amber-600/20 via-purple-600/10 to-transparent',
-    btnGradient: 'bg-gradient-to-r from-amber-600 to-purple-600 hover:from-amber-500 hover:to-purple-500 text-white shadow-[0_0_25px_rgba(245,158,11,0.4)]',
+    tagline: 'Resmi App Store sürümü hazırlanırken Safari "Ana Ekrana Ekle" ile çentiksiz tam ekran uygulama deneyimini hemen kullan.',
     icon: Laptop,
-    iconColor: 'text-amber-400',
+    heroStat: 'PWA',
+    heroStatLabel: 'Tam Ekran Safari Modu',
     steps: [
       {
         num: '01',
         title: 'Safari ile Siteyi Aç',
-        desc: 'iPhone veya iPad cihazında Safari tarayıcısıyla mahorapeak.com.tr adresine git.'
+        desc: 'iPhone veya iPad cihazında Safari tarayıcısı üzerinden mahorapeak.com.tr adresine gir.',
       },
       {
         num: '02',
-        title: 'Paylaş Menüsüne Dokun',
-        desc: 'Ekranın altındaki araç çubuğunda yer alan "Paylaş" (Kare ve yukarı ok) simgesine tıkla.'
+        title: 'Paylaş Simgesine Dokun',
+        desc: 'Alt araç çubuğundaki Paylaş (kare ve yukarı ok) butonuna dokun.',
       },
       {
         num: '03',
         title: 'Ana Ekrana Ekle',
-        desc: 'Menüden "Ana Ekrana Ekle" seçeneğini seç. Tıpkı App Store uygulaması gibi çentiksiz ve tam ekran açılır.'
-      }
+        desc: '"Ana Ekrana Ekle" seçeneğine bas. Adres çubuğu olmadan tıpkı native uygulama gibi tam ekran açılır.',
+      },
     ],
     features: [
-      { icon: AlertCircle, title: 'App Store Hazırlığı', desc: 'Resmi App Store inceleme ve onay süreçlerimiz devam etmektedir.' },
-      { icon: Compass, title: 'Safari PWA Desteği', desc: 'Resmi uygulama çıkana kadar Safari üzerinden Ana Ekrana Ekle seçeneğiyle tam ekran kullanabilirsin.' },
-      { icon: Sparkles, title: 'Özel iPad Arayüzü', desc: 'iPad ekranlarına özel geniş panel tasarımı geliştirilmektedir.' },
-      { icon: Bell, title: 'Duyuru Bildirimi', desc: 'iOS sürümü App Store\'da açıldığı an siteden tüm kullanıcılara duyurulacaktır.' }
+      { icon: Compass, title: 'Anında Tam Ekran PWA', desc: 'Safari üzerinden ana ekrana ekleyerek tarayıcı çubukları olmadan hemen okuyabilirsin.' },
+      { icon: AlertCircle, title: 'App Store Hazırlığı', desc: 'Resmi iOS & iPadOS native uygulamamız test ve onay sürecindedir.' },
+      { icon: Sparkles, title: 'Özel iPad Panel Düzeni', desc: 'Geniş iPad ekranları için çift sayfa ve yüksek çözünürlüklü 4K AI desteği geliyor.' },
+      { icon: Bell, title: 'İlk Haberdar Ol', desc: 'App Store sürümü açıldığı gün site içi bildirim ve Discord üzerinden duyurulacak.' },
     ],
     faqs: [
       {
-        q: 'iOS uygulaması App Store\'a ne zaman gelecek?',
-        a: 'Apple geliştirici hesabımız ve test süreçlerimiz tamamlandığında Discord sunucumuzdan ve site içi bildirim merkezinden duyurulacaktır.'
+        q: 'iOS uygulaması App Store’a ne zaman gelecek?',
+        a: 'Test ve App Store inceleme süreçleri tamamlandığında doğrudan bu sayfadan ve bildirim merkezinden duyurulacaktır.',
       },
       {
-        q: 'Şimdilik iPhone\'da nasıl tam ekran okuyabilirim?',
-        a: 'Safari ile sitemize girip "Paylaş > Ana Ekrana Ekle" adımlarını uygulayarak tarayıcı çubuğu olmadan tam ekran deneyim yaşayabilirsin.'
-      }
-    ]
-  }
+        q: 'Şimdilik iPhone’da adres çubuğu olmadan nasıl okurum?',
+        a: 'Safari’de Paylaş → "Ana Ekrana Ekle" yaptığında MahoraPeak ana ekranına simge olarak eklenir ve tam ekran açılır.',
+      },
+    ],
+  },
 };
 
 export default function AppsPage() {
-  const [activePlatform, setActivePlatform] = useState('android');
-  const [openFaq, setOpenFaq] = useState(null);
+  const detectedPlatform = useMemo(() => detectUserPlatform(), []);
+  const [activePlatform, setActivePlatform] = useState(detectedPlatform);
+  const [openFaq, setOpenFaq] = useState(0);
+  const [copiedId, setCopiedId] = useState(null);
 
   const current = PLATFORM_DATA[activePlatform] || PLATFORM_DATA.android;
-  const Icon = current.icon;
   const isMaintenance = current.status === 'maintenance';
 
   useSEO({
-    title: 'MahoraPeak Uygulamaları - Android APK & Windows İndir',
-    description: 'MahoraPeak resmi Android APK ve Windows masaüstü uygulamalarını doğrudan indirin. Hızlı, reklamsız ve akıcı manga okuma deneyimi.',
-    url: 'https://mahorapeak.com.tr/indir'
+    title: 'Uygulamaları İndir — Android APK, Windows & iOS',
+    description: 'MahoraPeak resmi Android APK ve Windows masaüstü uygulamalarını doğrudan indir. 4K AI destekli, hızlı ve reklamsız manga okuma deneyimi.',
+    url: 'https://mahorapeak.com.tr/indir',
   });
 
+  const handleCopyUrl = useCallback(async (plat) => {
+    if (!plat?.downloadUrl || plat.status === 'maintenance') return;
+    try {
+      await navigator.clipboard.writeText(plat.downloadUrl);
+      setCopiedId(plat.id);
+      window.setTimeout(() => setCopiedId(null), 2200);
+    } catch {
+      // clipboard blocked fallback
+    }
+  }, []);
+
   return (
-    <div className="min-h-screen bg-[#070511] text-slate-100 relative overflow-hidden pt-28 pb-24 selection:bg-purple-500/30 selection:text-purple-200">
-      
-      {/* ── ARKA PLAN EFEKTLERİ ── */}
-      <div className="pointer-events-none absolute inset-0 -z-10">
-        <div className={`absolute top-1/4 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[700px] h-[500px] bg-gradient-to-tr ${current.glowColor} rounded-full blur-[140px] transition-all duration-700`} />
-        <div className="absolute top-2/3 right-10 w-[450px] h-[450px] bg-gradient-to-bl from-purple-600/10 via-indigo-600/5 to-transparent rounded-full blur-[130px]" />
-        <div 
-          className="absolute inset-0 opacity-[0.02]" 
-          style={{
-            backgroundImage: `linear-gradient(#fff 1px, transparent 1px), linear-gradient(to right, #fff 1px, transparent 1px)`,
-            backgroundSize: '48px 48px'
-          }} 
-        />
-      </div>
+    <main className="mpa-page" data-platform={current.id} id="apps-top">
+      <div className="mpa-blueprint" aria-hidden="true" />
+      <div className="mpa-ambient-glow" aria-hidden="true" />
 
-      <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 space-y-12">
+      {/* 1. FLAGSHIP HARDWARE LAUNCH HERO */}
+      <section className="mpa-hero" aria-label="MahoraPeak uygulamalarını indir">
+        <div className="mpa-shell">
+          <div className="mpa-hero-grid">
+            <div>
+              <div className="mpa-release-pill">
+                <span className="mpa-status-dot" />
+                <span>Resmi İstemciler • GitHub Doğrulamalı • Ücretsiz</span>
+              </div>
 
-        {/* ── 1. HERO BAŞLIK ── */}
-        <div className="text-center max-w-3xl mx-auto space-y-4">
-          <div className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-purple-500/10 border border-purple-500/30 text-purple-300 text-xs font-black uppercase tracking-wider">
-            <Sparkles size={14} className="text-purple-400" />
-            MahoraPeak Resmi İstemcileri
+              <h1 className="mpa-hero-title">
+                MahoraPeak <span className="mpa-title-accent">Her Cihazda Yanında.</span>
+              </h1>
+
+              <p className="mpa-hero-sub">{current.tagline}</p>
+
+              {/* Hardware Platform Switcher */}
+              <div className="mpa-switcher" role="tablist" aria-label="Platform seçimi">
+                {Object.values(PLATFORM_DATA).map((plat) => {
+                  const TabIcon = plat.icon;
+                  const isActive = activePlatform === plat.id;
+                  const isDetected = detectedPlatform === plat.id;
+                  return (
+                    <button
+                      key={plat.id}
+                      type="button"
+                      role="tab"
+                      aria-selected={isActive}
+                      className="mpa-tab"
+                      onClick={() => {
+                        setActivePlatform(plat.id);
+                        setOpenFaq(0);
+                      }}
+                    >
+                      <TabIcon size={16} />
+                      <span>{plat.shortName}</span>
+                      <span className="mpa-tab-ver">{plat.version}</span>
+                      {isDetected && <span className="mpa-detected-tag">• Önerilen</span>}
+                    </button>
+                  );
+                })}
+              </div>
+
+              {/* Active Download Card */}
+              <div className="mpa-cta-panel" key={current.id}>
+                <div className="mpa-cta-meta">
+                  <span className="mpa-badge-live">{current.statusBadge}</span>
+                  <span>{current.os}</span>
+                  <span>•</span>
+                  <strong>{current.size}</strong>
+                </div>
+
+                <div className="mpa-cta-row">
+                  {!isMaintenance ? (
+                    <>
+                      <a
+                        href={current.downloadUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="mpa-download-btn"
+                      >
+                        <Download size={18} />
+                        <span>{current.name} İndir ({current.version})</span>
+                      </a>
+                      <button
+                        type="button"
+                        className="mpa-copy-btn"
+                        onClick={() => handleCopyUrl(current)}
+                        aria-label="İndirme bağlantısını kopyala"
+                      >
+                        {copiedId === current.id ? <Check size={15} /> : <Copy size={15} />}
+                        <span>{copiedId === current.id ? 'Kopyalandı' : 'Linki Kopyala'}</span>
+                      </button>
+                    </>
+                  ) : (
+                    <Link to="/kutuphane" className="mpa-download-btn">
+                      <Compass size={18} />
+                      <span>Safari ile Hemen Oku</span>
+                    </Link>
+                  )}
+                </div>
+
+                <div className="mpa-file-strip">
+                  {!isMaintenance ? (
+                    <span>Dosya: <code>{current.fileName}</code></span>
+                  ) : (
+                    <span>iOS: <code>Safari → Paylaş → Ana Ekrana Ekle</code></span>
+                  )}
+                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
+                    <ShieldCheck size={13} style={{ color: 'var(--mpa-accent-bright)' }} />
+                    Resmi Sürüm
+                  </span>
+                </div>
+              </div>
+            </div>
+
+            {/* Right Column: Live 3D Hardware Showcase */}
+            <div className="mpa-stage" aria-hidden="true">
+              <div className="mpa-stage-halo" />
+
+              {current.id === 'windows' ? (
+                <div className="mpa-desktop" key="win-device">
+                  <div className="mpa-win-bar">
+                    <span>MahoraPeak Desktop {current.version}</span>
+                    <div className="mpa-win-controls">
+                      <span /><span /><span />
+                    </div>
+                  </div>
+                  <div className="mpa-win-viewport">
+                    <img src="/welcome/one-piece-960.webp" alt="" width="480" height="270" decoding="async" />
+                    <div className="mpa-win-overlay">
+                      <span className="mpa-screen-tag">4K AI Masaüstü Okuyucu</span>
+                      <div>
+                        <strong style={{ display: 'block', fontSize: 22, color: '#fff', fontWeight: 900 }}>One Piece</strong>
+                        <span style={{ display: 'block', fontSize: 12, color: '#cbd5e1', marginTop: 4 }}>
+                          Tam ekran okuma • Anlık bulut senkronizasyonu
+                        </span>
+                      </div>
+                      <div className="mpa-win-keys">
+                        <kbd>←</kbd><kbd>→</kbd><kbd>F11</kbd>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              ) : (
+                <div className="mpa-phone" key={current.id}>
+                  <div className="mpa-phone-screen">
+                    <div className="mpa-phone-notch" />
+                    <div className="mpa-screen-hero">
+                      <img
+                        src={current.id === 'android' ? '/welcome/solo-leveling-banner.webp' : '/welcome/jujutsu-kaisen-960.webp'}
+                        alt=""
+                        width="320"
+                        height="200"
+                        fetchPriority="high"
+                        decoding="async"
+                      />
+                      <div className="mpa-screen-hero-grad">
+                        <span className="mpa-screen-tag">
+                          {current.id === 'android' ? 'AMOLED • 4K AI' : 'Safari PWA • Tam Ekran'}
+                        </span>
+                        <strong>{current.id === 'android' ? 'Solo Leveling' : 'Jujutsu Kaisen'}</strong>
+                        <span>{current.id === 'android' ? 'Kaldığın yerden devam et • Böl. 179' : 'Çentiksiz tam ekran okuma'}</span>
+                      </div>
+                    </div>
+                    <div className="mpa-screen-body">
+                      <div className="mpa-screen-row">
+                        <div className="mpa-mini-thumb">
+                          <img src="/welcome/one-piece-960.webp" alt="" width="160" height="90" loading="lazy" decoding="async" />
+                        </div>
+                        <div className="mpa-mini-thumb">
+                          <img src="/welcome/coffee-thief-banner.webp" alt="" width="160" height="90" loading="lazy" decoding="async" />
+                        </div>
+                      </div>
+                      <div className="mpa-screen-cta">
+                        {current.id === 'android' ? 'Okumaya Devam Et' : 'Ana Ekrana Eklendi ✓'}
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              <div className="mpa-float-chip mpa-float-chip--top">
+                <Zap size={15} />
+                <span>{current.heroStat} • {current.heroStatLabel}</span>
+              </div>
+              <div className="mpa-float-chip mpa-float-chip--bot">
+                <ShieldCheck size={15} />
+                <span>0 Reklam • Bulut Eşitleme</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <div className="mpa-shell">
+        {/* 2. APPLE-STYLE BENTO FEATURE MATRIX */}
+        <ViewportWindow estimatedHeight={460}>
+          <section className="mpa-section" aria-label="Öne çıkan uygulama özellikleri">
+          <div className="mpa-sec-head">
+            <div>
+              <span className="mpa-sec-kicker"><Sparkles size={13} /> {current.title} Özellikleri</span>
+              <h2 className="mpa-sec-title">Sadece bir tarayıcı değil, saf okuma motoru.</h2>
+            </div>
           </div>
 
-          <h1 className="text-3xl sm:text-6xl font-black text-white tracking-tight uppercase">
-            Manga Keyfini <span className="text-transparent bg-clip-text bg-gradient-to-r from-purple-400 via-pink-400 to-indigo-400">Cihazına Taşı</span>
-          </h1>
+          <div className="mpa-bento">
+            <article className="mpa-bento-card mpa-bento-card--wide">
+              <div>
+                <div className="mpa-bento-icon">
+                  {current.id === 'windows' ? <Keyboard size={20} /> : current.id === 'ios' ? <Compass size={20} /> : <Bell size={20} />}
+                </div>
+                <h3>{current.features[1].title}</h3>
+                <p>{current.features[1].desc}</p>
+              </div>
+              {current.id === 'windows' ? (
+                <div className="mpa-push-demo">
+                  <div className="mpa-push-dot"><Keyboard size={16} /></div>
+                  <div style={{ flex: 1 }}>
+                    <strong>Anlık Klavye Kontrolü</strong>
+                    <div className="mpa-win-keys" style={{ marginTop: 6, flexWrap: 'wrap' }}>
+                      <kbd>← Önceki</kbd>
+                      <kbd>→ Sonraki</kbd>
+                      <kbd>F11 Tam Ekran</kbd>
+                    </div>
+                  </div>
+                </div>
+              ) : current.id === 'ios' ? (
+                <div className="mpa-push-demo">
+                  <div className="mpa-push-dot"><Compass size={16} /></div>
+                  <div>
+                    <strong>Safari Tam Ekran Modu</strong>
+                    <span>Paylaş → Ana Ekrana Ekle ile adres çubuğu olmadan oku</span>
+                  </div>
+                </div>
+              ) : (
+                <div className="mpa-push-demo">
+                  <div className="mpa-push-dot"><Sparkles size={16} /></div>
+                  <div>
+                    <strong>Yeni Bölüm Yayında!</strong>
+                    <span>Takip ettiğin seride yeni bölüm 4K AI kalitesiyle açıldı • Şimdi</span>
+                  </div>
+                </div>
+              )}
+            </article>
 
-          <p className="text-sm sm:text-base text-slate-400 leading-relaxed">
-            Tarayıcı sekmelerine bağımlı kalmadan; akıllı telefonunda veya bilgisayarında yüksek performansla manga ve webtoon oku.
-          </p>
-        </div>
+            <article className="mpa-bento-card mpa-bento-card--tall">
+              <div>
+                <div className="mpa-bento-icon"><Zap size={20} /></div>
+                <h3>{current.features[0].title}</h3>
+                <p>{current.features[0].desc}</p>
+              </div>
+              <div className="mpa-big-stat">
+                0 REKLAM
+                <small>{current.size} • Saf Performans</small>
+              </div>
+            </article>
 
-        {/* ── 2. PLATFORM SEÇİCİ SEKMELER (TABS) ── */}
-        <div className="flex justify-center">
-          <div className="p-1.5 rounded-2xl bg-[#0c081a] border border-white/10 flex flex-wrap justify-center gap-2 shadow-2xl backdrop-blur-xl">
-            {[
-              { id: 'android', label: 'Android APK', icon: Smartphone, tag: 'v1.2.1' },
-              { id: 'windows', label: 'Windows (PC)', icon: Monitor, tag: 'v1.5.6' },
-              { id: 'ios', label: 'iOS / iPadOS', icon: Laptop, tag: 'Bakımda' }
-            ].map(tab => {
-              const TabIcon = tab.icon;
-              const isActive = activePlatform === tab.id;
+            <article className="mpa-bento-card mpa-bento-card--half">
+              <div>
+                <div className="mpa-bento-icon"><Moon size={20} /></div>
+                <h3>{current.features[2].title}</h3>
+                <p>{current.features[2].desc}</p>
+              </div>
+            </article>
 
+            <article className="mpa-bento-card mpa-bento-card--half">
+              <div>
+                <div className="mpa-bento-icon"><Layers size={20} /></div>
+                <h3>Anlık Bulut Senkronizasyonu</h3>
+                <p>Okuduğun bölüm, XP seviyen, kozmetiklerin ve favori listen tüm cihazlarında otomatik eşitlenir.</p>
+              </div>
+              <div className="mpa-sync-strip">
+                <span className="mpa-sync-node"><Globe size={13} /> Web</span>
+                <span className="mpa-sync-node"><Smartphone size={13} /> Android</span>
+                <span className="mpa-sync-node"><Monitor size={13} /> Windows</span>
+              </div>
+            </article>
+          </div>
+        </section>
+        </ViewportWindow>
+
+        {/* 3. ALL PLATFORMS SIDE-BY-SIDE QUICK DOWNLOADS */}
+        <ViewportWindow estimatedHeight={340}>
+          <section className="mpa-section" aria-label="Tüm platform indirmeleri">
+          <div className="mpa-sec-head">
+            <div>
+              <span className="mpa-sec-kicker"><Download size={13} /> Tüm Sürümler</span>
+              <h2 className="mpa-sec-title">Diğer cihazlarına da tek tıkla kur.</h2>
+            </div>
+          </div>
+
+          <div className="mpa-matrix">
+            {Object.values(PLATFORM_DATA).map((plat) => {
+              const PIcon = plat.icon;
               return (
-                <button
-                  key={tab.id}
-                  onClick={() => {
-                    setActivePlatform(tab.id);
-                    setOpenFaq(null);
-                  }}
-                  className={`relative flex items-center gap-2.5 px-5 sm:px-7 py-3 rounded-xl text-xs sm:text-sm font-black uppercase tracking-wider transition-all ${
-                    isActive
-                      ? 'text-white shadow-lg'
-                      : 'text-slate-400 hover:text-white hover:bg-white/5'
-                  }`}
-                >
-                  {isActive && (
-                    <motion.div
-                      layoutId="active-platform-pill"
-                      className="absolute inset-0 rounded-xl bg-gradient-to-r from-purple-600 via-indigo-600 to-purple-700 shadow-[0_0_20px_rgba(168,85,247,0.5)]"
-                      transition={{ type: 'spring', stiffness: 400, damping: 30 }}
-                    />
+                <article key={plat.id} className="mpa-plat-card" data-active={activePlatform === plat.id}>
+                  <div>
+                    <div className="mpa-plat-head" style={{ marginBottom: 14 }}>
+                      <div className="mpa-plat-title">
+                        <PIcon size={20} style={{ color: 'var(--mpa-accent-bright)' }} />
+                        <h3>{plat.name}</h3>
+                      </div>
+                      <span className="mpa-tab-ver">{plat.version}</span>
+                    </div>
+                    <ul className="mpa-plat-specs">
+                      <li><CheckCircle2 size={14} /> {plat.os}</li>
+                      <li><CheckCircle2 size={14} /> Boyut: {plat.size}</li>
+                      <li><CheckCircle2 size={14} /> {plat.statusBadge}</li>
+                    </ul>
+                  </div>
+
+                  {plat.status === 'active' ? (
+                    <a
+                      href={plat.downloadUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="mpa-plat-action"
+                    >
+                      <Download size={14} /> Doğrudan İndir
+                    </a>
+                  ) : (
+                    <button
+                      type="button"
+                      className="mpa-plat-action"
+                      onClick={() => {
+                        setActivePlatform('ios');
+                        window.scrollTo({ top: 0, behavior: 'smooth' });
+                      }}
+                    >
+                      <ArrowRight size={14} /> Safari Kurulumunu Gör
+                    </button>
                   )}
-                  <TabIcon size={18} className={`relative z-10 ${isActive ? 'text-white' : 'text-slate-400'}`} />
-                  <span className="relative z-10">{tab.label}</span>
-                  <span className={`relative z-10 text-[10px] px-2 py-0.5 rounded-md font-bold uppercase ${
-                    isActive ? 'bg-white/20 text-white' : 'bg-white/5 text-slate-500'
-                  }`}>
-                    {tab.tag}
-                  </span>
-                </button>
+                </article>
               );
             })}
           </div>
-        </div>
+        </section>
+        </ViewportWindow>
 
-        {/* ── 3. AKTİF PLATFORM ANA KARTI ── */}
-        <AnimatePresence mode="wait">
-          <motion.div
-            key={current.id}
-            initial={{ opacity: 0, y: 20 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: -20 }}
-            transition={{ duration: 0.25 }}
-            className="rounded-3xl bg-[#0c081a]/95 border border-purple-500/25 p-6 sm:p-10 backdrop-blur-2xl shadow-2xl relative overflow-hidden"
-          >
-            {/* Arka plan ışıması */}
-            <div className={`absolute top-0 right-0 w-96 h-96 bg-gradient-to-bl ${current.glowColor} rounded-full blur-3xl pointer-events-none`} />
-
-            <div className="relative z-10 grid lg:grid-cols-12 gap-8 items-center">
-              
-              {/* Sol: Platform Bilgileri & İndirme Butonu */}
-              <div className="lg:col-span-7 space-y-6">
-                
-                {/* Rozet ve Başlık */}
-                <div className="space-y-3">
-                  <div className="flex items-center gap-3 flex-wrap">
-                    <span className={`px-3 py-1 rounded-full text-xs font-black uppercase tracking-wider border ${current.badgeColor}`}>
-                      {current.statusBadge}
-                    </span>
-                    <span className="text-xs text-slate-400 font-bold">
-                      {current.os} • {current.size}
-                    </span>
-                  </div>
-
-                  <h2 className="text-2xl sm:text-4xl font-black text-white tracking-tight uppercase">
-                    {current.title}
-                  </h2>
-
-                  <p className="text-sm text-slate-300 leading-relaxed max-w-xl">
-                    {current.tagline}
-                  </p>
-                </div>
-
-                {/* Hızlı Bilgi Maddeleri */}
-                <div className="grid sm:grid-cols-2 gap-3 pt-2">
-                  {current.features.slice(0, 4).map((f, i) => {
-                    const FeatIcon = f.icon;
-                    return (
-                      <div key={i} className="flex items-start gap-2.5 p-3 rounded-xl bg-white/5 border border-white/5">
-                        <FeatIcon size={16} className={`${current.iconColor} shrink-0 mt-0.5`} />
-                        <div className="min-w-0">
-                          <p className="text-xs font-black text-white">{f.title}</p>
-                          <p className="text-[11px] text-slate-400 mt-0.5 leading-snug">{f.desc}</p>
-                        </div>
-                      </div>
-                    );
-                  })}
-                </div>
-
-                {/* İndirme Aksiyon Butonu */}
-                <div className="pt-4 flex flex-col sm:flex-row items-stretch sm:items-center gap-4">
-                  {!isMaintenance ? (
-                    <a
-                      href={current.downloadUrl}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className={`px-8 py-4 rounded-2xl font-black text-xs sm:text-sm uppercase tracking-wider flex items-center justify-center gap-2.5 transition-all active:scale-95 ${current.btnGradient}`}
-                    >
-                      <Download size={18} />
-                      <span>{current.name} Doğrudan İndir</span>
-                    </a>
-                  ) : (
-                    <Link
-                      to="/"
-                      className={`px-8 py-4 rounded-2xl font-black text-xs sm:text-sm uppercase tracking-wider flex items-center justify-center gap-2.5 transition-all active:scale-95 ${current.btnGradient}`}
-                    >
-                      <Compass size={18} />
-                      <span>Web Sürümünden Oku</span>
-                    </Link>
-                  )}
-
-                  {!isMaintenance && (
-                    <span className="text-xs text-slate-400 font-mono text-center sm:text-left">
-                      Dosya: <strong className="text-slate-200">{current.fileName}</strong>
-                    </span>
-                  )}
-                </div>
-
-              </div>
-
-              {/* Sağ: QR Kod veya Masaüstü Rozet Alanı */}
-              <div className="lg:col-span-5 flex flex-col items-center justify-center">
-                {current.id === 'android' ? (
-                  <div className="p-6 rounded-3xl bg-black/40 border border-white/10 flex flex-col items-center text-center space-y-4 max-w-xs shadow-xl">
-                    <div className="flex items-center gap-2 text-xs font-black text-purple-300 uppercase tracking-wider">
-                      <QrCode size={16} className="text-purple-400" />
-                      Telefona Doğrudan İndir
-                    </div>
-                    
-                    <MahoraQRCode size={150} />
-
-                    <p className="text-xs text-slate-400 leading-relaxed">
-                      Telefonunun kamerasıyla QR kodu okut, <strong className="text-white">APK doğrudan telefonuna insin!</strong>
-                    </p>
-                  </div>
-                ) : current.id === 'windows' ? (
-                  <div className="p-6 rounded-3xl bg-black/40 border border-white/10 flex flex-col items-center text-center space-y-4 max-w-xs shadow-xl">
-                    <div className="w-16 h-16 rounded-2xl bg-blue-500/10 border border-blue-500/20 text-blue-400 flex items-center justify-center shadow-lg">
-                      <Monitor size={32} />
-                    </div>
-
-                    <h3 className="text-base font-black text-white">Masaüstü İstemcisi</h3>
-
-                    <p className="text-xs text-slate-400 leading-relaxed">
-                      Windows 10 ve 11 ile tam uyumlu 64-bit bağımsız kurulum. Web tarayıcısı gerektirmez.
-                    </p>
-
-                    <div className="w-full pt-3 border-t border-white/5 flex items-center justify-center gap-2 text-[11px] font-bold text-blue-300">
-                      <Keyboard size={14} />
-                      <span>Yön tuşlarıyla sayfa çevirme</span>
-                    </div>
-                  </div>
-                ) : (
-                  <div className="p-6 rounded-3xl bg-black/40 border border-amber-500/20 flex flex-col items-center text-center space-y-4 max-w-xs shadow-xl">
-                    <div className="w-16 h-16 rounded-2xl bg-amber-500/10 border border-amber-500/20 text-amber-400 flex items-center justify-center shadow-lg">
-                      <AlertCircle size={32} />
-                    </div>
-
-                    <h3 className="text-base font-black text-white">Geliştirme Aşamasında</h3>
-
-                    <p className="text-xs text-slate-400 leading-relaxed">
-                      iOS uygulamamız App Store inceleme sürecindedir. Yayınlandığında buradan doğrudan indirebileceksiniz.
-                    </p>
-
-                    <span className="text-[11px] font-bold text-amber-400 bg-amber-500/10 px-3 py-1 rounded-full border border-amber-500/20">
-                      Çok Yakında
-                    </span>
-                  </div>
-                )}
-              </div>
-
+        {/* 4. 3-STEP CONNECTED INSTALLATION TIMELINE */}
+        <ViewportWindow estimatedHeight={280}>
+          <section className="mpa-section" aria-label="Kurulum adımları">
+          <div className="mpa-sec-head">
+            <div>
+              <span className="mpa-sec-kicker"><CheckCircle2 size={13} /> Hızlı Kurulum</span>
+              <h2 className="mpa-sec-title">{current.name} için 3 kolay adım.</h2>
             </div>
-          </motion.div>
-        </AnimatePresence>
-
-        {/* ── 4. ADIM ADIM KURULUM REHBERİ (NASIL KURULUR) ── */}
-        <div className="space-y-6">
-          <div className="text-center">
-            <h3 className="text-xl sm:text-2xl font-black text-white uppercase tracking-tight">
-              Nasıl Kurulur?
-            </h3>
-            <p className="text-xs text-slate-400 mt-1">
-              {current.name} için 3 kolay adımda kurulum rehberi.
-            </p>
           </div>
 
-          <div className="grid md:grid-cols-3 gap-6">
-            {current.steps.map((st, i) => (
-              <div 
-                key={i}
-                className="relative rounded-2xl bg-[#0c081a]/80 border border-white/5 p-6 space-y-3 hover:border-purple-500/30 transition-all group"
-              >
-                <div className="flex items-center justify-between">
-                  <span className="text-2xl font-black text-purple-400/40 group-hover:text-purple-400 transition-colors font-mono">
-                    {st.num}
-                  </span>
-                  <CheckCircle2 size={18} className="text-emerald-400/60" />
-                </div>
-
-                <h4 className="text-sm font-black text-white uppercase tracking-tight">
-                  {st.title}
-                </h4>
-
-                <p className="text-xs text-slate-400 leading-relaxed">
-                  {st.desc}
-                </p>
+          <div className="mpa-steps-grid">
+            {current.steps.map((st) => (
+              <div key={st.num} className="mpa-step-card">
+                <div className="mpa-step-num">{st.num}</div>
+                <h4>{st.title}</h4>
+                <p>{st.desc}</p>
               </div>
             ))}
           </div>
-        </div>
+        </section>
+        </ViewportWindow>
 
-        {/* ── 5. PLATFORMA ÖZEL SSS (AKORDEON) ── */}
-        <div className="max-w-3xl mx-auto space-y-6">
-          <div className="text-center">
-            <h3 className="text-xl sm:text-2xl font-black text-white uppercase tracking-tight">
-              Sıkça Sorulan Sorular
-            </h3>
-            <p className="text-xs text-slate-400 mt-1">
-              {current.name} hakkında merak edilenler.
-            </p>
+        {/* 5. PLATFORM FAQ ACCORDION */}
+        <ViewportWindow estimatedHeight={360}>
+          <section className="mpa-section" aria-label="Sıkça sorulan sorular">
+          <div className="mpa-sec-head">
+            <div>
+              <span className="mpa-sec-kicker"><ShieldCheck size={13} /> Yardım & Güvenlik</span>
+              <h2 className="mpa-sec-title">Sıkça sorulan sorular</h2>
+              <p className="mpa-sec-sub">{current.name} kurulumu ve güvenliği hakkında merak edilenler.</p>
+            </div>
           </div>
 
-          <div className="space-y-3">
+          <div className="mpa-faq-list">
             {current.faqs.map((faq, idx) => {
               const isOpen = openFaq === idx;
-
               return (
-                <div
-                  key={idx}
-                  className="rounded-2xl bg-[#0c081a]/80 border border-white/5 overflow-hidden transition-all"
-                >
+                <div key={faq.q} className="mpa-faq-item" data-open={isOpen}>
                   <button
                     type="button"
+                    className="mpa-faq-btn"
+                    aria-expanded={isOpen}
                     onClick={() => setOpenFaq(isOpen ? null : idx)}
-                    className="w-full p-4 sm:p-5 text-left flex items-center justify-between gap-4 text-sm font-black text-white hover:text-purple-300 transition-colors"
                   >
                     <span>{faq.q}</span>
-                    <ChevronDown
-                      size={16}
-                      className={`text-slate-400 shrink-0 transition-transform duration-200 ${isOpen ? 'rotate-180 text-purple-400' : ''}`}
-                    />
+                    <ChevronDown size={17} />
                   </button>
-
-                  <AnimatePresence>
-                    {isOpen && (
-                      <motion.div
-                        initial={{ height: 0, opacity: 0 }}
-                        animate={{ height: 'auto', opacity: 1 }}
-                        exit={{ height: 0, opacity: 0 }}
-                        transition={{ duration: 0.2 }}
-                      >
-                        <div className="px-4 sm:px-5 pb-5 text-xs text-slate-400 leading-relaxed border-t border-white/5 pt-3">
-                          {faq.a}
-                        </div>
-                      </motion.div>
-                    )}
-                  </AnimatePresence>
+                  {isOpen && <div className="mpa-faq-ans">{faq.a}</div>}
                 </div>
               );
             })}
           </div>
-        </div>
+        </section>
+        </ViewportWindow>
 
+        {/* 6. BOTTOM OFFICIAL TRUST CALLOUT */}
+        <aside className="mpa-trust-bar">
+          <div className="mpa-trust-left">
+            <div className="mpa-bento-icon" style={{ marginBottom: 0 }}>
+              <ShieldCheck size={20} />
+            </div>
+            <div>
+              <strong>Resmi MahoraPeak GitHub Releases Dağıtımı</strong>
+              <p>Tüm Android APK ve Windows sürümleri doğrudan resmi depomuzdan, reklam ve izleyici olmadan sunulur.</p>
+            </div>
+          </div>
+          <Link to="/kutuphane" className="mpa-plat-action">
+            Web’de Okumaya Devam Et <ArrowRight size={14} />
+          </Link>
+        </aside>
       </div>
-    </div>
+    </main>
   );
 }

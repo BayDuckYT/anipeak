@@ -1,16 +1,17 @@
-import { useState, useMemo, useCallback, useEffect, useRef } from 'react';
+import './aura-market.css';
+import { useState, useMemo, useCallback, useEffect, useRef, memo } from 'react';
 import { createPortal } from 'react-dom';
-import { motion, AnimatePresence } from 'framer-motion';
+import { useNavigate } from 'react-router-dom';
 import {
   Sparkles, ShoppingCart, Check, X, AlertCircle,
-  Search, Filter, Zap, ShieldCheck, Crown,
-  ChevronRight, Star, Package, ArrowRight, Lock, Gem
+  Search, Zap, Crown, Eye, RotateCcw, Play
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext.jsx';
+import { usePerformance } from '../context/PerformanceContext.jsx';
 import { useSEO } from '../hooks/useSEO';
-import { useNavigate } from 'react-router-dom';
 import effectsData from '../data/effects.json';
 import nameplatesData from '../data/nameplates.json';
+import marketThumbs from '../data/marketThumbs.json';
 import {
   buildMarketItems,
   RARITY_CONFIG,
@@ -18,442 +19,672 @@ import {
   RARITY_FILTERS,
   canUseEffect,
 } from '../data/marketData.js';
-import AnimeAvatar from '../components/AnimeAvatar.jsx';
-import { getOptimizedImage } from '../utils/imageOpt.js';
-import { StaticImageFallback } from '../components/StaticImageFallback.jsx';
-import './aura-market.css';
+import { getNameFontStyle } from '../data/nameFonts.js';
+import ViewportWindow from '../components/ViewportWindow.jsx';
+import { getOptimizedImage, handleImageError } from '../utils/imageOpt.js';
 
-// ── Fiyat formatı ──────────────────────────────────────────────
+const RARITY_STYLES = {
+  common: {
+    accent: 'rgba(52, 211, 153, 0.45)',
+    bg: 'rgba(16, 185, 129, 0.14)',
+    text: '#6ee7b7',
+    glow: 'rgba(16, 185, 129, 0.18)',
+    grad: 'linear-gradient(120deg, #10b981, #059669)',
+  },
+  uncommon: {
+    accent: 'rgba(56, 189, 248, 0.45)',
+    bg: 'rgba(14, 165, 233, 0.14)',
+    text: '#7dd3fc',
+    glow: 'rgba(14, 165, 233, 0.18)',
+    grad: 'linear-gradient(120deg, #0284c7, #06b6d4)',
+  },
+  rare: {
+    accent: 'rgba(192, 132, 252, 0.5)',
+    bg: 'rgba(168, 85, 247, 0.16)',
+    text: '#d8b4fe',
+    glow: 'rgba(168, 85, 247, 0.22)',
+    grad: 'linear-gradient(120deg, #9333ea, #7c3aed)',
+  },
+  legendary: {
+    accent: 'rgba(251, 191, 36, 0.52)',
+    bg: 'rgba(245, 158, 11, 0.16)',
+    text: '#fcd34d',
+    glow: 'rgba(245, 158, 11, 0.22)',
+    grad: 'linear-gradient(120deg, #f59e0b, #ea580c)',
+  },
+  mythic: {
+    accent: 'rgba(251, 113, 133, 0.56)',
+    bg: 'rgba(244, 63, 94, 0.18)',
+    text: '#fda4af',
+    glow: 'rgba(244, 63, 94, 0.25)',
+    grad: 'linear-gradient(120deg, #e11d48, #be123c)',
+  },
+};
+
+const CATEGORY_LABELS = {
+  profile_effects: 'Profil Efekti',
+  decorations: 'Avatar Çerçevesi',
+  nameplates: 'İsim Plakası',
+  name_effects: 'İsim Efekti',
+  name_fonts: 'Özel Yazı Tipi',
+  flags: 'Bayrak Rozeti',
+};
+
+const RARITY_ORDER = { mythic: 0, legendary: 1, rare: 2, uncommon: 3, common: 4 };
+const CHUNK_SIZE = 12;
+
 function formatPrice(price) {
-  if (price >= 1000000) return (price / 1000000).toFixed(1).replace('.0', '') + 'M';
-  if (price >= 1000) return (price / 1000).toFixed(0) + 'K';
-  return price.toLocaleString('tr-TR');
+  if (price >= 1000000) return `${(price / 1000000).toFixed(1).replace('.0', '')}M`;
+  if (price >= 1000) return `${Math.round(price / 1000)}K`;
+  return Number(price || 0).toLocaleString('tr-TR');
 }
 
-// ── Nadirlik Badge ─────────────────────────────────────────────
-function RarityBadge({ rarity, size = 'sm' }) {
-  const config = RARITY_CONFIG[rarity];
-  if (!config) return null;
-  const isSmall = size === 'sm';
+function getThumbSrc(item) {
+  return marketThumbs[item.id] || item.url;
+}
+
+// ── EXACT-FIT COSMETIC PREVIEW RENDERER (Used in Card + Modal) ──
+function CosmeticStageVisual({ item, liveAnimate, avatarSrc, displayName, fullPortrait = false }) {
+  const thumbSrc = getThumbSrc(item);
+  const effectiveSrc = liveAnimate ? item.url : thumbSrc;
+  const videoRef = useRef(null);
+
+  useEffect(() => {
+    if (item.category !== 'nameplates') return;
+    const vid = videoRef.current;
+    if (!vid) return;
+    if (liveAnimate) {
+      vid.play().catch(() => {});
+    } else {
+      vid.pause();
+    }
+  }, [item.category, liveAnimate]);
+
+  if (item.category === 'profile_effects') {
+    return (
+      <div className={`mpm-fit-profile ${fullPortrait ? 'mpm-fit-profile--full' : ''}`}>
+        <div className="mpm-fit-profile-card">
+          <div className="mpm-fit-profile-mock" aria-hidden="true">
+            <div className="mpm-fit-profile-mock-av">
+              <img src={avatarSrc} alt="" width="34" height="34" loading="lazy" decoding="async" onError={handleImageError} />
+            </div>
+            <span className="mpm-fit-profile-mock-bar" />
+          </div>
+          <img
+            src={effectiveSrc}
+            alt={item.label}
+            width="240"
+            height="420"
+            loading="lazy"
+            decoding="async"
+            onError={handleImageError}
+            className="mpm-fit-profile-img"
+          />
+        </div>
+        {!liveAnimate && <span className="mpm-play-hint">CANLI</span>}
+      </div>
+    );
+  }
+
+  if (item.category === 'nameplates') {
+    const posterThumb = marketThumbs[item.id] || null;
+    return (
+      <div className="mpm-fit-nameplate-wrap">
+        <div className="mpm-fit-nameplate-pill">
+          {posterThumb && (
+            <img
+              src={posterThumb}
+              alt=""
+              width="448"
+              height="84"
+              loading="lazy"
+              decoding="async"
+              className="mpm-fit-nameplate-poster"
+            />
+          )}
+          {liveAnimate && (
+            <video
+              ref={videoRef}
+              src={item.url}
+              poster={posterThumb || undefined}
+              className="mpm-fit-nameplate-vid"
+              autoPlay
+              muted
+              loop
+              playsInline
+              preload="metadata"
+            />
+          )}
+          <div className="mpm-fit-nameplate-scrim" aria-hidden="true" />
+          <div className="mpm-fit-nameplate-av">
+            <img src={avatarSrc} alt="" width="30" height="30" loading="lazy" decoding="async" onError={handleImageError} />
+          </div>
+          <span className="mpm-fit-nameplate-user">{displayName}</span>
+        </div>
+        {!liveAnimate && (
+          <span className="mpm-play-hint" style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+            <Play size={9} fill="currentColor" /> Video
+          </span>
+        )}
+      </div>
+    );
+  }
+
+  if (item.category === 'name_fonts') {
+    const fontStyle = getNameFontStyle({ name_font: item.id });
+    return (
+      <div className="mpm-fit-font">
+        <span
+          className={`mpm-fit-font-name ${fontStyle.className || item.effectClass || ''}`}
+          style={{ ...fontStyle.style, fontFamily: item.fontFamily, letterSpacing: item.letterSpacing }}
+        >
+          {displayName}
+        </span>
+        <span
+          className={`mpm-fit-font-quote ${item.commentEffectClass || ''}`}
+          style={{ fontFamily: item.commentFontFamily || item.fontFamily }}
+        >
+          “4K AI sahneler şahane!”
+        </span>
+        {item.eliteLabel && (
+          <span className="mpm-rarity-chip" style={{ marginTop: 2, borderColor: 'rgba(244,214,113,0.4)', color: '#f4d671' }}>
+            <Crown size={9} /> {item.eliteLabel}
+          </span>
+        )}
+      </div>
+    );
+  }
+
+  if (item.category === 'name_effects') {
+    return (
+      <div className="mpm-fit-namefx">
+        <span
+          className="mpm-fit-namefx-sample name-effect-text"
+          style={{ backgroundImage: `url("${item.url}")` }}
+        >
+          {displayName.toUpperCase()}
+        </span>
+        <span className="mpm-fit-namefx-sub">Hareketli İsim Dokusu</span>
+      </div>
+    );
+  }
+
+  if (item.category === 'flags') {
+    return (
+      <div className="mpm-fit-flag">
+        <img
+          src={item.url}
+          alt={item.label}
+          width="64"
+          height="64"
+          loading="lazy"
+          decoding="async"
+          onError={handleImageError}
+        />
+      </div>
+    );
+  }
+
+  // Default: Avatar Decorations (288x288 concentric ring centered over real avatar)
   return (
-    <div className={`inline-flex items-center gap-1 px-${isSmall ? '2' : '3'} py-${isSmall ? '0.5' : '1'} rounded-full ${config.bg} ${config.border} border`}>
-      <span className={`text-[${isSmall ? '8px' : '9px'}] font-black uppercase tracking-widest ${config.text}`}>
-        {config.icon} {config.label}
-      </span>
+    <div className="mpm-fit-avatar">
+      <div className="mpm-fit-avatar-base">
+        <img src={avatarSrc} alt="" width="96" height="96" loading="lazy" decoding="async" onError={handleImageError} />
+      </div>
+      <img
+        src={effectiveSrc}
+        alt={item.label}
+        width="118"
+        height="118"
+        loading="lazy"
+        decoding="async"
+        onError={handleImageError}
+        className="mpm-fit-avatar-ring"
+      />
     </div>
   );
 }
 
-// ── Efekt Kartı ────────────────────────────────────────────────
-function EffectCard({ item, isOwned, onBuy, user }) {
-  const videoRef = useRef(null);
-  const previewRef = useRef(null);
-  const [isHovered, setIsHovered] = useState(false);
-  const [isInView, setIsInView] = useState(false);
-  const config = item.rarityConfig;
-  const isNameplate = item.category === 'nameplates';
-  const isNameEffect = item.category === 'name_effects';
-  const isProfileEffect = item.category === 'profile_effects';
-  const isFlag = item.category === 'flags';
-  const shouldLoadNameplate = isNameplate && (isInView || isHovered);
-
-  useEffect(() => {
-    if (!isNameplate) return undefined;
-    const node = previewRef.current;
-    if (!node) return undefined;
-    if (typeof IntersectionObserver === 'undefined') {
-      setIsInView(true);
-      return undefined;
-    }
-    const observer = new IntersectionObserver(([entry]) => setIsInView(entry.isIntersecting), { rootMargin: '140px 0px' });
-    observer.observe(node);
-    return () => observer.disconnect();
-  }, [isNameplate]);
-
-  useEffect(() => {
-    if (!isNameplate) return;
-    const video = videoRef.current;
-    if (!video) return;
-    if (shouldLoadNameplate) video.play().catch(() => {});
-    else video.pause();
-  }, [isNameplate, shouldLoadNameplate, item.url]);
+// ── INDIVIDUAL MARKET CARD ──
+const EffectCard = memo(function EffectCard({
+  item, isOwned, isTrying, onTry, onBuy, avatarSrc, displayName, layoutMode = 'default', lowPerf = false,
+}) {
+  const [hovered, setHovered] = useState(false);
+  const rStyle = RARITY_STYLES[item.rarity] || RARITY_STYLES.common;
+  const rConf = RARITY_CONFIG[item.rarity] || RARITY_CONFIG.common;
+  const stageClass =
+    layoutMode === 'portrait'
+      ? 'mpm-stage mpm-stage--portrait'
+      : layoutMode === 'wide'
+        ? 'mpm-stage mpm-stage--nameplate'
+        : 'mpm-stage';
 
   return (
-    <motion.div
-      initial={{ opacity: 0, y: 20 }}
-      animate={{ opacity: 1, y: 0 }}
-      whileHover={{ y: -4, scale: 1.02 }}
-      transition={{ duration: 0.3 }}
-      className={`group relative rounded-[1.5rem] overflow-hidden bg-[#0c0a18] border transition-all duration-300 cursor-pointer ${
-        isOwned
-          ? 'border-emerald-500/40 shadow-[0_0_25px_rgba(16,185,129,0.15)]'
-          : 'border-white/5 hover:border-white/20'
-      }`}
-      style={!isOwned ? { '--tw-shadow-color': config.glow, boxShadow: 'var(--tw-ring-offset-shadow, 0 0 #0000), var(--tw-ring-shadow, 0 0 #0000), var(--tw-shadow, 0 0 30px var(--tw-shadow-color))' } : {}}
-      onClick={() => !isOwned && onBuy(item)}
-      onMouseEnter={() => { videoRef.current?.play(); setIsHovered(true); }}
-      onMouseLeave={() => { videoRef.current?.pause(); setIsHovered(false); }}
+    <article
+      className={`mpm-card ${isOwned ? 'is-owned' : ''} ${isTrying ? 'is-trying' : ''}`}
+      style={{
+        '--card-accent': rStyle.accent,
+        '--card-glow': rStyle.glow,
+        '--card-text': rStyle.text,
+        '--card-grad': rStyle.grad,
+      }}
+      onMouseEnter={() => { if (!lowPerf) setHovered(true); }}
+      onMouseLeave={() => setHovered(false)}
     >
-      {/* Glow effect on hover */}
-      <div
-        className={`absolute inset-0 opacity-0 group-hover:opacity-100 transition-opacity duration-500 pointer-events-none`}
-        style={{ background: `radial-gradient(ellipse at center, ${config.glow}, transparent 70%)`, filter: 'blur(40px)' }}
-      />
-
-      {/* Preview area */}
-      <div ref={previewRef} className={`relative ${isNameplate ? 'aspect-[1.7/1]' : isNameEffect ? 'aspect-[2/1]' : 'aspect-square'} flex items-center justify-center overflow-hidden bg-black/40`}>
-        {isNameplate ? (
-          <video
-            ref={videoRef}
-            src={shouldLoadNameplate ? item.url : undefined}
-            autoPlay={shouldLoadNameplate}
-            className="w-full h-full object-contain opacity-90 group-hover:opacity-100 transition-opacity"
-            muted loop playsInline preload="none"
-          >
-            <track kind="captions" srcLang="tr" label="Efekt" />
-          </video>
-        ) : isNameEffect ? (
-          <div className="flex items-center justify-center w-full h-full p-4 bg-gradient-to-br from-black to-zinc-900">
-            <span
-              className="text-lg font-black uppercase tracking-tighter name-effect-text drop-shadow-[0_0_10px_rgba(255,255,255,0.5)]"
-              style={{ backgroundImage: `url(${item.url})` }}
-            >
-              MAHORAPEAK
+      <div className={stageClass}>
+        <div className="mpm-stage-top">
+          <span className="mpm-rarity-chip">{rConf.label}</span>
+          {isOwned && (
+            <span className="mpm-owned-dot" role="img" aria-label="Sahipsin">
+              <Check size={13} strokeWidth={3} />
             </span>
-          </div>
-        ) : isProfileEffect ? (
-          isHovered ? (
-            <img
-              src={getOptimizedImage(item.url, 300)}
-              loading="lazy"
-              alt={item.label}
-              className="w-full h-full object-contain p-2 opacity-80 group-hover:opacity-100 group-hover:scale-110 transition-all duration-500"
-            />
+          )}
+        </div>
+
+        <CosmeticStageVisual
+          item={item}
+          liveAnimate={!lowPerf && (hovered || isTrying)}
+          avatarSrc={avatarSrc}
+          displayName={displayName}
+          fullPortrait={layoutMode === 'portrait'}
+        />
+      </div>
+
+      <div className="mpm-card-body">
+        <div>
+          <h2 className="mpm-card-title">{item.label}</h2>
+          <span className="mpm-card-cat">{CATEGORY_LABELS[item.category] || 'Kozmetik'}</span>
+        </div>
+
+        <div className="mpm-card-actions">
+          <button
+            type="button"
+            className="mpm-try-btn"
+            aria-pressed={isTrying}
+            onClick={() => onTry(item)}
+          >
+            <Eye size={13} />
+            <span>{isTrying ? 'Deneniyor' : 'Dene'}</span>
+          </button>
+
+          {isOwned ? (
+            <span className="mpm-owned-pill">
+              <Check size={13} /> Sahipsin
+            </span>
           ) : (
-            <StaticImageFallback
-              src={getOptimizedImage(item.url, 300)}
-              alt={item.label}
-              className="w-full h-full object-contain p-2 opacity-80"
-            />
-          )
-        ) : isFlag ? (
-          isHovered ? (
-            <img
-              src={getOptimizedImage(item.url, 200)}
-              loading="lazy"
-              alt={item.label}
-              className="w-full h-full object-contain p-6 opacity-80 group-hover:opacity-100 transition-all"
-            />
-          ) : (
-            <StaticImageFallback
-              src={getOptimizedImage(item.url, 200)}
-              alt={item.label}
-              className="w-full h-full object-contain p-6 opacity-80"
-            />
-          )
-        ) : (
-          <div className="flex items-center justify-center w-full h-full p-4">
-            <AnimeAvatar
-              src={null}
-              effect={item}
-              size="w-20 h-20"
-              forcePlay={isHovered}
-              hoverOnly={true}
-            />
-          </div>
-        )}
-
-        {/* Gradient overlay */}
-        <div className={`absolute inset-0 pointer-events-none bg-gradient-to-t from-[#0c0a18] via-transparent to-transparent ${isNameplate ? 'opacity-25' : 'opacity-80'}`} />
-
-        {/* Owned badge */}
-        {isOwned && (
-          <div className="absolute top-3 right-3 w-8 h-8 rounded-full bg-emerald-500 flex items-center justify-center shadow-[0_0_15px_rgba(16,185,129,0.5)] z-10">
-            <Check size={14} className="text-white" strokeWidth={3} />
-          </div>
-        )}
-
-        {/* Rarity badge */}
-        <div className="absolute top-3 left-3 z-10">
-          <RarityBadge rarity={item.rarity} />
+            <button
+              type="button"
+              className="mpm-buy-btn"
+              onClick={() => onBuy(item)}
+            >
+              <Sparkles size={12} />
+              <span>{formatPrice(item.price)}</span>
+            </button>
+          )}
         </div>
       </div>
-
-      {/* Card info */}
-      <div className="p-4 relative z-10">
-        <h3 className="text-[11px] font-black text-white uppercase tracking-tight truncate mb-1 group-hover:text-white/90">
-          {item.label}
-        </h3>
-        <p className="text-[8px] font-bold text-zinc-500 uppercase tracking-widest mb-3">
-          {item.category?.replace(/_/g, ' ')}
-        </p>
-
-        {isOwned ? (
-          <div className="flex items-center gap-2 px-3 py-2 rounded-xl bg-emerald-500/10 border border-emerald-500/20">
-            <Check size={12} className="text-emerald-400" />
-            <span className="text-[9px] font-black text-emerald-400 uppercase tracking-widest">
-              Sahipsin
-            </span>
-          </div>
-        ) : (
-          <button
-            className={`w-full flex items-center justify-between px-3 py-2.5 rounded-xl bg-gradient-to-r ${config.gradient} text-white text-[10px] font-black uppercase tracking-widest shadow-lg transition-all hover:shadow-xl hover:scale-[1.02] active:scale-[0.98]`}
-            onClick={(e) => { e.stopPropagation(); onBuy(item); }}
-          >
-            <span className="flex items-center gap-1.5">
-              <Sparkles size={12} />
-              {formatPrice(item.price)}
-            </span>
-            <ShoppingCart size={12} />
-          </button>
-        )}
-      </div>
-    </motion.div>
+    </article>
   );
-}
+});
 
-// ── Satın Alma Modal'ı ─────────────────────────────────────────
-function PurchaseModal({ item, isOpen, onClose, onConfirm, userAura, isPurchasing }) {
-  if (!isOpen || !item) return null;
+// ── PORTALED PURE-CSS PURCHASE MODAL ──
+function PurchaseModal({ item, onClose, onConfirm, userAura, isPurchasing, purchaseError, avatarSrc, displayName, onGoWallet, isLoggedIn, onRequireAuth }) {
+  useEffect(() => {
+    if (!item) return undefined;
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    const onKey = (e) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => {
+      document.body.style.overflow = prev;
+      window.removeEventListener('keydown', onKey);
+    };
+  }, [item, onClose]);
 
-  const config = item.rarityConfig;
+  if (!item) return null;
+
+  const rStyle = RARITY_STYLES[item.rarity] || RARITY_STYLES.common;
+  const rConf = RARITY_CONFIG[item.rarity] || RARITY_CONFIG.common;
   const hasEnough = userAura >= item.price;
 
   return createPortal(
-    <AnimatePresence>
-      {isOpen && (
-        <div className="fixed inset-0 z-[200] flex items-center justify-center p-4">
-          <motion.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
+    <div
+      className="mpm-modal-backdrop"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="mpm-modal-title"
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
+    >
+      <div
+        className="mpm-modal"
+        style={{
+          '--card-accent': rStyle.accent,
+          '--card-glow': rStyle.glow,
+          '--card-text': rStyle.text,
+          '--card-grad': rStyle.grad,
+        }}
+      >
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 14 }}>
+          <span className="mpm-rarity-chip">{rConf.label} · {CATEGORY_LABELS[item.category] || 'Kozmetik'}</span>
+          <button
+            type="button"
             onClick={onClose}
-            className="absolute inset-0 bg-black/80 backdrop-blur-sm"
-          />
-          <motion.div
-            initial={{ scale: 0.9, opacity: 0, y: 20 }}
-            animate={{ scale: 1, opacity: 1, y: 0 }}
-            exit={{ scale: 0.9, opacity: 0, y: 20 }}
-            className="relative z-10 w-full max-w-md rounded-[2rem] bg-[#0c0a18] border border-white/10 shadow-2xl overflow-hidden"
+            aria-label="Kapat"
+            style={{
+              width: 34,
+              height: 34,
+              borderRadius: 10,
+              border: '1px solid rgba(255,255,255,0.12)',
+              background: 'rgba(255,255,255,0.05)',
+              color: '#cbd5e1',
+              display: 'grid',
+              placeItems: 'center',
+              cursor: 'pointer',
+            }}
           >
-            {/* Glow */}
-            <div
-              className="absolute top-0 right-0 w-48 h-48 pointer-events-none"
-              style={{ background: `radial-gradient(circle, ${config.glow}, transparent 70%)`, filter: 'blur(60px)', opacity: 0.4 }}
-            />
-
-            <div className="p-8 relative z-10">
-              {/* Header */}
-              <div className="flex items-center justify-between mb-6">
-                <RarityBadge rarity={item.rarity} size="md" />
-                <button
-                  onClick={onClose}
-                  className="p-2 rounded-xl bg-white/5 hover:bg-white/10 text-zinc-400 hover:text-white transition-all"
-                >
-                  <X size={18} />
-                </button>
-              </div>
-
-              {/* Item preview */}
-              <div className="w-full aspect-[16/9] rounded-2xl bg-black/40 border border-white/5 overflow-hidden mb-6 flex items-center justify-center">
-                {item.category === 'nameplates' ? (
-                  <video src={item.url} className="w-full h-full object-contain" muted loop autoPlay playsInline preload="metadata">
-                    <track kind="captions" srcLang="tr" label="Efekt" />
-                  </video>
-                ) : item.category === 'name_effects' ? (
-                  <span
-                    className="text-2xl font-black uppercase name-effect-text"
-                    style={{ backgroundImage: `url(${item.url})` }}
-                  >
-                    MAHORAPEAK
-                  </span>
-                ) : item.category === 'profile_effects' ? (
-                  <img src={getOptimizedImage(item.url, 400)} alt={item.label} className="w-full h-full object-contain p-4" />
-                ) : (
-                  <AnimeAvatar src={null} effect={item} size="w-24 h-24" forcePlay={false} />
-                )}
-              </div>
-
-              {/* Item name */}
-              <h3 className="text-xl font-black text-white uppercase tracking-tighter mb-1">
-                {item.label}
-              </h3>
-              <p className="text-[9px] font-bold text-zinc-500 uppercase tracking-widest mb-6">
-                {item.category?.replace(/_/g, ' ')}
-              </p>
-
-              {/* Price breakdown */}
-              <div className="bg-black/40 border border-white/5 rounded-2xl p-5 mb-6 space-y-3">
-                <div className="flex justify-between items-center text-sm">
-                  <span className="text-zinc-400 font-bold">Fiyat</span>
-                  <span className={`font-black ${config.text} flex items-center gap-1`}>
-                    <Sparkles size={14} />
-                    {item.price.toLocaleString('tr-TR')} Aura
-                  </span>
-                </div>
-                <div className="h-px bg-white/5" />
-                <div className="flex justify-between items-center text-sm">
-                  <span className="text-zinc-400 font-bold">Mevcut Bakiye</span>
-                  <span className={`font-black ${hasEnough ? 'text-emerald-400' : 'text-rose-400'}`}>
-                    {userAura.toLocaleString('tr-TR')} Aura
-                  </span>
-                </div>
-                <div className="h-px bg-white/5" />
-                <div className="flex justify-between items-center text-sm">
-                  <span className="text-zinc-400 font-bold">İşlem Sonrası</span>
-                  <span className={`font-black ${hasEnough ? 'text-white' : 'text-rose-400'}`}>
-                    {hasEnough ? (userAura - item.price).toLocaleString('tr-TR') : 'Yetersiz'} Aura
-                  </span>
-                </div>
-              </div>
-
-              {/* Actions */}
-              {hasEnough ? (
-                <div className="flex gap-3">
-                  <button
-                    onClick={onClose}
-                    className="flex-1 py-4 rounded-xl bg-white/5 text-zinc-400 font-black text-xs uppercase tracking-widest hover:bg-white/10 transition-all border border-white/5"
-                  >
-                    İptal
-                  </button>
-                  <button
-                    onClick={() => onConfirm(item)}
-                    disabled={isPurchasing}
-                    className={`flex-[2] py-4 rounded-xl bg-gradient-to-r ${config.gradient} text-white font-black text-xs uppercase tracking-widest shadow-xl hover:shadow-2xl transition-all flex items-center justify-center gap-2 disabled:opacity-50 hover:scale-[1.02] active:scale-[0.98]`}
-                  >
-                    {isPurchasing ? (
-                      <>
-                        <div className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" />
-                        İşleniyor...
-                      </>
-                    ) : (
-                      <>
-                        <ShoppingCart size={14} />
-                        Satın Al
-                      </>
-                    )}
-                  </button>
-                </div>
-              ) : (
-                <div className="space-y-3">
-                  <div className="flex items-center gap-3 p-4 rounded-xl bg-rose-500/10 border border-rose-500/20">
-                    <AlertCircle size={18} className="text-rose-400 shrink-0" />
-                    <div>
-                      <p className="text-xs font-black text-rose-400 uppercase">Yetersiz Aura!</p>
-                      <p className="text-[10px] text-rose-400/70 font-bold mt-0.5">
-                        {(item.price - userAura).toLocaleString('tr-TR')} Aura daha lazım.
-                      </p>
-                    </div>
-                  </div>
-                  <div className="flex gap-3">
-                    <button
-                      onClick={onClose}
-                      className="flex-1 py-4 rounded-xl bg-white/5 text-zinc-400 font-black text-xs uppercase tracking-widest hover:bg-white/10 transition-all border border-white/5"
-                    >
-                      Kapat
-                    </button>
-                    <button
-                      onClick={() => { onClose(); window.location.href = '/cuzdan'; }}
-                      className="flex-[2] py-4 rounded-xl bg-gradient-to-r from-pink-500 to-purple-600 text-white font-black text-xs uppercase tracking-widest shadow-xl flex items-center justify-center gap-2 hover:scale-[1.02] active:scale-[0.98] transition-all"
-                    >
-                      <Sparkles size={14} />
-                      Aura Satın Al
-                    </button>
-                  </div>
-                </div>
-              )}
-            </div>
-          </motion.div>
+            <X size={17} />
+          </button>
         </div>
-      )}
-    </AnimatePresence>,
+
+        {/* Full Live Animated Exact-Fit Preview */}
+        <div
+          className={`mpm-modal-stage ${
+            item.category === 'profile_effects'
+              ? 'mpm-modal-stage--profile'
+              : item.category === 'nameplates'
+                ? 'mpm-modal-stage--nameplate'
+                : ''
+          }`}
+        >
+          <CosmeticStageVisual
+            item={item}
+            liveAnimate={true}
+            avatarSrc={avatarSrc}
+            displayName={displayName}
+            fullPortrait={item.category === 'profile_effects'}
+          />
+        </div>
+
+        <h3 id="mpm-modal-title" style={{ margin: 0, fontSize: 20, fontWeight: 900, color: '#fff' }}>
+          {item.label}
+        </h3>
+        {item.previewNote && (
+          <p style={{ margin: '4px 0 0', fontSize: 12, color: '#a7a2ba' }}>{item.previewNote}</p>
+        )}
+
+        <div className="mpm-price-card">
+          <div className="mpm-price-row">
+            <span>Fiyat</span>
+            <strong style={{ color: rStyle.text }}>{item.price.toLocaleString('tr-TR')} Aura</strong>
+          </div>
+          {isLoggedIn && (
+            <>
+              <div className="mpm-price-row">
+                <span>Mevcut Bakiye</span>
+                <strong style={{ color: hasEnough ? '#34d399' : '#fb7185' }}>{userAura.toLocaleString('tr-TR')} Aura</strong>
+              </div>
+              <div className="mpm-price-row" style={{ borderTop: '1px solid rgba(255,255,255,0.07)', paddingTop: 8 }}>
+                <span>İşlem Sonrası</span>
+                <strong style={{ color: hasEnough ? '#fff' : '#fb7185' }}>
+                  {hasEnough ? `${(userAura - item.price).toLocaleString('tr-TR')} Aura` : `${(item.price - userAura).toLocaleString('tr-TR')} Aura eksik`}
+                </strong>
+              </div>
+            </>
+          )}
+        </div>
+
+        {purchaseError && (
+          <div
+            role="alert"
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              gap: 10,
+              padding: '10px 12px',
+              marginBottom: 12,
+              borderRadius: 12,
+              border: '1px solid rgba(244,63,94,0.4)',
+              background: 'rgba(244,63,94,0.14)',
+              color: '#fecdd3',
+              fontSize: 12,
+              fontWeight: 700,
+            }}
+          >
+            <AlertCircle size={16} style={{ flexShrink: 0 }} />
+            <span>{purchaseError}</span>
+          </div>
+        )}
+
+        {!isLoggedIn ? (
+          <div style={{ display: 'flex', gap: 10 }}>
+            <button type="button" className="mpm-try-btn" style={{ flex: 1, minHeight: 44 }} onClick={onClose}>
+              Kapat
+            </button>
+            <button type="button" className="mpm-buy-btn" style={{ flex: 2, minHeight: 44 }} onClick={onRequireAuth}>
+              <ShoppingCart size={15} />
+              <span>Giriş Yap &amp; Satın Al</span>
+            </button>
+          </div>
+        ) : hasEnough ? (
+          <div style={{ display: 'flex', gap: 10 }}>
+            <button type="button" className="mpm-try-btn" style={{ flex: 1, minHeight: 44 }} onClick={onClose}>
+              İptal
+            </button>
+            <button
+              type="button"
+              className="mpm-buy-btn"
+              style={{ flex: 2, minHeight: 44 }}
+              disabled={isPurchasing}
+              onClick={() => onConfirm(item)}
+            >
+              <ShoppingCart size={15} />
+              <span>{isPurchasing ? 'İşleniyor…' : 'Satın Al'}</span>
+            </button>
+          </div>
+        ) : (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+            <div
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                gap: 10,
+                padding: '10px 12px',
+                borderRadius: 12,
+                border: '1px solid rgba(244,63,94,0.3)',
+                background: 'rgba(244,63,94,0.1)',
+                color: '#fda4af',
+                fontSize: 12,
+                fontWeight: 700,
+              }}
+            >
+              <AlertCircle size={16} style={{ flexShrink: 0 }} />
+              <span>Bu kozmetik için {(item.price - userAura).toLocaleString('tr-TR')} Aura daha gerekiyor.</span>
+            </div>
+            <div style={{ display: 'flex', gap: 10 }}>
+              <button type="button" className="mpm-try-btn" style={{ flex: 1, minHeight: 44 }} onClick={onClose}>
+                Kapat
+              </button>
+              <button type="button" className="mpm-topup-btn" style={{ flex: 2, minHeight: 44, justifyContent: 'center' }} onClick={onGoWallet}>
+                <Zap size={15} />
+                <span>Aura Yükle</span>
+              </button>
+            </div>
+          </div>
+        )}
+      </div>
+    </div>,
     document.body
   );
 }
 
-// ── ANA SAYFA ──────────────────────────────────────────────────
+// ── MAIN AURA MARKET PAGE ──
 export default function AuraMarket() {
   const { user, updateProfile } = useAuth();
+  const { isLowPerformanceMode, isLowPowerMode } = usePerformance();
   const navigate = useNavigate();
+
+  const isMobile = typeof window !== 'undefined' && window.innerWidth <= 768;
+  const [litePreview, setLitePreview] = useState(() => Boolean(isLowPerformanceMode || isLowPowerMode));
+
   const [selectedCategory, setSelectedCategory] = useState('all');
   const [selectedRarity, setSelectedRarity] = useState('all');
+  const [sortBy, setSortBy] = useState('rarity');
   const [searchQuery, setSearchQuery] = useState('');
+  const [visibleCount, setVisibleCount] = useState(() => (isMobile ? 16 : 24));
   const [purchaseItem, setPurchaseItem] = useState(null);
   const [isPurchasing, setIsPurchasing] = useState(false);
+  const [purchaseError, setPurchaseError] = useState('');
   const [toast, setToast] = useState(null);
-  const [visibleCount, setVisibleCount] = useState(30);
 
-  useSEO({
-    title: 'Aura Market - Efekt Mağazası',
-    description: 'MahoraPeak Aura Market. Profil efektleri, avatar çerçeveleri, isim efektleri ve daha fazlasını Aura puanlarınla satın al.',
-    url: 'https://mahorapeak.com.tr/market'
+  // Live Try-On Studio state: combine cosmetics from every category simultaneously
+  const [tryOn, setTryOn] = useState({
+    decorations: null,
+    profile_effects: null,
+    nameplates: null,
+    name_effects: null,
+    name_fonts: null,
+    flags: null,
   });
 
-  // Build market items
-  const allItems = useMemo(() => {
-    return buildMarketItems(effectsData, nameplatesData);
-  }, []);
+  const loadMoreRef = useRef(null);
 
-  // Items filtered only by category (used for rarity counts)
-  const itemsInCategory = useMemo(() => {
-    if (selectedCategory === 'all') return allItems;
-    return allItems.filter(i => i.category === selectedCategory);
-  }, [allItems, selectedCategory]);
+  useSEO({
+    title: 'Aura Market — Kozmetik Atölyesi',
+    description: 'MahoraPeak Aura Market. +350 profil efekti, avatar çerçevesi, hareketli isim plakası ve 12 özel Türkçe yazı tipini canlı dene ve sahip ol.',
+    url: 'https://mahorapeak.com.tr/market',
+  });
 
-  // Filtered items
-  const filteredItems = useMemo(() => {
-    let items = itemsInCategory;
-    if (selectedRarity !== 'all') {
-      items = items.filter(i => i.rarity === selectedRarity);
-    }
-    if (searchQuery.trim()) {
-      const q = searchQuery.toLowerCase();
-      items = items.filter(i => i.label?.toLowerCase().includes(q));
-    }
-    // Sort by rarity (mythic first) then price (high first)
-    const rarityOrder = { mythic: 0, legendary: 1, rare: 2, uncommon: 3, common: 4 };
-    items.sort((a, b) => {
-      const rd = (rarityOrder[a.rarity] || 5) - (rarityOrder[b.rarity] || 5);
-      if (rd !== 0) return rd;
-      return b.price - a.price;
-    });
-    return items;
-  }, [allItems, selectedCategory, selectedRarity, searchQuery]);
-
-  useEffect(() => {
-    setVisibleCount(30);
-  }, [selectedCategory, selectedRarity, searchQuery]);
+  const allItems = useMemo(() => buildMarketItems(effectsData, nameplatesData), []);
 
   const userAura = user?.aura || 0;
   const ownedEffects = user?.unlocked_effects || [];
+  const avatarSrc = user?.avatar_url ? getOptimizedImage(user.avatar_url, 160) : '/elite-preview-avatar.webp';
+  const displayName = user?.username || 'MahoraPeak';
+
+  const isItemOwned = useCallback(
+    (item) => ownedEffects.includes(item.id) || canUseEffect(item.id, user),
+    [ownedEffects, user]
+  );
+
+  // Category counts
+  const itemsInCategory = useMemo(() => {
+    if (selectedCategory === 'all') return allItems;
+    return allItems.filter((i) => i.category === selectedCategory);
+  }, [allItems, selectedCategory]);
+
+  // Filtered + sorted catalog
+  const filteredItems = useMemo(() => {
+    let list = itemsInCategory;
+    if (selectedRarity !== 'all') {
+      list = list.filter((i) => i.rarity === selectedRarity);
+    }
+    if (sortBy === 'owned') {
+      list = list.filter((i) => isItemOwned(i));
+    }
+    if (searchQuery.trim()) {
+      const q = searchQuery.trim().toLocaleLowerCase('tr-TR');
+      list = list.filter((i) => String(i.label || '').toLocaleLowerCase('tr-TR').includes(q));
+    }
+    const copy = [...list];
+    if (sortBy === 'price_asc') {
+      copy.sort((a, b) => a.price - b.price);
+    } else if (sortBy === 'price_desc') {
+      copy.sort((a, b) => b.price - a.price);
+    } else {
+      copy.sort((a, b) => {
+        const rd = (RARITY_ORDER[a.rarity] ?? 5) - (RARITY_ORDER[b.rarity] ?? 5);
+        return rd !== 0 ? rd : b.price - a.price;
+      });
+    }
+    return copy;
+  }, [itemsInCategory, selectedRarity, sortBy, searchQuery, isItemOwned]);
+
+  // Chunk into bidirectional ViewportWindow groups
+  const itemChunks = useMemo(() => {
+    const slice = filteredItems.slice(0, visibleCount);
+    const chunks = [];
+    for (let i = 0; i < slice.length; i += CHUNK_SIZE) {
+      chunks.push(slice.slice(i, i + CHUNK_SIZE));
+    }
+    return chunks;
+  }, [filteredItems, visibleCount]);
+
+  useEffect(() => {
+    setVisibleCount(window.innerWidth <= 768 ? 16 : 24);
+  }, [selectedCategory, selectedRarity, sortBy, searchQuery]);
+
+  // Auto infinite-load on scroll
+  useEffect(() => {
+    const node = loadMoreRef.current;
+    if (!node || visibleCount >= filteredItems.length || typeof IntersectionObserver === 'undefined') {
+      return undefined;
+    }
+    const io = new IntersectionObserver(
+      (entries) => {
+        if (entries[0]?.isIntersecting) {
+          setVisibleCount((prev) => Math.min(filteredItems.length, prev + (window.innerWidth <= 768 ? 16 : 24)));
+        }
+      },
+      { rootMargin: '360px 0px' }
+    );
+    io.observe(node);
+    return () => io.disconnect();
+  }, [visibleCount, filteredItems.length]);
 
   const showToast = useCallback((msg, type = 'success') => {
     setToast({ msg, type });
-    setTimeout(() => setToast(null), 4000);
+    window.clearTimeout(showToast._t);
+    showToast._t = window.setTimeout(() => setToast(null), 3200);
   }, []);
 
-  // Satın alma işlemi
+  const handleTryItem = useCallback((item) => {
+    setTryOn((prev) => ({
+      ...prev,
+      [item.category]: prev[item.category]?.id === item.id ? null : item,
+    }));
+  }, []);
+
+  const handleResetTryOn = useCallback(() => {
+    setTryOn({
+      decorations: null,
+      profile_effects: null,
+      nameplates: null,
+      name_effects: null,
+      name_fonts: null,
+      flags: null,
+    });
+  }, []);
+
+  const openPurchaseModal = useCallback((item) => {
+    setPurchaseError('');
+    setPurchaseItem(item);
+  }, []);
+
   const handlePurchase = async (item) => {
     if (!user) {
       window.dispatchEvent(new CustomEvent('open-auth', { detail: 'login' }));
       return;
     }
-
-    if (ownedEffects.includes(item.id)) {
+    if (isItemOwned(item)) {
+      setPurchaseError('Bu kozmetik zaten envanterinde.');
       showToast('Bu kozmetik zaten envanterinde.', 'error');
       return;
     }
-
     if (userAura < item.price) {
+      setPurchaseError('Yetersiz Aura bakiyesi!');
       showToast('Yetersiz Aura bakiyesi!', 'error');
       return;
     }
 
     setIsPurchasing(true);
+    setPurchaseError('');
     try {
       const newAura = userAura - item.price;
       const newUnlocked = [...new Set([...(user.unlocked_effects || []), item.id])];
-
       const newHistoryItem = {
         id: Date.now().toString(),
         action: `${item.label} satın alındı`,
@@ -462,291 +693,441 @@ export default function AuraMarket() {
         type: 'market_purchase',
         rarity: item.rarity,
       };
-      const newHistory = [newHistoryItem, ...(user.wallet_history || [])];
 
-      await updateProfile({
-        aura: newAura,
-        unlocked_effects: newUnlocked,
-        wallet_history: newHistory,
-      });
+      try {
+        await updateProfile({
+          aura: newAura,
+          unlocked_effects: newUnlocked,
+          wallet_history: [newHistoryItem, ...(user.wallet_history || [])],
+        });
+      } catch (firstErr) {
+        const msg = String(firstErr?.message || firstErr?.details || '').toLowerCase();
+        const code = String(firstErr?.code || '');
+        // wallet_history kolonu Supabase şemasında yoksa doğrudan aura + unlocked_effects ile kaydet
+        if (code === 'PGRST204' || code === '42703' || msg.includes('wallet_history') || msg.includes('column')) {
+          await updateProfile({
+            aura: newAura,
+            unlocked_effects: newUnlocked,
+          });
+        } else {
+          throw firstErr;
+        }
+      }
 
       setPurchaseItem(null);
-      showToast(`${item.label} başarıyla satın alındı! ✨`, 'success');
+      setPurchaseError('');
+      showToast(`${item.label} envanterine eklendi ✓`, 'success');
     } catch (err) {
       console.error('Purchase error:', err);
-      showToast('Satın alma sırasında bir hata oluştu!', 'error');
+      const errText = err?.message || 'Satın alma sırasında bir hata oluştu.';
+      setPurchaseError(errText);
+      showToast(errText, 'error');
     } finally {
       setIsPurchasing(false);
     }
   };
 
-  // Stats
-  const stats = useMemo(() => {
-    return {
+  const stats = useMemo(
+    () => ({
       total: allItems.length,
       owned: ownedEffects.length,
-      mythic: allItems.filter(i => i.rarity === 'mythic').length,
-      legendary: allItems.filter(i => i.rarity === 'legendary').length,
-    };
-  }, [allItems, ownedEffects]);
+      mythic: allItems.filter((i) => i.rarity === 'mythic').length,
+    }),
+    [allItems, ownedEffects.length]
+  );
+
+  const activeTryItems = useMemo(
+    () => Object.values(tryOn).filter(Boolean),
+    [tryOn]
+  );
+
+  const studioNameFont = useMemo(() => {
+    const activeFont = tryOn.name_fonts;
+    const activeNameFx = tryOn.name_effects;
+    return getNameFontStyle(
+      activeFont ? { name_font: activeFont.id } : null,
+      activeNameFx ? { backgroundImage: `url("${activeNameFx.url}")` } : {}
+    );
+  }, [tryOn.name_fonts, tryOn.name_effects]);
 
   return (
-    <div className="aura-market-page min-h-screen bg-[#070511] pb-20 relative overflow-x-hidden">
-
-      {/* ── CINEMATIC HERO ── */}
-      <div className="aura-market-hero relative w-full h-[55vh] min-h-[450px] overflow-hidden flex items-end mb-8">
-        {/* Background with multiple gradient layers */}
-        <div className="absolute inset-0 bg-gradient-to-br from-purple-900/20 via-[#070511] to-rose-900/20" />
-        <div className="absolute top-0 left-1/2 -translate-x-1/2 w-[800px] h-[600px] bg-gradient-radial from-purple-500/15 via-transparent to-transparent rounded-full blur-3xl" />
-        <div className="absolute top-20 right-10 w-64 h-64 bg-rose-500/10 rounded-full blur-[100px]" />
-        <div className="absolute top-40 left-10 w-48 h-48 bg-blue-500/10 rounded-full blur-[80px]" />
-
-        {/* Floating particles effect */}
-        <div className="absolute inset-0 overflow-hidden pointer-events-none">
-          {[...Array(20)].map((_, i) => (
-            <div
-              key={i}
-              className="absolute w-1 h-1 bg-white/20 rounded-full"
-              style={{
-                left: `${Math.random() * 100}%`,
-                top: `${Math.random() * 100}%`,
-                animation: `float-particle ${3 + Math.random() * 4}s ease-in-out infinite`,
-                animationDelay: `${Math.random() * 3}s`,
-              }}
-            />
-          ))}
-        </div>
-
-        {/* Bottom gradient */}
-        <div className="absolute bottom-0 left-0 right-0 h-40 bg-gradient-to-t from-[#070511] to-transparent z-10" />
-
-        {/* Content */}
-        <div className="market-hero-layout relative z-20 w-full max-w-[1440px] mx-auto px-4 sm:px-12 py-12 flex flex-col md:flex-row items-center justify-between gap-7">
-          <div className="market-headline text-center md:text-left">
-            <div className="flex items-center gap-2 justify-center md:justify-start mb-4 px-3 py-1 bg-white/5 backdrop-blur-md rounded-full w-fit border border-white/10">
-              <ShoppingCart size={14} className="text-purple-400" />
-              <span className="text-xs font-bold text-white tracking-widest uppercase">Aura Market</span>
-            </div>
-            <h1
-              className="text-5xl sm:text-7xl lg:text-8xl font-black text-white uppercase tracking-tighter mb-2"
-              style={{ textShadow: '2px 4px 10px rgba(0,0,0,0.8)' }}
-            >
-              EFEKT <span className="text-transparent bg-clip-text bg-gradient-to-r from-purple-400 via-pink-500 to-rose-500">MARKETİ</span>
-            </h1>
-            <p className="text-slate-300 text-lg max-w-xl font-medium drop-shadow-md mb-4">
-              Profilini eşsiz kıl. Yüzlerce efekt, çerçeve ve isim efekti arasından seç, Aura puanlarınla sahip ol.
-            </p>
-            <div className="flex items-center gap-6 text-[10px] text-slate-400 font-black uppercase tracking-widest flex-wrap">
-              <span className="flex items-center gap-1.5"><Package size={14} className="text-purple-400" /> {stats.total} Efekt</span>
-              <span className="flex items-center gap-1.5"><Star size={14} className="text-amber-400" /> {stats.legendary} Efsanevi</span>
-              <span className="flex items-center gap-1.5"><Gem size={14} className="text-rose-400" /> {stats.mythic} Gizemli</span>
-            </div>
-          </div>
-
-          <div className="market-featured" aria-label="Öne çıkan kozmetikler">
-            <span className="market-featured-label"><Sparkles size={13} /> BU HAFTANIN SEÇKİSİ</span>
-            <div className="market-featured-items">
-              {allItems.filter(item => ['profile_effects', 'nameplates', 'decorations'].includes(item.category)).slice(0, 3).map((item, index) => (
-                <button type="button" key={item.id} className={`market-featured-card featured-${index + 1}`} onClick={() => setPurchaseItem(item)}>
-                  <img src={getOptimizedImage(item.url, 220)} alt="" loading="lazy" />
-                  <span>{item.label}</span>
-                </button>
-              ))}
-            </div>
-            <span className="market-featured-caption">Profiline kendi imzanı bırak.</span>
-          </div>
-
-          {/* Balance Card */}
-          <div className="market-balance flex-shrink-0 bg-[#141414]/80 backdrop-blur-xl border border-white/10 p-6 sm:p-8 rounded-3xl shadow-[0_0_50px_rgba(168,85,247,0.15)] text-center min-w-[200px]">
-            <div className="text-xs font-black text-slate-500 uppercase tracking-widest mb-2">Aura Bakiyen</div>
-            <div className="flex items-center justify-center gap-2">
-              <Sparkles size={24} className="text-pink-500" />
-              <span className="text-4xl sm:text-5xl font-black text-white tracking-tighter">
-                {userAura.toLocaleString('tr-TR')}
+    <main className="mpm-page" id="market-top">
+      <div className="mpm-shell">
+        {/* ── 1. BOUTIQUE HERO + LIVE INTERACTIVE TRY-ON STUDIO ── */}
+        <section className="mpm-hero" aria-label="Aura Market özeti ve canlı deneme stüdyosu">
+          <div className="mpm-hero-left">
+            <div>
+              <span className="mpm-kicker">
+                <Sparkles size={13} /> MahoraPeak Kozmetik Atölyesi
               </span>
+              <h1 className="mpm-hero-title">
+                EFEKT <span className="mpm-hero-accent">MARKETİ</span>
+              </h1>
+              <p className="mpm-hero-sub">
+                Avatar çerçeveleri, hareketli profil efektleri, video isim plakaları ve 12 özel Türkçe yazı tipini anında canlı dene, kombinle ve Aura puanlarınla koleksiyonuna ekle.
+              </p>
             </div>
-            <div className="text-sm font-bold text-pink-500 tracking-widest mt-1">AURA</div>
-            <button
-              onClick={() => navigate('/cuzdan')}
-              className="mt-4 w-full py-2.5 rounded-xl bg-gradient-to-r from-pink-500 to-purple-600 text-white text-[9px] font-black uppercase tracking-widest hover:shadow-[0_0_20px_rgba(236,72,153,0.4)] transition-all flex items-center justify-center gap-1.5"
-            >
-              <Zap size={12} /> Aura Yükle
-            </button>
+
+            <div className="mpm-vault-row">
+              <div className="mpm-balance-box">
+                <div>
+                  <span className="mpm-balance-label">Aura Bakiyen</span>
+                  <div className="mpm-balance-num">
+                    <span>{userAura.toLocaleString('tr-TR')}</span>
+                    <small>AURA</small>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  className="mpm-topup-btn"
+                  onClick={() => navigate('/cuzdan')}
+                >
+                  <Zap size={14} />
+                  <span>Aura Yükle</span>
+                </button>
+              </div>
+
+              <div className="mpm-stats-box">
+                <div className="mpm-stat-item">
+                  <strong>{stats.total}</strong>
+                  <span>Kozmetik</span>
+                </div>
+                <div className="mpm-stat-item">
+                  <strong style={{ color: '#6ee7b7' }}>{stats.owned}</strong>
+                  <span>Envanter</span>
+                </div>
+                <div className="mpm-stat-item">
+                  <strong style={{ color: '#fda4af' }}>{stats.mythic}</strong>
+                  <span>Gizemli</span>
+                </div>
+              </div>
+            </div>
           </div>
-        </div>
-      </div>
 
-      {/* ── FILTERS & CONTENT ── */}
-      <div className="market-catalog max-w-[1400px] mx-auto px-4 sm:px-12 relative z-30">
+          {/* Right: Live Try-On Studio */}
+          <aside className="mpm-studio" aria-label="Canlı deneme stüdyosu">
+            <div className="mpm-studio-head">
+              <span className="mpm-studio-title">
+                <Eye size={14} /> Canlı Deneme Stüdyosu
+              </span>
+              {activeTryItems.length > 0 && (
+                <button type="button" className="mpm-studio-reset" onClick={handleResetTryOn}>
+                  <RotateCcw size={12} /> Sıfırla
+                </button>
+              )}
+            </div>
 
-        <div className="market-catalog-heading">
-          <div><span>MAHORAPEAK / KOZMETİK ATÖLYESİ</span><h2>Tarzını seç.</h2></div>
-          <p>{filteredItems.length} eşsiz tasarım keşfedilmeyi bekliyor</p>
-        </div>
+            <div className={`mpm-studio-stage ${tryOn.profile_effects ? 'has-profile-effect' : ''}`}>
+              {tryOn.profile_effects && (
+                <img
+                  key={tryOn.profile_effects.id}
+                  src={tryOn.profile_effects.url}
+                  alt=""
+                  aria-hidden="true"
+                  className="mpm-studio-peffect"
+                />
+              )}
+              <div className="mpm-studio-scrim" aria-hidden="true" />
 
-        {/* Owned Counter */}
-        {ownedEffects.length > 0 && (
-          <div className="mb-6 flex items-center gap-3 px-5 py-3 rounded-2xl bg-emerald-500/5 border border-emerald-500/20">
-            <Check size={16} className="text-emerald-400" />
-            <span className="text-xs font-black text-emerald-400 uppercase tracking-widest">
-              {ownedEffects.length} efekte sahipsin
-            </span>
-          </div>
-        )}
+              {/* Concentric Exact-Fit Avatar + Decoration */}
+              <div className="mpm-avatar-rig">
+                <div className="mpm-avatar-core">
+                  <img
+                    src={avatarSrc}
+                    alt={displayName}
+                    width="78"
+                    height="78"
+                    fetchPriority="high"
+                    decoding="async"
+                    onError={handleImageError}
+                  />
+                </div>
+                {(tryOn.decorations || tryOn.flags) && (
+                  <img
+                    key={(tryOn.decorations || tryOn.flags).id}
+                    src={(tryOn.decorations || tryOn.flags).url}
+                    alt=""
+                    aria-hidden="true"
+                    className="mpm-avatar-deco"
+                  />
+                )}
+              </div>
 
-        {/* Search Bar */}
-        <div className="market-search relative mb-6">
-          <Search size={16} className="absolute left-4 top-1/2 -translate-y-1/2 text-zinc-500" />
-          <input
-            type="text"
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder="Efekt ara... (örn: Gojo, Sakura, Venom)"
-            className="w-full bg-[#141414] border border-white/5 rounded-2xl pl-12 pr-4 py-4 text-sm text-white placeholder-zinc-600 focus:border-purple-500/50 focus:shadow-[0_0_20px_rgba(168,85,247,0.15)] outline-none transition-all font-bold"
-          />
-        </div>
-
-        {/* Category Tabs */}
-        <div className="flex gap-2 overflow-x-auto no-scrollbar pb-2 mb-4">
-          {MARKET_CATEGORIES.map((cat) => (
-            <button
-              key={cat.id}
-              onClick={() => setSelectedCategory(cat.id)}
-              className={`flex items-center gap-2 px-5 py-3 rounded-xl text-[10px] font-black uppercase tracking-widest whitespace-nowrap transition-all shrink-0 ${
-                selectedCategory === cat.id
-                  ? 'bg-white text-black shadow-[0_0_20px_rgba(255,255,255,0.2)]'
-                  : 'bg-white/5 text-zinc-400 hover:text-white hover:bg-white/10 border border-white/5'
-              }`}
-            >
-              <span>{cat.icon}</span>
-              {cat.label}
-            </button>
-          ))}
-        </div>
-
-        {/* Rarity Filters */}
-        <div className="flex gap-2 overflow-x-auto no-scrollbar pb-6 mb-2">
-          {RARITY_FILTERS.map((r) => {
-            const isActive = selectedRarity === r.id;
-            return (
-              <button
-                key={r.id}
-                onClick={() => setSelectedRarity(r.id)}
-                className={`flex items-center gap-1.5 px-4 py-2 rounded-full text-[9px] font-black uppercase tracking-widest whitespace-nowrap transition-all shrink-0 border ${
-                  isActive
-                    ? r.id === 'all'
-                      ? 'bg-white/10 text-white border-white/20'
-                      : `${r.bg} ${r.text} ${r.border}`
-                    : 'bg-transparent text-zinc-500 border-white/5 hover:border-white/20 hover:text-zinc-300'
-                }`}
-              >
-                {r.icon && <span>{r.icon}</span>}
-                {r.label}
-                <span className="text-[8px] opacity-60 ml-1">
-                  ({r.id === 'all' ? itemsInCategory.length : itemsInCategory.filter(i => i.rarity === r.id).length})
+              {/* Nameplate + Name Effect + Font Bar */}
+              <div className={`mpm-studio-identity ${tryOn.nameplates ? 'has-plate' : ''}`}>
+                {tryOn.nameplates && (
+                  <>
+                    <video
+                      key={tryOn.nameplates.id}
+                      src={tryOn.nameplates.url}
+                      className="mpm-studio-plate-vid"
+                      autoPlay
+                      muted
+                      loop
+                      playsInline
+                    />
+                    <div className="mpm-studio-plate-scrim" aria-hidden="true" />
+                  </>
+                )}
+                <span
+                  className={`mpm-studio-name ${tryOn.name_effects ? 'name-effect-text' : ''} ${studioNameFont.className || ''}`}
+                  style={studioNameFont.style}
+                >
+                  {displayName}
                 </span>
-              </button>
-            );
-          })}
-        </div>
+                <span
+                  className="mpm-studio-comment"
+                  style={tryOn.name_fonts ? { fontFamily: tryOn.name_fonts.commentFontFamily || tryOn.name_fonts.fontFamily } : undefined}
+                >
+                  “Bu bölüm efsaneydi, 4K ile ayrı güzel!”
+                </span>
+              </div>
+            </div>
 
-        {/* Results count */}
-        <div className="flex items-center justify-between mb-6">
-          <span className="text-xs font-black text-zinc-500 uppercase tracking-widest">
-            {filteredItems.length} sonuç
-          </span>
-          {(selectedCategory !== 'all' || selectedRarity !== 'all' || searchQuery) && (
+            {activeTryItems.length > 0 ? (
+              <div className="mpm-studio-pills">
+                {activeTryItems.map((it) => (
+                  <button
+                    key={it.id}
+                    type="button"
+                    className="mpm-equipped-pill"
+                    onClick={() => handleTryItem(it)}
+                  >
+                    <span>{it.label}</span>
+                    <X size={11} />
+                  </button>
+                ))}
+              </div>
+            ) : (
+              <p className="mpm-studio-empty-hint">
+                Herhangi bir karttaki <strong>Dene</strong> butonuna basıp efektleri burada üst üste kombinleyebilirsin.
+              </p>
+            )}
+          </aside>
+        </section>
+
+        {/* ── 2. STICKY FILTER COMMAND BAR ── */}
+        <section className="mpm-toolbar" aria-label="Market filtreleri">
+          <div className="mpm-toolbar-top">
+            <div className="mpm-search">
+              <Search size={15} aria-hidden="true" />
+              <input
+                id="market-search"
+                name="market-search"
+                type="text"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder="Efekt, çerçeve veya yazı tipi ara… (Gojo, Sakura, Samuray)"
+                aria-label="Kozmetik ara"
+              />
+              {searchQuery && (
+                <button
+                  type="button"
+                  className="mpm-search-clear"
+                  aria-label="Aramayı temizle"
+                  onClick={() => setSearchQuery('')}
+                >
+                  <X size={12} />
+                </button>
+              )}
+            </div>
+
+            <select
+              id="market-sort"
+              name="market-sort"
+              aria-label="Sıralama"
+              value={sortBy}
+              onChange={(e) => setSortBy(e.target.value)}
+              className="mpm-select"
+            >
+              <option value="rarity">Nadirlik (Gizemli → Yaygın)</option>
+              <option value="price_asc">Fiyat (Düşükten Yükseğe)</option>
+              <option value="price_desc">Fiyat (Yüksekten Düşüğe)</option>
+              <option value="owned">Sadece Sahip Olduklarım</option>
+            </select>
+
             <button
-              onClick={() => { setSelectedCategory('all'); setSelectedRarity('all'); setSearchQuery(''); }}
-              className="text-[10px] font-black text-purple-400 hover:text-purple-300 uppercase tracking-widest flex items-center gap-1 transition-colors"
+              type="button"
+              className="mpm-cat-pill"
+              aria-pressed={litePreview}
+              onClick={() => setLitePreview((v) => !v)}
+              title="Hover animasyonlarını kapatıp ultra hafif önizleme açar"
+            >
+              <Zap size={13} />
+              <span>{litePreview ? 'Hafif Mod: Açık' : 'Performans Modu'}</span>
+            </button>
+          </div>
+
+          {/* Categories */}
+          <div className="mpm-pill-row" role="group" aria-label="Kozmetik kategorileri">
+            {MARKET_CATEGORIES.map((cat) => (
+              <button
+                key={cat.id}
+                type="button"
+                className="mpm-cat-pill"
+                aria-pressed={selectedCategory === cat.id}
+                onClick={() => setSelectedCategory(cat.id)}
+              >
+                <span aria-hidden="true">{cat.icon}</span>
+                <span>{cat.label}</span>
+              </button>
+            ))}
+          </div>
+
+          {/* Rarities */}
+          <div className="mpm-pill-row" role="group" aria-label="Nadirlik filtreleri">
+            {RARITY_FILTERS.map((r) => {
+              const rs = RARITY_STYLES[r.id];
+              const count =
+                r.id === 'all'
+                  ? itemsInCategory.length
+                  : itemsInCategory.filter((i) => i.rarity === r.id).length;
+              return (
+                <button
+                  key={r.id}
+                  type="button"
+                  className="mpm-rarity-pill"
+                  aria-pressed={selectedRarity === r.id}
+                  onClick={() => setSelectedRarity(r.id)}
+                  style={
+                    rs
+                      ? { '--r-accent': rs.accent, '--r-bg': rs.bg, '--r-text': rs.text }
+                      : undefined
+                  }
+                >
+                  <span>{r.label}</span>
+                  <span style={{ opacity: 0.65 }}>({count})</span>
+                </button>
+              );
+            })}
+          </div>
+        </section>
+
+        {/* ── 3. VIRTUALIZED CHUNKED CATALOG ── */}
+        <div className="mpm-results-bar">
+          <span>{filteredItems.length} kozmetik listeleniyor</span>
+          {(selectedCategory !== 'all' || selectedRarity !== 'all' || searchQuery || sortBy !== 'rarity') && (
+            <button
+              type="button"
+              className="mpm-studio-reset"
+              onClick={() => {
+                setSelectedCategory('all');
+                setSelectedRarity('all');
+                setSearchQuery('');
+                setSortBy('rarity');
+              }}
             >
               <X size={12} /> Filtreleri Temizle
             </button>
           )}
         </div>
 
-        {/* ── ITEM GRID ── */}
-        {filteredItems.length > 0 ? (
-          <div className="flex flex-col items-center pb-20">
-            <div className="market-grid grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-3 sm:gap-4 w-full">
-              {filteredItems.slice(0, visibleCount).map((item) => (
-                <EffectCard
-                  key={item.id}
-                  item={item}
-                  isOwned={ownedEffects.includes(item.id) || canUseEffect(item.id, user)}
-                  onBuy={() => setPurchaseItem(item)}
-                  user={user}
-                />
-              ))}
+        {itemChunks.length > 0 ? (
+          <>
+            <div className="mpm-chunks">
+              {itemChunks.map((chunk, chunkIdx) => {
+                const layoutMode =
+                  selectedCategory === 'profile_effects'
+                    ? 'portrait'
+                    : selectedCategory === 'nameplates'
+                      ? 'wide'
+                      : 'default';
+                const gridClass =
+                  layoutMode === 'portrait'
+                    ? 'mpm-grid mpm-grid--portrait'
+                    : layoutMode === 'wide'
+                      ? 'mpm-grid mpm-grid--wide'
+                      : 'mpm-grid';
+                const estH =
+                  layoutMode === 'portrait'
+                    ? (isMobile ? 1500 : 980)
+                    : layoutMode === 'wide'
+                      ? (isMobile ? 1400 : 720)
+                      : (isMobile ? 960 : 620);
+
+                return (
+                  <ViewportWindow
+                    key={`mk-chunk-${chunkIdx}-${selectedCategory}-${selectedRarity}-${sortBy}-${chunk[0]?.id ?? chunkIdx}`}
+                    estimatedHeight={estH}
+                    eager={chunkIdx === 0}
+                    recycle={true}
+                  >
+                    <div className={gridClass}>
+                      {chunk.map((item) => (
+                        <EffectCard
+                          key={item.id}
+                          item={item}
+                          isOwned={isItemOwned(item)}
+                          isTrying={tryOn[item.category]?.id === item.id}
+                          onTry={handleTryItem}
+                          onBuy={openPurchaseModal}
+                          avatarSrc={avatarSrc}
+                          displayName={displayName}
+                          layoutMode={layoutMode}
+                          lowPerf={litePreview}
+                        />
+                      ))}
+                    </div>
+                  </ViewportWindow>
+                );
+              })}
             </div>
+
+            <div ref={loadMoreRef} style={{ height: 1 }} aria-hidden="true" />
             {visibleCount < filteredItems.length && (
-              <button
-                onClick={() => setVisibleCount(v => v + 30)}
-                className="mt-10 px-8 py-3 rounded-full bg-white/5 border border-white/10 text-white font-black uppercase tracking-widest text-xs hover:bg-white/10 hover:border-white/20 transition-all"
-              >
-                Daha Fazla Göster ({filteredItems.length - visibleCount})
-              </button>
+              <div className="mpm-more-wrap">
+                <button
+                  type="button"
+                  className="mpm-more-btn"
+                  onClick={() => setVisibleCount((v) => Math.min(filteredItems.length, v + (isMobile ? 16 : 24)))}
+                >
+                  Daha Fazla Kozmetik ({filteredItems.length - visibleCount} kaldı)
+                </button>
+              </div>
             )}
-          </div>
+          </>
         ) : (
-          <div className="flex flex-col items-center justify-center py-20 rounded-[3rem] bg-white/[0.02] border border-dashed border-white/10">
-            <Search size={48} className="text-zinc-700 mb-4" />
-            <p className="text-sm font-black text-zinc-500 uppercase tracking-widest">Sonuç bulunamadı</p>
-            <p className="text-xs text-zinc-600 mt-2">Farklı bir filtre veya arama terimi deneyin.</p>
+          <div className="mpm-empty">
+            <Search size={36} style={{ color: '#6b6680' }} />
+            <strong style={{ color: '#fff', fontSize: 15 }}>Eşleşen kozmetik bulunamadı</strong>
+            <span style={{ color: '#9893ab', fontSize: 13 }}>Farklı bir kategori veya arama kelimesi deneyebilirsin.</span>
           </div>
         )}
       </div>
 
-      {/* ── Purchase Modal ── */}
+      {/* Purchase Modal */}
       <PurchaseModal
         item={purchaseItem}
-        isOpen={!!purchaseItem}
-        onClose={() => setPurchaseItem(null)}
+        onClose={() => {
+          setPurchaseItem(null);
+          setPurchaseError('');
+        }}
         onConfirm={handlePurchase}
         userAura={userAura}
         isPurchasing={isPurchasing}
+        purchaseError={purchaseError}
+        avatarSrc={avatarSrc}
+        displayName={displayName}
+        onGoWallet={() => {
+          setPurchaseItem(null);
+          setPurchaseError('');
+          navigate('/cuzdan');
+        }}
+        isLoggedIn={Boolean(user)}
+        onRequireAuth={() => {
+          setPurchaseItem(null);
+          setPurchaseError('');
+          navigate('/auth?mode=login&next=%2Fmarket');
+        }}
       />
 
-      {/* ── Toast ── */}
-      <AnimatePresence>
-        {toast && (
-          <motion.div
-            initial={{ opacity: 0, y: 50, scale: 0.8, filter: 'blur(10px)' }}
-            animate={{ opacity: 1, y: 0, scale: 1, filter: 'blur(0px)' }}
-            exit={{ opacity: 0, scale: 0.8, filter: 'blur(10px)' }}
-            transition={{ filter: { type: 'tween' } }}
-            className={`fixed bottom-10 left-1/2 -translate-x-1/2 z-[300] flex items-center gap-4 px-8 py-4 backdrop-blur-2xl border rounded-[2rem] shadow-2xl ${
-              toast.type === 'success'
-                ? 'bg-emerald-500/10 border-emerald-500/20 shadow-[0_0_50px_rgba(16,185,129,0.15)]'
-                : 'bg-rose-500/10 border-rose-500/20 shadow-[0_0_50px_rgba(244,63,94,0.15)]'
-            }`}
-          >
-            <div className={`w-10 h-10 rounded-full flex items-center justify-center border relative ${
-              toast.type === 'success'
-                ? 'bg-emerald-500/20 border-emerald-500/30 text-emerald-400'
-                : 'bg-rose-500/20 border-rose-500/30 text-rose-400'
-            }`}>
-              {toast.type === 'success' ? <Check size={18} strokeWidth={3} /> : <AlertCircle size={18} />}
-            </div>
-            <div>
-              <p className={`text-xs font-black uppercase tracking-widest ${toast.type === 'success' ? 'text-emerald-400' : 'text-rose-400'}`}>
-                {toast.type === 'success' ? 'Başarılı' : 'Hata'}
-              </p>
-              <p className={`text-[10px] font-medium mt-0.5 ${toast.type === 'success' ? 'text-emerald-400/80' : 'text-rose-400/80'}`}>
-                {toast.msg}
-              </p>
-            </div>
-          </motion.div>
-        )}
-      </AnimatePresence>
-
-      {/* Floating particle animation keyframes */}
-      <style>{`
-        @keyframes float-particle {
-          0%, 100% { transform: translateY(0px) scale(1); opacity: 0.2; }
-          50% { transform: translateY(-20px) scale(1.5); opacity: 0.6; }
-        }
-      `}</style>
-    </div>
+      {/* Inline Toast */}
+      {toast && (
+        <div className={`mpm-toast ${toast.type === 'error' ? 'is-error' : ''}`} role="status" aria-live="polite">
+          {toast.type === 'error' ? <AlertCircle size={16} /> : <Check size={16} />}
+          <span>{toast.msg}</span>
+        </div>
+      )}
+    </main>
   );
 }

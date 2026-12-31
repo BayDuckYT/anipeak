@@ -1,17 +1,16 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { AnimatePresence, motion } from 'framer-motion';
+import { useEffect, useMemo, useRef, useState, useCallback, memo } from 'react';
 import {
   Activity,
   ArrowDown,
   ArrowRight,
   BookOpen,
-  Check,
+  ChevronLeft,
+  ChevronRight,
   Compass,
   Eye,
   Flame,
   Heart,
   Info,
-  Layers,
   Moon,
   RefreshCw,
   Shield,
@@ -19,48 +18,62 @@ import {
   Star,
   Telescope,
   WandSparkles,
-  Zap,
 } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { useApp } from '../context/AppContext.jsx';
 import { getLevelInfo, useAuth } from '../context/AuthContext.jsx';
 import { supabase } from '../lib/supabaseClient';
-import { MetricBox, NebulaBackground, SoulDNA } from '../components/NebulaOracle.jsx';
-import NetflixRow from '../components/NetflixRow.jsx';
 import { useSEO } from '../hooks/useSEO';
 import { getOptimizedImage, handleImageError } from '../utils/imageOpt.js';
 import Loader from '../components/Loader.jsx';
+import ViewportWindow from '../components/ViewportWindow.jsx';
 import '../styles/oracle-page.css';
 
 const SOUL_TYPES = [
-  { name: 'Shadow Wanderer', title: 'Gölge Gezgini', desc: 'Karanlık ve gizemin derinliklerinde yürüyen bir ruh.', color: 'purple', genres: ['Horror', 'Korku', 'Dark Fantasy', 'Karanlık Fantezi', 'Gerilim', 'Thriller', 'Psikolojik'] },
-  { name: 'Celestial Knight', title: 'Gök Şövalyesi', desc: 'Adalet ve ışığın peşinde, aksiyon dolu bir kader.', color: 'cyan', genres: ['Aksiyon', 'Action', 'Shounen', 'Macera', 'Adventure', 'Dövüş Sanatları'] },
-  { name: 'Nebula Dreamer', title: 'Nebula Hayalperesti', desc: 'Gerçekliğin ötesindeki dünyalarda kaybolan bir zihin.', color: 'pink', genres: ['Fantezi', 'Fantasy', 'Isekai', 'Bilim Kurgu', 'Sci-Fi'] },
-  { name: 'Silent Reaper', title: 'Sessiz Azrail', desc: 'Sessizliğin içindeki kaosu ve dramı hisseden bir bilinç.', color: 'indigo', genres: ['Drama', 'Romantik', 'Romance', 'Seinen', 'Slice of Life', 'Günlük Yaşam'] },
-  { name: 'Void Hunter', title: 'Boşluk Avcısı', desc: 'Kaybolmuş serilerin ve gizli kalmış hikâyelerin kaşifi.', color: 'blue', genres: ['Gizem', 'Mystery', 'Dedektif', 'Suç', 'Crime'] },
+  { name: 'Shadow Wanderer', title: 'Gölge Gezgini', desc: 'Karanlık ve gizemin derinliklerinde yürüyen sezgi odaklı bir ruh.', genres: ['Horror', 'Korku', 'Dark Fantasy', 'Karanlık Fantezi', 'Gerilim', 'Thriller', 'Psikolojik'] },
+  { name: 'Celestial Knight', title: 'Gök Şövalyesi', desc: 'Adalet, tempo ve ışığın peşinde yürüyen aksiyon dolu bir kader.', genres: ['Aksiyon', 'Action', 'Shounen', 'Macera', 'Adventure', 'Dövüş Sanatları'] },
+  { name: 'Nebula Dreamer', title: 'Nebula Hayalperesti', desc: 'Gerçekliğin ötesindeki büyülü dünyalarda yol alan bir zihin.', genres: ['Fantezi', 'Fantasy', 'Isekai', 'Bilim Kurgu', 'Sci-Fi'] },
+  { name: 'Silent Reaper', title: 'Sessiz Azrail', desc: 'Sessizliğin içindeki derin dramı ve karakter bağlarını hisseden bir bilinç.', genres: ['Drama', 'Romantik', 'Romance', 'Seinen', 'Slice of Life', 'Günlük Yaşam'] },
+  { name: 'Void Hunter', title: 'Boşluk Avcısı', desc: 'Gözden kaçan serilerin ve saklı kalmış hikâyelerin keskin kaşifi.', genres: ['Gizem', 'Mystery', 'Dedektif', 'Suç', 'Crime'] },
 ];
 
 const MOODS = [
-  { value: 'Bana seveceğim yeni bir seri bul', title: 'Bana göre', detail: 'Okuma geçmişimle uyumlu', icon: Sparkles, genres: [] },
-  { value: 'Karanlık ve gizemli bir dünya', title: 'Gizemli', detail: 'Karanlık, gerilim, sırlar', icon: Moon, genres: ['horror', 'korku', 'dark fantasy', 'karanlık fantezi', 'gerilim', 'thriller', 'gizem', 'mystery', 'psikolojik'] },
-  { value: 'Hızlı tempolu, aksiyon dolu bir macera', title: 'Hareketli', detail: 'Aksiyon ve macera', icon: Flame, genres: ['aksiyon', 'action', 'shounen', 'macera', 'adventure', 'dövüş sanatları'] },
-  { value: 'Duygusal ve karakter odaklı bir hikâye', title: 'Duygusal', detail: 'Drama ve karakterler', icon: Heart, genres: ['drama', 'romantik', 'romance', 'seinen', 'slice of life', 'günlük yaşam'] },
-  { value: 'Fantastik, büyük dünyalı bir seri', title: 'Fantastik', detail: 'Büyülü ve geniş evrenler', icon: WandSparkles, genres: ['fantasy', 'fantezi', 'isekai', 'bilim kurgu', 'sci-fi', 'macera'] },
-  { value: 'Popüler olmayan gizli bir cevher', title: 'Gizli cevher', detail: 'Az bilinen, yüksek puanlı', icon: Eye, genres: [], hidden: true },
+  { roman: 'I', value: 'Bana seveceğim yeni bir seri bul', title: 'Bana Göre', detail: 'Okuma geçmişinle doğrudan uyumlu', icon: Sparkles, genres: [] },
+  { roman: 'II', value: 'Karanlık ve gizemli bir dünya', title: 'Gizemli', detail: 'Karanlık, gerilim ve saklı sırlar', icon: Moon, genres: ['horror', 'korku', 'dark fantasy', 'karanlık fantezi', 'gerilim', 'thriller', 'gizem', 'mystery', 'psikolojik'] },
+  { roman: 'III', value: 'Hızlı tempolu, aksiyon dolu bir macera', title: 'Hareketli', detail: 'Yüksek tempo, dövüş ve macera', icon: Flame, genres: ['aksiyon', 'action', 'shounen', 'macera', 'adventure', 'dövüş sanatları'] },
+  { roman: 'IV', value: 'Duygusal ve karakter odaklı bir hikâye', title: 'Duygusal', detail: 'Derin bağlar, dram ve iz bırakan anlar', icon: Heart, genres: ['drama', 'romantik', 'romance', 'seinen', 'slice of life', 'günlük yaşam'] },
+  { roman: 'V', value: 'Fantastik, büyük dünyalı bir seri', title: 'Fantastik', detail: 'Büyülü sistemler ve destansı evrenler', icon: WandSparkles, genres: ['fantasy', 'fantezi', 'isekai', 'bilim kurgu', 'sci-fi', 'macera'] },
+  { roman: 'VI', value: 'Popüler olmayan gizli bir cevher', title: 'Gizli Cevher', detail: 'Az bilinen ama yüksek puanlı hazineler', icon: Eye, genres: [], hidden: true },
 ];
 
-const normalize = (value) => String(value || '').toLocaleLowerCase('tr').normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim();
+const normalize = (value) =>
+  String(value || '')
+    .toLocaleLowerCase('tr')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .trim();
 
 function getSeriesGenres(series) {
   const value = series?.genres ?? series?.genre;
-  if (Array.isArray(value)) return value.filter(Boolean).map(String);
-  if (typeof value === 'string') return value.split(/[·,]/).map((genre) => genre.trim()).filter(Boolean);
-  return [];
+  const list = Array.isArray(value)
+    ? value.filter(Boolean).map(String)
+    : typeof value === 'string'
+      ? value.split(/[·,]/).map((g) => g.trim()).filter(Boolean)
+      : [];
+  const seen = new Set();
+  return list.filter((g) => {
+    const key = normalize(g);
+    if (!key || seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
 }
 
 function calculateMatchScore(series, userTopGenres = []) {
   const genres = getSeriesGenres(series).map(normalize);
-  if (!genres.length || !userTopGenres.length) return Number(series?.rating) ? Math.round(55 + Number(series.rating) * 3) : 68;
+  if (!genres.length || !userTopGenres.length) {
+    return Number(series?.rating) ? Math.min(97, Math.round(58 + Number(series.rating) * 3.2)) : 74;
+  }
   const preferred = userTopGenres.map(normalize);
   const matches = genres.reduce((score, genre) => {
     const index = preferred.findIndex((item) => genre.includes(item) || item.includes(genre));
@@ -82,7 +95,7 @@ function localRecommendations(pool, mood, topGenres, readingHistory, limit = 10)
   return candidates
     .map((series) => {
       const genres = getSeriesGenres(series).map(normalize);
-      const moodHits = moodGenres.filter((moodGenre) => genres.some((genre) => genre.includes(moodGenre) || moodGenre.includes(genre))).length;
+      const moodHits = moodGenres.filter((mg) => genres.some((g) => g.includes(mg) || mg.includes(g))).length;
       const personalScore = calculateMatchScore(series, topGenres);
       const hiddenScore = mood?.hidden ? Math.max(0, 22 - ((Number(series.reads_num) || 0) / popularityCeiling) * 22) : 0;
       const moodScore = moodGenres.length ? Math.min(moodHits / 2, 1) * 28 : 0;
@@ -91,137 +104,272 @@ function localRecommendations(pool, mood, topGenres, readingHistory, limit = 10)
         ...series,
         matchScore: Math.min(score, 99),
         oracleReason: mood?.hidden
-          ? 'Okuma tercihlerinle uyumlu, daha az kişinin keşfettiği bir seri.'
+          ? 'Okuma zevkinle örtüşen ama henüz kalabalıklar tarafından keşfedilmemiş özel bir seri.'
           : moodGenres.length
-            ? moodHits ? `Seçtiğin ${mood.title.toLocaleLowerCase('tr')} havasına ve okuma tercihlerine yakın.` : 'Puanı ve genel okuma tercihlerinle eşleştiği için seçildi.'
-            : 'Okuma geçmişindeki türler ve seri puanı birlikte değerlendirildi.',
+            ? moodHits
+              ? `Seçtiğin ${mood.title.toLocaleLowerCase('tr')} atmosferine ve okuma profiline birebir yaklaşıyor.`
+              : 'Yüksek okur puanı ve genel hikâye dengesiyle yıldız haritana girdi.'
+            : 'Okuma geçmişindeki tür ağırlıkları ve seri puanı birlikte harmanlandı.',
       };
     })
     .sort((a, b) => b.matchScore - a.matchScore || (Number(b.rating) || 0) - (Number(a.rating) || 0))
     .slice(0, limit);
 }
 
-function MoodOption({ mood, selected, onSelect, disabled = false }) {
-  const Icon = mood.icon;
+// ════════════════════════════════════════════════════════════════════════
+// TAROT CARD (Hero 3-Card Fan) & DESTINY RAIL SHELF
+// ════════════════════════════════════════════════════════════════════════
+const TarotCard = memo(function TarotCard({ item, roman, slot, matchScore }) {
+  if (!item) {
+    return (
+      <div className={`mpo-tarot-card mpo-tarot-card--${slot}`} aria-hidden="true" style={{ opacity: 0.45 }}>
+        <div className="mpo-tarot-head">
+          <span>{roman}</span>
+          <span className="mpo-tarot-match">•••</span>
+        </div>
+        <div className="mpo-tarot-art" style={{ background: 'rgba(45,212,191,0.06)' }} />
+        <div className="mpo-tarot-foot">
+          <div className="mpo-tarot-title">Yıldızlar hizalanıyor…</div>
+          <div className="mpo-tarot-meta"><span>Oracle</span></div>
+        </div>
+      </div>
+    );
+  }
+  const rating = Number(item.rating) ? Number(item.rating).toFixed(1) : null;
+  const genre = getSeriesGenres(item)[0] || 'Manga';
+  const isCenter = slot === 'center';
   return (
-    <button
-      type="button"
-      aria-pressed={selected}
-      onClick={() => onSelect(mood.value)}
-      disabled={disabled}
-      className={`group flex min-h-[86px] items-center gap-3 rounded-2xl border p-3 text-left transition-all duration-200 disabled:cursor-wait disabled:opacity-60 sm:p-4 ${selected
-        ? 'border-violet-300/60 bg-violet-400/15 shadow-[0_10px_30px_rgba(139,92,246,0.14)]'
-        : 'border-white/[0.08] bg-white/[0.025] hover:border-white/20 hover:bg-white/[0.055]'}`}
-    >
-      <span className={`grid h-10 w-10 shrink-0 place-items-center rounded-xl transition-colors ${selected ? 'bg-violet-300 text-[#171021]' : 'bg-white/[0.06] text-violet-200 group-hover:bg-violet-300/15'}`}>
-        <Icon size={18} aria-hidden="true" />
-      </span>
-      <span className="min-w-0 flex-1">
-        <span className="block text-sm font-bold text-white">{mood.title}</span>
-        <span className="mt-1 block text-xs leading-4 text-slate-400">{mood.detail}</span>
-      </span>
-      {selected && <Check className="shrink-0 text-violet-200" size={17} aria-hidden="true" />}
-    </button>
+    <Link to={`/manga/${item.slug}`} className={`mpo-tarot-card mpo-tarot-card--${slot}`}>
+      <div className="mpo-tarot-head">
+        <span>{roman}</span>
+        <span className="mpo-tarot-match">%{matchScore} UYUM</span>
+      </div>
+      <div className="mpo-tarot-art">
+        <img
+          src={getOptimizedImage(item.cover, isCenter ? 320 : 260)}
+          alt={item.title}
+          width="260"
+          height="390"
+          loading={isCenter ? 'eager' : 'lazy'}
+          fetchPriority={isCenter ? 'high' : undefined}
+          decoding="async"
+          onError={handleImageError}
+        />
+      </div>
+      <div className="mpo-tarot-foot">
+        <h3 className="mpo-tarot-title">{item.title}</h3>
+        <div className="mpo-tarot-meta">
+          <span>{genre}</span>
+          {rating && (
+            <span className="mpo-tarot-rating">
+              <Star size={11} fill="currentColor" /> {rating}
+            </span>
+          )}
+        </div>
+      </div>
+    </Link>
+  );
+});
+
+const DestinyCard = memo(function DestinyCard({ item, matchScore }) {
+  const rating = Number(item.rating) ? Number(item.rating).toFixed(1) : null;
+  const genres = getSeriesGenres(item);
+  return (
+    <Link to={`/manga/${item.slug}`} className="mpo-destiny-card">
+      <div className="mpo-destiny-art">
+        <img
+          src={getOptimizedImage(item.cover, 360)}
+          alt={item.title}
+          width="220"
+          height="330"
+          loading="lazy"
+          decoding="async"
+          onError={handleImageError}
+        />
+        <span className="mpo-match-chip">%{matchScore}</span>
+        {rating && (
+          <span className="mpo-star-chip">
+            <Star size={10} fill="currentColor" /> {rating}
+          </span>
+        )}
+      </div>
+      <div className="mpo-destiny-info">
+        <h3>{item.title}</h3>
+        <p>{genres.slice(0, 2).join(' · ') || 'Keşfedilmeyi bekliyor'}</p>
+      </div>
+    </Link>
+  );
+});
+
+function OracleShelf({ roman, title, subtitle, items, userTopGenres }) {
+  const railRef = useRef(null);
+  const slide = useCallback((dir) => {
+    const el = railRef.current;
+    if (!el) return;
+    el.scrollBy({ left: dir * Math.max(300, Math.round(el.clientWidth * 0.76)), behavior: 'smooth' });
+  }, []);
+
+  if (!items.length) return null;
+
+  return (
+    <section className="mpo-shelf">
+      <div className="mpo-shelf-head">
+        <div>
+          <span className="mpo-shelf-roman">{roman}</span>
+          <h2 className="mpo-sec-heading">{title}</h2>
+          {subtitle && <p className="mpo-sec-desc">{subtitle}</p>}
+        </div>
+        <div className="mpo-shelf-nav">
+          <button type="button" className="mpo-brass-circle" onClick={() => slide(-1)} aria-label="Sola kaydır">
+            <ChevronLeft size={16} />
+          </button>
+          <button type="button" className="mpo-brass-circle" onClick={() => slide(1)} aria-label="Sağa kaydır">
+            <ChevronRight size={16} />
+          </button>
+        </div>
+      </div>
+
+      <div className="mpo-rail" ref={railRef}>
+        {items.map((item) => (
+          <DestinyCard
+            key={item.id}
+            item={item}
+            matchScore={item.matchScore || calculateMatchScore(item, userTopGenres)}
+          />
+        ))}
+      </div>
+    </section>
   );
 }
 
+// ════════════════════════════════════════════════════════════════════════
+// MAIN ORACLE PAGE
+// ════════════════════════════════════════════════════════════════════════
 export default function OraclePage() {
   const { sortedSeries = [] } = useApp();
   const { user, readingHistory = [] } = useAuth();
   const [oracleMood, setOracleMood] = useState(() => {
     try {
-      const storedMood = window.localStorage.getItem('mahorapeak:oracle-mood');
-      return MOODS.some((mood) => mood.value === storedMood) ? storedMood : MOODS[0].value;
-    } catch { return MOODS[0].value; }
+      const stored = window.localStorage.getItem('mahorapeak:oracle-mood');
+      return MOODS.some((m) => m.value === stored) ? stored : MOODS[0].value;
+    } catch {
+      return MOODS[0].value;
+    }
   });
   const [aiRecommendations, setAiRecommendations] = useState([]);
   const [aiBusy, setAiBusy] = useState(false);
   const [aiMessage, setAiMessage] = useState('');
   const [recommendationMode, setRecommendationMode] = useState('local');
   const resultsRef = useRef(null);
-  const moodRef = useRef(null);
+  const altarRef = useRef(null);
 
   useEffect(() => {
-    try { window.localStorage.setItem('mahorapeak:oracle-mood', oracleMood); } catch { /* Storage can be disabled in private browsing. */ }
+    try {
+      window.localStorage.setItem('mahorapeak:oracle-mood', oracleMood);
+    } catch {
+      // ignore storage restrictions
+    }
   }, [oracleMood]);
 
   useSEO({
-    title: 'Oracle',
-    description: 'MahoraPeak Oracle ile okuma zevkine ve ruh hâline uygun yeni manhwa ve webtoon serileri keşfet.',
+    title: 'Oracle — Kişisel Keşif & Kehânet',
+    description: 'MahoraPeak Oracle ile okuma ruhuna ve anlık havana göre kaderindeki yeni manga ve manhwa serilerini keşfet.',
     url: 'https://mahorapeak.com.tr/oracle',
   });
+
+  const validSeries = useMemo(() => sortedSeries.filter((s) => !s.is_deleted), [sortedSeries]);
 
   const { soulProfile, userStats } = useMemo(() => {
     const uniqueHistory = new Map();
     readingHistory.forEach((item) => uniqueHistory.set(String(item.manhwaId), item));
-    const readSeries = sortedSeries.filter((series) => uniqueHistory.has(String(series.id)));
+    const readSeries = validSeries.filter((series) => uniqueHistory.has(String(series.id)));
     const progressCount = [...uniqueHistory.values()].reduce((sum, item) => sum + Math.max(0, Number(item.lastChapter) || 0), 0);
     const genreCount = {};
 
     readSeries.forEach((series) => {
-      const historyItem = uniqueHistory.get(String(series.id));
-      const weight = Math.min(1 + ((Number(historyItem?.lastChapter) || 1) / 20), 5);
-      getSeriesGenres(series).forEach((genre) => { genreCount[genre] = (genreCount[genre] || 0) + weight; });
+      const h = uniqueHistory.get(String(series.id));
+      const weight = Math.min(1 + ((Number(h?.lastChapter) || 1) / 20), 5);
+      getSeriesGenres(series).forEach((genre) => {
+        genreCount[genre] = (genreCount[genre] || 0) + weight;
+      });
     });
 
     const sortedGenres = Object.entries(genreCount).sort((a, b) => b[1] - a[1]);
     const topGenres = sortedGenres.slice(0, 5);
-    const totalGenrePoints = topGenres.reduce((sum, [, value]) => sum + value, 0) || 1;
-    const cosmicDistribution = topGenres.slice(0, 3).map(([label, value]) => ({ label, value: Math.round((value / totalGenrePoints) * 100) }));
+    const totalPoints = topGenres.reduce((sum, [, val]) => sum + val, 0) || 1;
+    const cosmicDistribution = topGenres.slice(0, 3).map(([label, val]) => ({
+      label,
+      value: Math.round((val / totalPoints) * 100),
+    }));
     const userTopGenreNames = topGenres.map(([name]) => normalize(name));
 
     let bestSoulMatch = SOUL_TYPES[2];
     let bestScore = 0;
     for (const soul of SOUL_TYPES) {
-      const matchCount = soul.genres.filter((genre) => userTopGenreNames.some((preferred) => normalize(genre).includes(preferred) || preferred.includes(normalize(genre)))).length;
-      if (matchCount > bestScore) { bestScore = matchCount; bestSoulMatch = soul; }
+      const matchCount = soul.genres.filter((g) =>
+        userTopGenreNames.some((pref) => normalize(g).includes(pref) || pref.includes(normalize(g)))
+      ).length;
+      if (matchCount > bestScore) {
+        bestScore = matchCount;
+        bestSoulMatch = soul;
+      }
     }
 
     const xp = Number(user?.xp) || 0;
     const levelInfo = getLevelInfo(xp, user?.is_elite);
-    const totalSeries = sortedSeries.length;
     const readingRhythm = xp > 10000 ? 'Yoğun' : xp > 5000 ? 'Düzenli' : xp > 1000 ? 'Aktif' : xp > 100 ? 'Başlangıç' : 'Keşfedici';
-    const dnaScore = Math.min(50 + (xp > 0 ? 15 : 0) + (readSeries.length ? 15 : 0) + (progressCount > 100 ? 10 : progressCount / 10) + (bestScore > 0 ? 10 : 0), 99.9).toFixed(1);
+    const dnaScoreNum = Math.min(
+      52 + (xp > 0 ? 15 : 0) + (readSeries.length ? 14 : 0) + (progressCount > 100 ? 10 : progressCount / 10) + (bestScore > 0 ? 9 : 0),
+      99.5
+    );
 
     return {
       soulProfile: {
         ...bestSoulMatch,
-        dnaScore,
+        dnaScore: dnaScoreNum.toFixed(1),
+        dnaNum: dnaScoreNum,
         readingRhythm,
-        cosmicDistribution: cosmicDistribution.length ? cosmicDistribution : [{ label: 'Keşif bekliyor', value: 100 }],
+        cosmicDistribution: cosmicDistribution.length ? cosmicDistribution : [{ label: 'Keşif Bekliyor', value: 100 }],
       },
-      userStats: { progressCount, readSeriesCount: readSeries.length, totalSeries, xp, levelInfo, topGenres: topGenres.map(([name]) => name) },
+      userStats: {
+        progressCount,
+        readSeriesCount: readSeries.length,
+        totalSeries: validSeries.length,
+        xp,
+        levelInfo,
+        topGenres: topGenres.map(([name]) => name),
+      },
     };
-  }, [user, sortedSeries, readingHistory]);
+  }, [user, validSeries, readingHistory]);
 
   const recommendedSeries = useMemo(() => {
     const readIds = new Set(readingHistory.map((item) => String(item.manhwaId)));
-    const unread = sortedSeries.filter((series) => !readIds.has(String(series.id)));
-    const pool = unread.length >= 8 ? unread : sortedSeries;
+    const unread = validSeries.filter((series) => !readIds.has(String(series.id)));
+    const pool = unread.length >= 8 ? unread : validSeries;
     return [...pool]
       .map((series) => ({ ...series, matchScore: calculateMatchScore(series, userStats.topGenres) }))
       .sort((a, b) => b.matchScore - a.matchScore || (Number(b.rating) || 0) - (Number(a.rating) || 0))
       .slice(0, 20);
-  }, [sortedSeries, userStats.topGenres, readingHistory]);
+  }, [validSeries, userStats.topGenres, readingHistory]);
 
-  const handleMoodSelect = (nextMood) => {
+  const handleMoodSelect = useCallback((nextMood) => {
     if (aiBusy || nextMood === oracleMood) return;
     setOracleMood(nextMood);
     setAiRecommendations([]);
     setAiMessage('');
     setRecommendationMode('local');
-  };
+  }, [aiBusy, oracleMood]);
 
   const requestOracleRecommendations = async () => {
-    const selectedMood = MOODS.find((mood) => mood.value === oracleMood) || MOODS[0];
+    const selectedMood = MOODS.find((m) => m.value === oracleMood) || MOODS[0];
     setAiBusy(true);
-    setAiMessage('Oracle okuma zevkini ve seçtiğin havayı eşleştiriyor…');
+    setAiMessage('Yıldız haritan ve seçtiğin atmosfer hizalanıyor…');
 
     if (!user) {
-      const matches = localRecommendations(sortedSeries, selectedMood, userStats.topGenres, readingHistory);
+      const matches = localRecommendations(validSeries, selectedMood, userStats.topGenres, readingHistory);
       setAiRecommendations(matches);
       setRecommendationMode('local');
-      setAiMessage('Kişisel eşleştirme hazır. Hesabına giriş yaptığında Oracle AI açıklamalı seçimler de yapabilir.');
+      setAiMessage('Kehânetin hazır. Giriş yaptığında Oracle AI her seri için özel açıklamalar da yazar.');
       setAiBusy(false);
       return;
     }
@@ -237,12 +385,12 @@ export default function OraclePage() {
         body: JSON.stringify({
           mood: oracleMood,
           genres: userStats.topGenres,
-          candidates: localRecommendations(sortedSeries, selectedMood, userStats.topGenres, readingHistory, 40).map((series) => ({
-            id: series.id,
-            title: series.title,
-            summary: series.summary,
-            genres: getSeriesGenres(series),
-            rating: series.rating,
+          candidates: localRecommendations(validSeries, selectedMood, userStats.topGenres, readingHistory, 40).map((s) => ({
+            id: s.id,
+            title: s.title,
+            summary: s.summary,
+            genres: getSeriesGenres(s),
+            rating: s.rating,
           })),
         }),
       });
@@ -250,32 +398,37 @@ export default function OraclePage() {
       const contentType = response.headers.get('content-type') || '';
       if (!contentType.includes('application/json')) {
         const localPreview = ['localhost', '127.0.0.1'].includes(window.location.hostname);
-        throw new Error(localPreview
-          ? 'Yerel önizlemede AI servisi kapalı; kişisel eşleştirme kullanıldı.'
-          : `Oracle servisi beklenmeyen bir yanıt verdi (HTTP ${response.status}).`);
+        throw new Error(
+          localPreview
+            ? 'Yerel önizlemede AI servisi kapalı; kişisel yıldız eşleştirmesi kullanıldı.'
+            : `Oracle servisi beklenmeyen bir yanıt verdi (HTTP ${response.status}).`
+        );
       }
+
       const result = await response.json().catch(() => null);
       if (!result || typeof result !== 'object') throw new Error('Oracle geçerli bir yanıt vermedi.');
       if (!response.ok) throw new Error(result?.error || 'Oracle servisi şu anda yanıt veremiyor.');
 
-      const seriesById = new Map(sortedSeries.map((series) => [String(series.id), series]));
+      const seriesById = new Map(validSeries.map((s) => [String(s.id), s]));
       const readIds = new Set(readingHistory.map((item) => String(item.manhwaId)));
-      const hasUnreadSeries = sortedSeries.some((series) => !readIds.has(String(series.id)));
-      const matches = (result.recommendations || []).flatMap((item) => {
-        const series = seriesById.get(String(item.id));
-        if (hasUnreadSeries && readIds.has(String(item.id))) return [];
-        return series ? [{ ...series, oracleReason: item.reason, isOraclePick: true, matchScore: calculateMatchScore(series, userStats.topGenres) }] : [];
-      }).filter((item, index, all) => all.findIndex((candidate) => String(candidate.id) === String(item.id)) === index);
+      const hasUnread = validSeries.some((s) => !readIds.has(String(s.id)));
+      const matches = (result.recommendations || [])
+        .flatMap((item) => {
+          const s = seriesById.get(String(item.id));
+          if (hasUnread && readIds.has(String(item.id))) return [];
+          return s ? [{ ...s, oracleReason: item.reason, isOraclePick: true, matchScore: calculateMatchScore(s, userStats.topGenres) }] : [];
+        })
+        .filter((item, idx, all) => all.findIndex((c) => String(c.id) === String(item.id)) === idx);
+
       if (!matches.length) throw new Error('Bu seçim için uygun AI önerisi bulunamadı.');
       setAiRecommendations(matches);
       setRecommendationMode('ai');
-      setAiMessage(`${matches.length} seri, seçimin ve okuma tercihlerine göre Oracle AI tarafından seçildi.`);
+      setAiMessage(`${matches.length} seri, ruh hâline ve okuma profiline göre Oracle AI tarafından mühürlendi.`);
     } catch (error) {
-      const matches = localRecommendations(sortedSeries, selectedMood, userStats.topGenres, readingHistory);
+      const matches = localRecommendations(validSeries, selectedMood, userStats.topGenres, readingHistory);
       setAiRecommendations(matches);
       setRecommendationMode('local');
-      const detail = error.message || 'Oracle servisine ulaşılamadı.';
-      setAiMessage(`${detail} Bu arada kişisel eşleştirme sonuçlarını hazırladım.`);
+      setAiMessage(`${error.message || 'Oracle servisine ulaşılamadı.'} Kişisel eşleştirme sonuçlarını hemen hazırladım.`);
     } finally {
       setAiBusy(false);
     }
@@ -288,228 +441,327 @@ export default function OraclePage() {
   }, [aiRecommendations, aiBusy]);
 
   const systemRank = useMemo(() => {
-    if (!user) return { value: 'Misafir', subtext: 'Giriş yapınca okuma profilin kaydedilir.' };
+    if (!user) return { value: 'Misafir Gezgin', subtext: 'Giriş yapınca okuma profilin kaydedilir.' };
     const levelInfo = getLevelInfo(user.xp || 0, user.is_elite);
-    return { value: levelInfo.rank, subtext: user.discord_id ? `Discord bağlı · Lv.${levelInfo.level}` : `Lv.${levelInfo.level} · Discord bağlantısı bekleniyor` };
+    return {
+      value: levelInfo.rank,
+      subtext: user.discord_id ? `Discord bağlı · Lv.${levelInfo.level}` : `Lv.${levelInfo.level} · Okur Profili`,
+    };
   }, [user]);
 
-  if (!sortedSeries.length) return <Loader fullScreen={false} text="Oracle keşif alanı hazırlanıyor…" />;
+  // Katalog yüklenirken de Oracle Hero iskeletini hemen çiz (CLS = 0, anlık LCP)
+  const deckSource = aiRecommendations.length >= 3 ? aiRecommendations : recommendedSeries;
+  const centerCard = deckSource[0];
+  const leftCard = deckSource[1];
+  const rightCard = deckSource[2];
 
-  const topMatch = aiRecommendations[0] || recommendedSeries[0];
-  const row1 = aiRecommendations.length > 1 ? aiRecommendations.slice(1, 10) : recommendedSeries.slice(1, 10);
-  const featuredIds = new Set(aiRecommendations.length ? aiRecommendations.map((series) => String(series.id)) : [String(recommendedSeries[0]?.id || '')]);
-  const row1Ids = new Set(row1.map((series) => String(series.id)));
-  const discoveryShelfIds = new Set([...featuredIds, ...row1Ids]);
-  const hiddenGems = [...sortedSeries]
-    .filter((series) => !featuredIds.has(String(series.id)) && !row1Ids.has(String(series.id)) && !readingHistory.some((item) => String(item.manhwaId) === String(series.id)))
-    .filter((series) => !Number(series.rating) || Number(series.rating) >= 6.5)
+  const row1 = aiRecommendations.length > 1 ? aiRecommendations.slice(1, 11) : recommendedSeries.slice(3, 13);
+  const usedIds = new Set([centerCard, leftCard, rightCard, ...row1].filter(Boolean).map((s) => String(s.id)));
+
+  const hiddenGems = [...validSeries]
+    .filter((s) => !usedIds.has(String(s.id)) && !readingHistory.some((item) => String(item.manhwaId) === String(s.id)))
+    .filter((s) => !Number(s.rating) || Number(s.rating) >= 6.5)
     .sort((a, b) => (Number(a.reads_num) || 0) - (Number(b.reads_num) || 0) || (Number(b.rating) || 0) - (Number(a.rating) || 0))
     .slice(0, 10);
-  const boundaryPicks = [...sortedSeries]
-    .map((series) => ({ ...series, matchScore: calculateMatchScore(series, userStats.topGenres) }))
-    .filter((series) => !discoveryShelfIds.has(String(series.id)) && Number(series.rating) >= 8.5 && (userStats.topGenres.length ? series.matchScore < 55 : Number(series.reads_num) < 5000))
+
+  const hiddenIds = new Set(hiddenGems.map((s) => String(s.id)));
+  const boundaryPicks = [...validSeries]
+    .map((s) => ({ ...s, matchScore: calculateMatchScore(s, userStats.topGenres) }))
+    .filter((s) => !usedIds.has(String(s.id)) && !hiddenIds.has(String(s.id)) && Number(s.rating) >= 7.5)
     .sort((a, b) => (Number(b.rating) || 0) - (Number(a.rating) || 0))
     .slice(0, 10);
-  const heroImage = getOptimizedImage(topMatch?.cover, 560);
+
+  const activeMoodObj = MOODS.find((m) => m.value === oracleMood) || MOODS[0];
+  const circumference = 2 * Math.PI * 66;
+  const dashOffset = circumference * (1 - soulProfile.dnaNum / 100);
 
   return (
-    <main className="relative min-h-screen overflow-x-hidden bg-[#090812] pb-20 text-white selection:bg-violet-300/30">
-      <NebulaBackground />
-      <div className="pointer-events-none fixed inset-0 z-[1] bg-[radial-gradient(ellipse_at_top_left,rgba(124,58,237,.11),transparent_42%),radial-gradient(ellipse_at_70%_25%,rgba(14,165,233,.07),transparent_34%)]" />
+    <main className="mpo-page" id="oracle-top">
+      <div className="mpo-cosmos-grid" aria-hidden="true" />
 
-      {/* Featured discovery */}
-      <section className="oracle-hero relative z-10 border-b border-white/[0.07]">
-        <img src="/yayinarkaplan.jpg" alt="" aria-hidden="true" className="oracle-hero__background" decoding="async" />
-        <div className="oracle-hero__overlay" />
-        <div className="oracle-hero__glow" />
+      {/* 1. CENTERED CELESTIAL OBSERVATORY HERO + 3-CARD TAROT FAN */}
+      <section className="mpo-hero" aria-label="MahoraPeak Oracle">
+        <div className="mpo-astrolabe" aria-hidden="true">
+          <div className="mpo-ring-outer" />
+          <div className="mpo-ring-mid" />
+          <div className="mpo-ring-inner" />
+        </div>
 
-        <div className="oracle-hero__inner">
-          <div className="oracle-hero__copy">
-              <div className="mb-7 flex flex-wrap items-center gap-3">
-                <span className="inline-flex items-center gap-2 rounded-full border border-violet-200/25 bg-[#181322]/75 px-3 py-1.5 text-[11px] font-black uppercase tracking-[0.18em] text-violet-100 backdrop-blur-md"><Sparkles size={14} className="text-violet-200" /> MahoraPeak Oracle</span>
-                <span className="inline-flex items-center gap-2 text-xs font-semibold text-slate-200/80"><Compass size={14} className="text-cyan-200" /> Kişisel seri keşfi</span>
-              </div>
-
-              <motion.div initial={{ opacity: 0, y: 15 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.45 }}>
-                <p className="mb-3 text-xs font-black uppercase tracking-[0.24em] text-violet-200">Bir sonraki favorinle tanış</p>
-                <h1 className="oracle-hero__title">
-                  Hikâyen <span className="oracle-hero__title-accent">buradan</span><br className="hidden sm:block" /> devam etsin.
-                </h1>
-                <p className="mt-5 max-w-[560px] text-base leading-7 text-slate-100/80 sm:text-lg">
-                  {userStats.topGenres.length
-                    ? `Okuma geçmişindeki ${userStats.topGenres.slice(0, 2).join(' ve ')} türlerini bugünkü ruh hâlinle eşleştir.`
-                    : 'Ruh hâlini seç; Oracle seri türlerini ve puanlarını eşleştirip sana yeni bir hikâye bulsun.'}
-                </p>
-              </motion.div>
-
-              <div className="mt-7 flex flex-wrap gap-3">
-                <button type="button" onClick={() => moodRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' })} className="inline-flex min-h-12 items-center gap-2 rounded-xl bg-gradient-to-r from-violet-200 to-fuchsia-200 px-5 text-sm font-black text-[#171020] shadow-[0_12px_34px_rgba(167,139,250,.24)] transition hover:-translate-y-0.5 hover:brightness-110">
-                  <Sparkles size={17} /> Hikâyemi bul <ArrowDown size={16} />
-                </button>
-                {topMatch?.slug && <Link to={`/manga/${topMatch.slug}`} className="inline-flex min-h-12 items-center gap-2 rounded-xl border border-white/15 bg-black/25 px-4 text-sm font-bold text-white backdrop-blur-md transition hover:border-white/30 hover:bg-white/[0.09]"><BookOpen size={17} /> Bugünün keşfine bak</Link>}
-              </div>
-
-              <div className="mt-8 flex flex-wrap items-center gap-x-5 gap-y-2.5 border-t border-white/10 pt-4 text-xs font-semibold text-slate-200/75">
-                <span className="inline-flex items-center gap-2"><Layers size={15} className="text-violet-200" /> {userStats.totalSeries.toLocaleString('tr-TR')} seri</span>
-                <span className="inline-flex items-center gap-2"><BookOpen size={15} className="text-cyan-200" /> {userStats.readSeriesCount} okunan</span>
-                <span className="inline-flex items-center gap-2"><Star size={15} className="text-amber-200" /> {userStats.topGenres.length ? 'Profilin hazır' : 'Keşfin burada başlar'}</span>
-              </div>
+        <div className="mpo-shell">
+          <div className="mpo-hero-header">
+            <div className="mpo-celestial-pill">
+              <Compass size={14} />
+              <span>MahoraPeak Oracle • Astral Keşif</span>
             </div>
 
-            {topMatch && (
-              <motion.div initial={{ opacity: 0, y: 15 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.12, duration: 0.45 }} className="oracle-hero__feature">
-                <Link to={`/manga/${topMatch.slug}`} className="group block overflow-hidden rounded-[24px] border border-white/15 bg-[#15121f]/80 p-2.5 shadow-[0_24px_90px_rgba(0,0,0,.42)] backdrop-blur-xl transition duration-300 hover:-translate-y-1 hover:border-violet-200/45">
-                  <div className="oracle-hero__poster relative overflow-hidden rounded-[17px] bg-[#211b30]">
-                    <img src={heroImage} alt={topMatch.title} onError={handleImageError} className="h-full w-full object-cover transition duration-700 group-hover:scale-[1.045]" loading="eager" decoding="async" />
-                    <div className="absolute inset-0 bg-gradient-to-t from-[#100d19] via-[#100d19]/15 to-transparent" />
-                    <span className="absolute left-3 top-3 inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-black/55 px-2.5 py-1.5 text-[10px] font-black uppercase tracking-wider text-white backdrop-blur-md"><Sparkles size={12} className="text-violet-200" /> Bugünün keşfi</span>
-                    <div className="absolute inset-x-0 bottom-0 p-4">
-                      <div className="mb-2 flex items-center gap-2 text-xs font-bold text-amber-200"><Star size={14} fill="currentColor" /> {Number(topMatch.rating) ? Number(topMatch.rating).toFixed(1) : '—'} <span className="text-white/40">·</span> %{topMatch.matchScore || calculateMatchScore(topMatch, userStats.topGenres)} uyum</div>
-                      <h2 className="line-clamp-2 text-xl font-black leading-tight text-white">{topMatch.title}</h2>
-                      <p className="mt-2 line-clamp-2 text-xs leading-5 text-slate-200/75">{topMatch.oracleReason || topMatch.summary || 'Tercihlerine göre sıradaki keşfin olabilir.'}</p>
+            <h1 className="mpo-hero-title">
+              Kaderindeki Hikâye <span className="mpo-gold-shimmer">Seni Çağırıyor</span>
+            </h1>
+
+            <p className="mpo-hero-whisper">
+              “{soulProfile.title} izleri yıldızlarda parlıyor — sıradaki evrenini seç.”
+            </p>
+
+            <p className="mpo-hero-sub">
+              {userStats.topGenres.length
+                ? `Okuma geçmişindeki ${userStats.topGenres.slice(0, 2).join(' ve ')} çizgisini anlık ruh hâlinle birleştirip sana özel seriler çıkarıyoruz.`
+                : 'Ruh hâlini aşağıdan seç; Oracle seri türlerini, puanlarını ve okuma ritmini harmanlayıp sana en uygun hikâyeyi işaret etsin.'}
+            </p>
+
+            <div className="mpo-hero-cta-row">
+              <button
+                type="button"
+                className="mpo-btn-ritual"
+                onClick={() => altarRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' })}
+              >
+                <Sparkles size={16} />
+                Kehâneti Başlat
+                <ArrowDown size={15} />
+              </button>
+              {centerCard?.slug && (
+                <Link to={`/manga/${centerCard.slug}`} className="mpo-btn-brass">
+                  <BookOpen size={15} />
+                  Ana Kartı Aç
+                </Link>
+              )}
+            </div>
+          </div>
+
+          {/* 3-Card Tarot Destiny Fan */}
+          <div className="mpo-tarot-deck" aria-label="Öne çıkan kader kartları">
+            <TarotCard
+              item={leftCard}
+              roman="II · İZ"
+              slot="left"
+              matchScore={leftCard?.matchScore || calculateMatchScore(leftCard, userStats.topGenres)}
+            />
+            <TarotCard
+              item={centerCard}
+              roman="I · ANA KEHÂNET"
+              slot="center"
+              matchScore={centerCard?.matchScore || calculateMatchScore(centerCard, userStats.topGenres)}
+            />
+            <TarotCard
+              item={rightCard}
+              roman="III · YANKI"
+              slot="right"
+              matchScore={rightCard?.matchScore || calculateMatchScore(rightCard, userStats.topGenres)}
+            />
+          </div>
+        </div>
+      </section>
+
+      <div className="mpo-shell">
+        {/* 2. RITUAL MOOD ALTAR + SOUL CONSTELLATION SIDEBAR */}
+        <section ref={altarRef} className="mpo-altar-section" aria-label="Ruh hâli seçimi ve okuma profili">
+          <div className="mpo-altar-layout">
+            <div className="mpo-sanctuary-card">
+              <span className="mpo-kicker">
+                <Telescope size={14} /> Kehânet Sunak Alanı
+              </span>
+              <h2 className="mpo-sec-heading">Bugün nasıl bir hikâye arıyorsun?</h2>
+              <p className="mpo-sec-desc">
+                Altı arkaik ruh hâlinden birini seç. Oracle seçtiğin atmosferi katalogdaki tüm serilerle eşleştirsin.
+              </p>
+
+              <div className="mpo-arcana-grid" role="group" aria-label="Ruh hâli kartları">
+                {MOODS.map((mood) => {
+                  const Icon = mood.icon;
+                  const selected = oracleMood === mood.value;
+                  return (
+                    <button
+                      key={mood.value}
+                      type="button"
+                      className="mpo-arcana"
+                      aria-pressed={selected}
+                      disabled={aiBusy}
+                      onClick={() => handleMoodSelect(mood.value)}
+                    >
+                      <div className="mpo-arcana-top">
+                        <span className="mpo-arcana-roman">ARCANA {mood.roman}</span>
+                        <span className="mpo-arcana-icon" aria-hidden="true">
+                          <Icon size={16} />
+                        </span>
+                      </div>
+                      <span className="mpo-arcana-title">{mood.title}</span>
+                      <span className="mpo-arcana-detail">{mood.detail}</span>
+                    </button>
+                  );
+                })}
+              </div>
+
+              <div className="mpo-altar-footer">
+                <div className="mpo-selected-readout">
+                  Seçili Kart: <strong>{activeMoodObj.roman} · {activeMoodObj.title}</strong>
+                </div>
+                <button
+                  type="button"
+                  className="mpo-btn-ritual"
+                  onClick={requestOracleRecommendations}
+                  disabled={aiBusy || !validSeries.length}
+                >
+                  {aiBusy ? <RefreshCw size={15} className="animate-spin" /> : <Sparkles size={15} />}
+                  {aiBusy ? 'Harita Okunuyor…' : 'Kehâneti Oluştur'}
+                </button>
+              </div>
+
+              {aiMessage && (
+                <div role="status" aria-live="polite" className="mpo-status-scroll">
+                  <Info size={16} style={{ color: '#5eead4', flexShrink: 0, marginTop: 2 }} />
+                  <span>{aiMessage}</span>
+                </div>
+              )}
+            </div>
+
+            {/* Soul Constellation Astrolabe Sidebar */}
+            <aside className="mpo-soul-panel" aria-label="Okuma ruhu profili">
+              <div>
+                <span className="mpo-kicker">
+                  <Activity size={13} /> Senin Okuma İzin
+                </span>
+                <h2 className="mpo-soul-archetype">{soulProfile.title}</h2>
+                <p className="mpo-sec-desc" style={{ fontSize: 13 }}>{soulProfile.desc}</p>
+              </div>
+
+              <div className="mpo-astrolabe-gauge" aria-label={`Uyum DNA oranı yüzde ${soulProfile.dnaScore}`}>
+                <svg className="mpo-gauge-svg" viewBox="0 0 160 160">
+                  <defs>
+                    <linearGradient id="mpoGaugeGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+                      <stop offset="0%" stopColor="#2dd4bf" />
+                      <stop offset="100%" stopColor="#e5c37a" />
+                    </linearGradient>
+                  </defs>
+                  <circle cx="80" cy="80" r="66" fill="none" stroke="rgba(229,195,122,0.16)" strokeWidth="6" />
+                  <circle cx="80" cy="80" r="54" fill="none" stroke="rgba(45,212,191,0.22)" strokeWidth="1" strokeDasharray="3 5" />
+                  <circle
+                    cx="80"
+                    cy="80"
+                    r="66"
+                    fill="none"
+                    stroke="url(#mpoGaugeGrad)"
+                    strokeWidth="6"
+                    strokeLinecap="round"
+                    strokeDasharray={circumference}
+                    strokeDashoffset={dashOffset}
+                  />
+                </svg>
+                <div className="mpo-gauge-center">
+                  <span className="mpo-gauge-score">%{soulProfile.dnaScore}</span>
+                  <span className="mpo-gauge-label">Ruh İzi</span>
+                </div>
+              </div>
+
+              <div className="mpo-soul-bars">
+                {soulProfile.cosmicDistribution.map((item) => (
+                  <div key={item.label} className="mpo-bar-row">
+                    <div className="mpo-bar-head">
+                      <span>{item.label}</span>
+                      <strong>%{item.value}</strong>
+                    </div>
+                    <div className="mpo-bar-track">
+                      <div className="mpo-bar-fill" style={{ width: `${Math.max(8, item.value)}%` }} />
                     </div>
                   </div>
-                  <div className="flex items-center justify-between px-2 pb-1 pt-3 text-xs font-bold text-slate-300">
-                    <span>{recommendationMode === 'ai' ? 'Oracle AI seçimi' : 'Kişisel eşleştirme'}</span>
-                    <span className="inline-flex items-center gap-1.5 text-violet-200 group-hover:text-white">Seriyi aç <ArrowRight size={14} /></span>
-                  </div>
+                ))}
+              </div>
+
+              <div className="mpo-soul-metrics">
+                <div className="mpo-mini-metric">
+                  <span>Okunan Seri</span>
+                  <strong>{userStats.readSeriesCount}</strong>
+                </div>
+                <div className="mpo-mini-metric">
+                  <span>Rütbe</span>
+                  <strong>{systemRank.value}</strong>
+                </div>
+              </div>
+            </aside>
+          </div>
+        </section>
+
+        {/* 3. PROPHECY VERDICT BANNER (Shown when user runs Oracle recommendation) */}
+        <div ref={resultsRef} style={{ scrollMarginTop: 100 }}>
+          {aiRecommendations.length > 0 && (
+            <section className="mpo-prophecy-banner" aria-label="Oracle kehânet sonucu">
+              <div style={{ maxWidth: 780 }}>
+                <span className="mpo-kicker">
+                  <Sparkles size={13} /> {recommendationMode === 'ai' ? 'Oracle AI Mühürlü Seçim' : 'Kişisel Yıldız Eşleştirmesi'}
+                </span>
+                <h2 className="mpo-sec-heading">{aiRecommendations[0]?.title}</h2>
+                <p className="mpo-prophecy-quote">
+                  “{aiRecommendations[0]?.oracleReason || 'Bu seri seçtiğin atmosfer ve okuma ritminle tam örtüşüyor.'}”
+                </p>
+              </div>
+              {aiRecommendations[0]?.slug && (
+                <Link to={`/manga/${aiRecommendations[0].slug}`} className="mpo-btn-ritual">
+                  <BookOpen size={15} /> Seriyi Aç <ArrowRight size={15} />
                 </Link>
-              </motion.div>
-            )}
-        </div>
-      </section>
-
-      {/* Mood selector */}
-      <section ref={moodRef} className="relative z-10 mx-auto -mt-1 max-w-[1440px] scroll-mt-24 px-4 pt-8 sm:px-8 lg:px-12 lg:pt-12">
-        <div className="grid gap-5 xl:grid-cols-[minmax(0,1.35fr)_minmax(280px,.65fr)]">
-          <div className="relative overflow-hidden rounded-[26px] border border-white/[0.09] bg-[linear-gradient(135deg,rgba(27,22,42,.96),rgba(15,14,25,.96)_55%,rgba(22,17,35,.96))] p-5 shadow-[0_22px_70px_rgba(0,0,0,.25)] sm:p-7">
-            <div className="pointer-events-none absolute -right-12 -top-24 h-64 w-64 rounded-full bg-violet-500/[0.11] blur-3xl" />
-            <div className="relative">
-              <div className="flex flex-wrap items-end justify-between gap-4">
-                <div>
-                  <p className="mb-2 inline-flex items-center gap-2 text-xs font-black uppercase tracking-[0.2em] text-violet-200"><Telescope size={15} /> Keşif ayarları</p>
-                  <h2 className="text-2xl font-black tracking-tight sm:text-3xl">Bugün nasıl bir hikâye arıyorsun?</h2>
-                  <p className="mt-2 max-w-xl text-sm leading-6 text-slate-400">Bir ruh hâli seç. Oracle, seri türlerini ve okuma profilini eşleştirip sonuçların neden uyduğunu gösterecek.</p>
-                </div>
-                <span className="hidden rounded-full border border-white/10 bg-white/[0.035] px-3 py-1.5 text-[11px] font-bold text-slate-400 sm:inline-flex">1 · Ruh hâlini seç</span>
-              </div>
-
-              <div className="mt-6 grid gap-2.5 sm:grid-cols-2 xl:grid-cols-3">
-                {MOODS.map((mood) => <MoodOption key={mood.value} mood={mood} selected={oracleMood === mood.value} onSelect={handleMoodSelect} disabled={aiBusy} />)}
-              </div>
-
-              <div className="mt-5 flex flex-col gap-3 border-t border-white/[0.07] pt-5 sm:flex-row sm:items-center sm:justify-between">
-                <p className="text-xs text-slate-400">Seçimin: <span className="font-bold text-slate-200">{MOODS.find((mood) => mood.value === oracleMood)?.title}</span></p>
-                <button type="button" onClick={requestOracleRecommendations} disabled={aiBusy || !sortedSeries.length} className="inline-flex min-h-12 items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-violet-300 via-fuchsia-300 to-cyan-200 px-5 text-sm font-black text-[#171020] shadow-[0_12px_34px_rgba(168,85,247,.2)] transition duration-200 hover:brightness-110 disabled:cursor-wait disabled:opacity-60">
-                  {aiBusy ? <RefreshCw size={17} className="animate-spin" /> : <Sparkles size={17} />}
-                  {aiBusy ? 'Eşleştiriliyor…' : 'Bana seri öner'}
-                </button>
-              </div>
-
-              <AnimatePresence initial={false}>
-                {aiMessage && (
-                  <motion.div key={aiMessage} initial={{ opacity: 0, height: 0, marginTop: 0 }} animate={{ opacity: 1, height: 'auto', marginTop: 16 }} exit={{ opacity: 0, height: 0, marginTop: 0 }} role="status" aria-live="polite" className={`overflow-hidden rounded-xl border px-4 py-3 text-sm ${recommendationMode === 'ai' ? 'border-emerald-300/20 bg-emerald-300/[0.06] text-emerald-100' : 'border-violet-200/15 bg-violet-200/[0.05] text-slate-200'}`}>
-                    <span className="inline-flex items-start gap-2"><Info size={16} className="mt-0.5 shrink-0 text-violet-200" />{aiMessage}</span>
-                  </motion.div>
-                )}
-              </AnimatePresence>
-            </div>
-          </div>
-
-          <aside className="relative overflow-hidden rounded-[26px] border border-violet-200/10 bg-[#13111d] p-5 sm:p-6">
-            <div className="absolute -bottom-16 -right-12 h-48 w-48 rounded-full bg-cyan-400/[0.08] blur-3xl" />
-            <div className="relative flex h-full flex-col">
-              <div className="flex items-start justify-between gap-4">
-                <div>
-                  <p className="text-xs font-black uppercase tracking-[0.18em] text-slate-400">Senin okuma izi</p>
-                  <h2 className="mt-2 text-xl font-black">{soulProfile.title}</h2>
-                  <p className="mt-1 text-xs text-slate-400">{userStats.topGenres.length ? userStats.topGenres.slice(0, 3).join(' · ') : 'Okudukça burada şekillenir'}</p>
-                </div>
-                <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl border border-violet-200/15 bg-violet-200/[0.07] text-violet-100"><Activity size={18} /></span>
-              </div>
-              <div className="my-3 flex flex-1 items-center justify-center overflow-hidden"><SoulDNA profile={soulProfile} /></div>
-              <div className="grid grid-cols-2 gap-2 border-t border-white/[0.07] pt-4">
-                <div className="rounded-xl bg-white/[0.035] p-3"><span className="block text-[10px] font-bold uppercase tracking-wider text-slate-500">Seri geçmişi</span><strong className="mt-1 block text-lg">{userStats.readSeriesCount}</strong></div>
-                <div className="rounded-xl bg-white/[0.035] p-3"><span className="block text-[10px] font-bold uppercase tracking-wider text-slate-500">Profil seviyesi</span><strong className="mt-1 block truncate text-sm text-violet-100">{systemRank.value}</strong></div>
-              </div>
-            </div>
-          </aside>
-        </div>
-      </section>
-
-      {/* Curated shelves */}
-      <section ref={resultsRef} className="relative z-10 scroll-mt-24 pt-12 sm:pt-16">
-        <div className="mx-auto mb-7 flex max-w-[1440px] flex-col gap-4 px-4 sm:flex-row sm:items-end sm:justify-between sm:px-8 lg:px-12">
-          <div>
-            <p className="mb-2 inline-flex items-center gap-2 text-xs font-black uppercase tracking-[0.2em] text-violet-200"><Compass size={15} /> Sana göre seçildi</p>
-            <h2 className="text-2xl font-black tracking-tight sm:text-3xl">Keşif rafların</h2>
-            <p className="mt-1 text-sm text-slate-400">Her raf, farklı bir okuma isteği için hazırlandı.</p>
-          </div>
-          <span className="w-fit rounded-full border border-white/[0.08] bg-white/[0.035] px-3 py-1.5 text-xs font-semibold text-slate-400">{aiRecommendations.length ? `${aiRecommendations.length} kişisel sonuç` : `${recommendedSeries.length} eşleşme`}</span>
+              )}
+            </section>
+          )}
         </div>
 
-        {aiRecommendations.length > 0 && (
-          <div className="mx-4 mb-8 grid max-w-[1360px] overflow-hidden rounded-2xl border border-violet-200/15 bg-gradient-to-r from-violet-500/[0.11] via-fuchsia-400/[0.06] to-cyan-300/[0.07] sm:mx-8 sm:grid-cols-[1fr_auto] lg:mx-auto lg:px-1">
-            <div className="p-5 sm:p-6">
-              <p className="text-xs font-black uppercase tracking-[0.18em] text-violet-200">{recommendationMode === 'ai' ? 'Oracle AI seçkisi' : 'Kişisel eşleştirme'}</p>
-              <h3 className="mt-2 text-lg font-black">{aiRecommendations[0]?.title}</h3>
-              <p className="mt-1 max-w-3xl text-sm leading-6 text-slate-300/80">{aiRecommendations[0]?.oracleReason || aiRecommendations[0]?.summary || 'Bu seçim, okuma tercihlerin ve verdiğin ruh hâliyle eşleştirildi.'}</p>
-            </div>
-            {aiRecommendations[0]?.slug && <Link to={`/manga/${aiRecommendations[0].slug}`} className="m-4 inline-flex min-h-11 items-center justify-center gap-2 self-center rounded-xl border border-violet-200/20 bg-violet-200/[0.1] px-4 text-sm font-bold text-violet-100 transition hover:bg-violet-200/[0.18] sm:m-5"><BookOpen size={16} /> Seriyi aç <ArrowRight size={15} /></Link>}
-          </div>
-        )}
+        {/* 4. CURATED TAROT-FRAMED DESTINY SHELVES (Çift yönlü ViewportWindow ile sanallaştırılmış) */}
+        <ViewportWindow estimatedHeight={440}>
+          <OracleShelf
+            roman="BÖLÜM I • YAKIN YÖRÜNGE"
+            title={aiRecommendations.length ? 'Kehânetine Uyan Seriler' : 'Okuma Zevkine En Yakınlar'}
+            subtitle={aiRecommendations.length ? 'Seçtiğin ruh hâline göre sıralanan özel keşifler.' : `${soulProfile.title} profiline göre harmanlandı.`}
+            items={row1}
+            userTopGenres={userStats.topGenres}
+          />
+        </ViewportWindow>
 
-        <div className="relative z-10">
-          <NetflixRow title={aiRecommendations.length ? 'Seçimine uyanlar' : 'Okuma zevkine yakın'} subtitle={aiRecommendations.length ? 'Oracle eşleştirmesinin devamı' : `${soulProfile.title} profiline göre`} items={row1} />
-          <div className="mt-8"><NetflixRow title="Gözden kaçan cevherler" subtitle="Daha az keşfedilmiş seriler" items={hiddenGems} /></div>
-          {boundaryPicks.length > 0 && <div className="mt-8"><NetflixRow title="Yeni bir tarafa geç" subtitle="Tercih alanının dışından, yüksek puanlı seçimler" items={boundaryPicks} /></div>}
-        </div>
-      </section>
+        <ViewportWindow estimatedHeight={440}>
+          <OracleShelf
+            roman="BÖLÜM II • SAKLI HAZİNELER"
+            title="Gözden Kaçan Cevherler"
+            subtitle="Kalabalıklardan uzak, yüksek puanlı gizli başyapıtlar."
+            items={hiddenGems}
+            userTopGenres={userStats.topGenres}
+          />
+        </ViewportWindow>
 
-      {/* Reading profile */}
-      <section className="relative z-10 mx-auto mt-16 max-w-[1440px] px-4 sm:px-8 lg:px-12">
-        <div className="mb-6 flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
-          <div>
-            <p className="mb-2 inline-flex items-center gap-2 text-xs font-black uppercase tracking-[0.2em] text-cyan-200"><Activity size={15} /> Okuma profilin</p>
-            <h2 className="text-2xl font-black tracking-tight sm:text-3xl">Tercihlerin nasıl şekilleniyor?</h2>
-            <p className="mt-1 text-sm text-slate-400">Bu özet, hesabındaki okuma geçmişi ve seviye bilgisinden oluşturulur.</p>
-          </div>
-          <span className="inline-flex w-fit items-center gap-2 rounded-full border border-white/[0.08] bg-white/[0.035] px-3 py-1.5 text-xs font-semibold text-slate-400"><Shield size={14} className="text-cyan-200" /> Hesap verilerine dayalı</span>
-        </div>
+        <ViewportWindow estimatedHeight={440}>
+          <OracleShelf
+            roman="BÖLÜM III • YENİ UFUKLAR"
+            title="Farklı Bir Evrene Geç"
+            subtitle="Alışılmış çizginin dışından, yüksek puanlı cesur seçimler."
+            items={boundaryPicks}
+            userTopGenres={userStats.topGenres}
+          />
+        </ViewportWindow>
 
-        <div className="grid gap-4 lg:grid-cols-[minmax(0,1.5fr)_minmax(280px,.7fr)]">
-          <div className="relative overflow-hidden rounded-[26px] border border-white/[0.09] bg-[linear-gradient(135deg,rgba(24,21,37,.96),rgba(14,13,22,.95))] p-5 sm:p-7">
-            <div className="absolute -right-20 -top-20 h-60 w-60 rounded-full bg-violet-500/[0.08] blur-3xl" />
-            <div className="relative grid items-center gap-6 md:grid-cols-[165px_minmax(0,1fr)]">
-              <div className="mx-auto rounded-full border border-violet-200/10 bg-violet-200/[0.035] p-1"><SoulDNA profile={soulProfile} /></div>
+        {/* 5. OBSERVATORY TELEMETRY SUMMARY */}
+        <ViewportWindow estimatedHeight={130}>
+          <section className="mpo-telemetry-grid" aria-label="Okuma istatistikleri">
+            <div className="mpo-telemetry-card">
+              <div className="mpo-telemetry-icon"><Activity size={20} /></div>
               <div>
-                <div className="flex flex-wrap items-center gap-2">
-                  <span className="rounded-full border border-violet-200/15 bg-violet-200/[0.07] px-2.5 py-1 text-[10px] font-black uppercase tracking-wider text-violet-100">Ruh profili</span>
-                  <span className="text-xs font-semibold text-slate-500">DNA %{soulProfile.dnaScore}</span>
-                </div>
-                <h3 className="mt-3 text-3xl font-black tracking-tight">{soulProfile.title}</h3>
-                <p className="mt-2 max-w-xl text-sm leading-6 text-slate-400">{soulProfile.desc} Oracle bu özeti okuduğun serilerdeki tür dağılımına göre günceller.</p>
-                <div className="mt-5 flex flex-wrap gap-2">
-                  {soulProfile.cosmicDistribution.map((item) => <div key={item.label} className="min-w-[105px] rounded-xl border border-white/[0.07] bg-white/[0.035] px-3 py-2"><span className="block max-w-[145px] truncate text-[10px] font-bold uppercase tracking-wider text-slate-500">{item.label}</span><strong className="mt-1 block text-lg text-violet-100">%{item.value}</strong></div>)}
-                </div>
+                <span>Okuma Ritmi</span>
+                <strong>{soulProfile.readingRhythm}</strong>
+                <small>{userStats.xp.toLocaleString('tr-TR')} XP birikimi</small>
               </div>
             </div>
-          </div>
-
-          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-1">
-            <MetricBox icon={Activity} label="Aktivite düzeyi" value={soulProfile.readingRhythm} subtext={`${userStats.xp.toLocaleString('tr-TR')} XP`} color="purple" />
-            <MetricBox icon={BookOpen} label="Bölüm ilerlemesi" value={userStats.progressCount.toLocaleString('tr-TR')} subtext={`${userStats.readSeriesCount} seride kayıtlı ilerleme`} color="cyan" />
-            <MetricBox icon={Shield} label="Sistem rütbesi" value={systemRank.value} subtext={systemRank.subtext} color="pink" />
-          </div>
-        </div>
-      </section>
-
-      <footer className="relative z-10 mx-auto mt-16 max-w-[1440px] px-4 sm:px-8 lg:px-12">
-        <div className="flex flex-col gap-3 rounded-2xl border border-white/[0.07] bg-white/[0.025] px-5 py-4 text-xs text-slate-500 sm:flex-row sm:items-center sm:justify-between">
-          <span className="inline-flex items-center gap-2"><Sparkles size={14} className="text-violet-200" /> Oracle keşif motoru</span>
-          <span>Öneriler ruh hâli, tür eşleşmesi, puan ve okuma geçmişinden beslenir.</span>
-        </div>
-      </footer>
+            <div className="mpo-telemetry-card">
+              <div className="mpo-telemetry-icon"><BookOpen size={20} /></div>
+              <div>
+                <span>Bölüm İlerlemesi</span>
+                <strong>{userStats.progressCount.toLocaleString('tr-TR')}</strong>
+                <small>{userStats.readSeriesCount} seride kayıtlı iz</small>
+              </div>
+            </div>
+            <div className="mpo-telemetry-card">
+              <div className="mpo-telemetry-icon"><Shield size={20} /></div>
+              <div>
+                <span>Sistem Rütbesi</span>
+                <strong>{systemRank.value}</strong>
+                <small>{systemRank.subtext}</small>
+              </div>
+            </div>
+          </section>
+        </ViewportWindow>
+      </div>
     </main>
   );
 }

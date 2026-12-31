@@ -1,170 +1,183 @@
-import React, { useEffect, useState, useRef } from 'react';
+import { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { motion, AnimatePresence } from 'framer-motion';
-import { 
-  Crown, Check, ArrowRight, Zap, Star, Shield, 
-  Monitor, Clock, Gift, Layout, Download, Sparkles,
-  Palette, Box, Users, Trophy, Rocket, Ghost, Infinity, AlertTriangle, X,
-  Flame, Calendar, Tag, ChevronRight
+import {
+  Crown, Check, Star, Gift, Sparkles, Trophy, Ghost, Infinity as InfinityIcon,
+  AlertTriangle, X, Flame, Tag, ChevronRight
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useNavigate } from 'react-router-dom';
 import { supabase } from '../lib/supabaseClient';
 import { EliteHero, CosmeticShowcase } from './elite-showcase';
 import { useSEO } from '../hooks/useSEO';
+import ViewportWindow from '../components/ViewportWindow.jsx';
 
-// ─── PLAN DATA ───────────────────────────────────────────────────────────────
+// ─── PLAN DATA (GERÇEK FİYAT & AYRICALIKLAR) ─────────────────────────────────
 const PLAN_DATA = [
   {
     id: 'pro',
-    name: 'MAHORAPEAK PRO',
+    shortName: 'PRO',
+    name: 'MahoraPeak PRO',
     basePrice: 75,
     oldPrice: 150,
-    color: 'cyan',
     colorHex: '#06b6d4',
-    gradientFrom: 'from-cyan-500',
-    gradientTo: 'to-blue-600',
-    bgGlow: 'rgba(6,182,212,0.15)',
+    bgGlow: 'rgba(6, 182, 212, 0.20)',
     icon: Trophy,
     aura: '25.000',
-    duration: 'AYLIK',
+    duration: 'Aylık',
     isSubscription: true,
-    bgImage: '/plans/pro-bg.png',
+    bgImage: '/plans/pro-bg.webp',
     features: [
-      '5 İsim Plakası & 10 Avatar Efekti', 
-      'PRO Rozeti & Özel Profil Çerçevesi', 
-      'Tamamen Reklamsız Okuma Deneyimi', 
-      'Bölümleri Çevrimdışı İndirme', 
+      '5 İsim Plakası & 10 Avatar Efekti',
+      'PRO Rozeti & Özel Profil Çerçevesi',
+      'Tamamen Reklamsız Okuma Deneyimi',
+      'Bölümleri Çevrimdışı İndirme',
       'Sohbet ve Yorumlarda Özel Renk',
-      'Aylık 25.000 Aura Puanı Kazanımı'
-    ]
+      'Aylık 25.000 Aura Puanı Kazanımı',
+    ],
   },
   {
     id: 'shadow',
-    name: 'HÜKÜMDAR GÖLGESİ',
+    shortName: 'GÖLGE',
+    name: 'Hükümdar Gölgesi',
     basePrice: 349,
     oldPrice: 699,
-    color: 'purple',
     colorHex: '#a855f7',
-    gradientFrom: 'from-purple-500',
-    gradientTo: 'to-indigo-600',
-    bgGlow: 'rgba(168,85,247,0.15)',
+    bgGlow: 'rgba(168, 85, 247, 0.22)',
     icon: Ghost,
     aura: '50.000',
-    duration: 'AYLIK',
+    duration: 'Aylık',
     isSubscription: true,
-    bgImage: '/plans/shadow-bg.png',
+    bgImage: '/plans/shadow-bg.webp',
     features: [
-      '15 İsim Plakası & 30 Avatar Efekti', 
-      '10 İsim Efekti & Dinamik Çerçeveler', 
-      'GÖLGE Rozeti & Gelişmiş Profil', 
-      'Yeni Bölümlere Erken Erişim (+24 Saat)', 
+      '15 İsim Plakası & 30 Avatar Efekti',
+      '10 İsim Efekti & Dinamik Çerçeveler',
+      'Samuray Fırçası Özel Yazı Tipi (Yorum & Profil)',
+      'GÖLGE Rozeti & Gelişmiş Profil',
+      'Yeni Bölümlere Erken Erişim (+24 Saat)',
       'Özel Yorum Stilleri & Sınırsız İndirme',
       'Discord Özel "Gölge" Rolü',
-      'Aylık 50.000 Aura Puanı Kazanımı'
-    ]
+      'Aylık 50.000 Aura Puanı Kazanımı',
+    ],
   },
   {
     id: 'ruler',
-    name: 'HÜKÜMDAR',
+    shortName: 'HÜKÜMDAR',
+    name: 'Hükümdar',
     basePrice: 500,
     oldPrice: 1000,
-    color: 'amber',
-    colorHex: '#f59e0b',
-    gradientFrom: 'from-amber-500',
-    gradientTo: 'to-yellow-600',
-    bgGlow: 'rgba(245,158,11,0.15)',
+    colorHex: '#e8c56b',
+    bgGlow: 'rgba(232, 197, 107, 0.24)',
     icon: Crown,
     aura: '250.000',
-    duration: 'ÖMÜR BOYU',
+    duration: 'Ömür Boyu',
     is_popular: true,
     isSubscription: false,
-    bgImage: '/plans/ruler-bg.png',
+    bgImage: '/plans/ruler-bg.webp',
     features: [
-      '30 İsim Plakası & 100 Avatar Efekti', 
-      '25 İsim Efekti & Animasyonlu Çerçeveler', 
-      'HÜKÜMDAR Rozeti & Hareketli Avatar', 
-      'Yeni Bölümlere En Erken Erişim (+48 Saat)', 
+      '30 İsim Plakası & 100 Avatar Efekti',
+      '25 İsim Efekti & Animasyonlu Çerçeveler',
+      '3 Efsanevi & Gizemli Özel Yazı Tipi',
+      'HÜKÜMDAR Rozeti & Hareketli Avatar',
+      'Yeni Bölümlere En Erken Erişim (+48 Saat)',
       'Yorumlarda Sürekli Parlama Efekti',
       '7/24 Öncelikli VIP Destek',
       'Tüm Gelecek Güncellemeler Bedava',
-      'Aylık 250.000 Aura Puanı Kazanımı'
-    ]
+      'Aylık 250.000 Aura Puanı Kazanımı',
+    ],
   },
   {
     id: 'aethe',
-    name: 'AETHE',
+    shortName: 'AETHE',
+    name: 'Aethe',
     basePrice: 1199,
     oldPrice: 1500,
-    color: 'rose',
     colorHex: '#e11d48',
-    gradientFrom: 'from-rose-600',
-    gradientTo: 'to-red-800',
-    bgGlow: 'rgba(225,29,72,0.15)',
-    icon: Infinity,
+    bgGlow: 'rgba(225, 29, 72, 0.24)',
+    icon: InfinityIcon,
     aura: '1.000.000',
-    duration: 'ÖMÜR BOYU',
+    duration: 'Ömür Boyu',
     is_limited: true,
     isSubscription: false,
-    bgImage: '/plans/aethe-bg.png',
+    bgImage: '/plans/aethe-bg.webp',
     features: [
       'Hükümdar Paketindeki TÜM Ayrıcalıklar',
       'Özel Aethe Rozeti & Kozmik İmzalar',
+      'Kozmik Aethe + 12 Özel Yazı Tipinin Tümü Açık',
       'Aethe Kutsal Alanı & VIP Sohbet Odası',
-      'Efsanevi AETHE Mührü & Kan Kırmızı Aura', 
-      'TÜM Efektlere Sınırsız Erişim (387+)', 
+      'Efsanevi AETHE Mührü & Kan Kırmızı Aura',
+      'TÜM Efektlere Sınırsız Erişim (387+)',
       'Sadece İlk 20 Kişiye Özel Kadim Statü',
-      'Aylık 1.000.000 Aura Puanı Kazanımı'
-    ]
-  }
+      'Aylık 1.000.000 Aura Puanı Kazanımı',
+    ],
+  },
 ];
 
-// ─── COLOR UTILS ─────────────────────────────────────────────────────────────
-const getColorClasses = (color) => ({
-  text: color === 'cyan' ? 'text-cyan-400' : color === 'purple' ? 'text-purple-400' : color === 'amber' ? 'text-amber-400' : 'text-rose-400',
-  textLight: color === 'cyan' ? 'text-cyan-300' : color === 'purple' ? 'text-purple-300' : color === 'amber' ? 'text-amber-300' : 'text-rose-300',
-  textDark: color === 'cyan' ? 'text-cyan-600' : color === 'purple' ? 'text-purple-600' : color === 'amber' ? 'text-amber-600' : 'text-rose-600',
-  bg: color === 'cyan' ? 'bg-cyan-500' : color === 'purple' ? 'bg-purple-500' : color === 'amber' ? 'bg-amber-500' : 'bg-rose-500',
-  bgLight: color === 'cyan' ? 'bg-cyan-500/10' : color === 'purple' ? 'bg-purple-500/10' : color === 'amber' ? 'bg-amber-500/10' : 'bg-rose-500/10',
-  border: color === 'cyan' ? 'border-cyan-500/30' : color === 'purple' ? 'border-purple-500/30' : color === 'amber' ? 'border-amber-500/30' : 'border-rose-500/30',
-  borderStrong: color === 'cyan' ? 'border-cyan-400' : color === 'purple' ? 'border-purple-400' : color === 'amber' ? 'border-amber-400' : 'border-rose-400',
-  check: color === 'cyan' ? 'text-cyan-500' : color === 'purple' ? 'text-purple-500' : color === 'amber' ? 'text-amber-500' : 'text-rose-500',
-  gradient: color === 'cyan' ? 'from-cyan-600 to-blue-600' : color === 'purple' ? 'from-purple-600 to-indigo-600' : color === 'amber' ? 'from-amber-500 to-yellow-600' : 'from-rose-700 to-red-900',
-  shadow: color === 'cyan' ? 'shadow-cyan-500/40' : color === 'purple' ? 'shadow-purple-500/40' : color === 'amber' ? 'shadow-amber-500/40' : 'shadow-rose-500/40',
-});
+const COMPARISON_ROWS = [
+  { label: 'Reklamsız Okuma', pro: true, shadow: true, ruler: true, aethe: true },
+  { label: 'Aura Puanı Kazanımı', pro: '25.000 / Ay', shadow: '50.000 / Ay', ruler: '250.000 / Ay', aethe: '1.000.000 / Ay' },
+  { label: 'Özel Yazı Tipleri (12 Font)', pro: false, shadow: 'Samuray Fırçası', ruler: '3 Efsanevi Font', aethe: 'Tümü Açık (12)' },
+  { label: 'Çevrimdışı İndirme', pro: 'Günlük 10', shadow: 'Sınırsız', ruler: 'Sınırsız', aethe: 'Sınırsız' },
+  { label: 'Özel Profil Çerçevesi', pro: true, shadow: 'Dinamik', ruler: 'Animasyonlu', aethe: 'Kan Kırmızı Aura' },
+  { label: 'Sohbet ve Yorum Rengi', pro: 'Mavi Ton', shadow: 'Mor Ton', ruler: 'Altın Parlaması', aethe: 'Kan Kırmızısı' },
+  { label: 'Yeni Bölümlere Erken Erişim', pro: false, shadow: '+24 Saat', ruler: '+48 Saat', aethe: '+48 Saat' },
+  { label: 'Discord Özel Rolü', pro: false, shadow: 'Gölge Rolü', ruler: 'Hükümdar Rolü', aethe: 'Kadim Aethe' },
+  { label: 'İsim Plakası', pro: '5 Adet', shadow: '15 Adet', ruler: '30 Adet', aethe: 'Tümü Açık' },
+  { label: 'Avatar Efekti', pro: '10 Adet', shadow: '30 Adet', ruler: '100 Adet', aethe: 'Tümü Açık (387+)' },
+  { label: 'VIP Öncelikli Destek', pro: false, shadow: false, ruler: '7/24 Öncelikli', aethe: '7/24 Direkt Hat' },
+  { label: 'Kozmik Mühür ve Rozetler', pro: false, shadow: false, ruler: false, aethe: true },
+];
+
+const calcDiscount = (oldPrice, newPrice) => Math.round(((oldPrice - newPrice) / oldPrice) * 100);
 
 export default function EliteUpgrade() {
   const { user, redeemPromoCode } = useAuth();
   const navigate = useNavigate();
+
   const [selectedPlan, setSelectedPlan] = useState(null);
-  
-  // Promo Kodu State'leri
+  const [isGift, setIsGift] = useState(false);
+
+  // Hediye / Promo Kodu
   const [promoCode, setPromoCode] = useState('');
   const [promoLoading, setPromoLoading] = useState(false);
   const [promoMsg, setPromoMsg] = useState(null);
 
-  // İndirim Kuponu State'leri (Modal içi)
+  // Modal İndirim Kuponu
   const [discountCode, setDiscountCode] = useState('');
   const [discountLoading, setDiscountLoading] = useState(false);
   const [discountData, setDiscountData] = useState(null);
   const [discountMsg, setDiscountMsg] = useState(null);
 
-  // Modal Scroll Kilidi
-  useEffect(() => {
-    if (selectedPlan) document.body.style.overflow = 'hidden';
-    else document.body.style.overflow = 'unset';
-    return () => { document.body.style.overflow = 'unset'; };
-  }, [selectedPlan]);
-  
-  const [isGift, setIsGift] = useState(false);
-
   useSEO({
-    title: 'Elite Premium',
-    description: 'MahoraPeak Elite Premium üyelik. Özel dekorasyonlar, rozetler ve ayrıcalıklı özellikler.',
-    url: 'https://mahorapeak.com.tr/elite-upgrade'
+    title: 'MahoraPeak Elite — Üyelik Paketleri & Kozmetik Koleksiyonu',
+    description: 'MahoraPeak Elite üyelik paketleri: PRO, Hükümdar Gölgesi, Hükümdar ve Aethe. +387 efekt, 12 özel yazı tipi ve ömür boyu ayrıcalıklar.',
+    url: 'https://mahorapeak.com.tr/elite-upgrade',
   });
 
-  useEffect(() => { window.scrollTo(0, 0); }, []);
+  useEffect(() => {
+    window.scrollTo(0, 0);
+  }, []);
+
+  useEffect(() => {
+    if (!selectedPlan) return undefined;
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    const onKey = (e) => {
+      if (e.key === 'Escape') closeModal();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => {
+      document.body.style.overflow = prev;
+      window.removeEventListener('keydown', onKey);
+    };
+  }, [selectedPlan]);
+
+  const closeModal = () => {
+    setSelectedPlan(null);
+    setDiscountCode('');
+    setDiscountData(null);
+    setDiscountMsg(null);
+    setIsGift(false);
+  };
 
   const handleSelectPlan = (plan) => {
     if (!user) {
@@ -177,8 +190,7 @@ export default function EliteUpgrade() {
   const handlePurchase = () => {
     if (!selectedPlan) return;
     window.open('https://discord.gg/mahorapeak', '_blank', 'noopener,noreferrer');
-    setSelectedPlan(null);
-    setIsGift(false);
+    closeModal();
   };
 
   const handleUsePromo = async () => {
@@ -187,471 +199,327 @@ export default function EliteUpgrade() {
       return;
     }
     if (!promoCode.trim()) return;
-    
     setPromoLoading(true);
     setPromoMsg(null);
     try {
-      // Kodu veritabanından bul
       await redeemPromoCode(promoCode, 'elite');
-      setPromoMsg({ type: 'success', text: 'Kod başarıyla kullanıldı. Paketiniz aktif edildi.' });
+      setPromoMsg({ type: 'success', text: 'Kod başarıyla kullanıldı! Paketiniz hesabınıza tanımlandı.' });
       setPromoCode('');
-      setTimeout(() => navigate('/profile'), 2000);
+      setTimeout(() => navigate('/profile'), 1800);
     } catch (err) {
-      setPromoMsg({ type: 'error', text: err.message });
+      setPromoMsg({ type: 'error', text: err.message || 'Kod kullanılamadı.' });
     } finally {
       setPromoLoading(false);
     }
   };
 
-  const calcDiscount = (oldPrice, newPrice) => Math.round(((oldPrice - newPrice) / oldPrice) * 100);
+  const handleApplyDiscount = async () => {
+    if (!discountCode.trim() || !selectedPlan) return;
+    setDiscountLoading(true);
+    setDiscountMsg(null);
+    try {
+      const { data: dc, error } = await supabase.rpc('mahora_preview_discount', { p_code: discountCode.trim() });
+      if (error || !dc) throw new Error('Geçersiz veya bulunamayan indirim kodu.');
+      if (dc.expires_at && new Date(dc.expires_at) < new Date()) throw new Error('Bu kodun süresi dolmuş.');
+      if (dc.applies_to !== 'all' && dc.applies_to !== 'elite') throw new Error('Bu kod Elite paketleri için geçerli değil.');
+      if (dc.min_amount > 0 && selectedPlan.basePrice < dc.min_amount) {
+        throw new Error(`Bu kod minimum ${dc.min_amount} TL siparişlerde geçerlidir.`);
+      }
+      setDiscountData(dc);
+      setDiscountMsg({ type: 'success', text: 'İndirim kodu başarıyla uygulandı!' });
+    } catch (err) {
+      setDiscountData(null);
+      setDiscountMsg({ type: 'error', text: err.message });
+    } finally {
+      setDiscountLoading(false);
+    }
+  };
 
+  const computedTotal = selectedPlan
+    ? discountData
+      ? discountData.discount_type === 'percent'
+        ? Math.max(0, Math.round(selectedPlan.basePrice * (1 - discountData.discount_value / 100)))
+        : Math.max(0, selectedPlan.basePrice - discountData.discount_value)
+      : selectedPlan.basePrice
+    : 0;
+
+  const renderCell = (val, color) => {
+    if (typeof val === 'boolean') {
+      return val ? (
+        <Check size={18} style={{ margin: '0 auto', color }} />
+      ) : (
+        <X size={16} style={{ margin: '0 auto', color: 'rgba(255,255,255,0.18)' }} />
+      );
+    }
+    return <span style={{ color, fontWeight: 700 }}>{val}</span>;
+  };
 
   return (
-    <div className="mp-elite-page min-h-screen bg-[#070511] pt-20 pb-32 relative overflow-hidden font-sans selection:bg-purple-500/30">
-      
-      {/* ── BACKGROUND DECOR ── */}
-      <div className="absolute inset-0 pointer-events-none z-0">
-        <div className="absolute top-0 right-0 w-[800px] h-[800px] bg-purple-600/5 rounded-full blur-[150px]" />
-        <div className="absolute bottom-0 left-0 w-[600px] h-[600px] bg-blue-600/5 rounded-full blur-[150px]" />
-        <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-full h-full opacity-[0.02] mix-blend-overlay pointer-events-none" style={{ backgroundImage: "linear-gradient(45deg, rgba(255,255,255,0.1) 25%, transparent 25%, transparent 50%, rgba(255,255,255,0.1) 50%, rgba(255,255,255,0.1) 75%, transparent 75%, transparent)", backgroundSize: "4px 4px" }} />
-      </div>
+    <main className="mpe-page" id="elite-top">
+      {/* 1. SOVEREIGN MEDALLION HERO */}
+      <EliteHero plans={PLAN_DATA} />
 
-      <div className="max-w-7xl mx-auto px-4 relative z-10">
-        
-        <EliteHero plans={PLAN_DATA} />
+      {/* 2. LIVE 5-TAB COSMETIC ATELIER (INCL. 12 SPECIAL FONTS) — Görünür olunca mount olur, yukarı çıkınca video/efekt VRAM temizlenir */}
+      <ViewportWindow id="kozmetik-vitrin" estimatedHeight={820}>
         <CosmeticShowcase />
+      </ViewportWindow>
 
-        {/* ── 4. PREMİUM ÜYELİKLER ── */}
-        <section id="plans-section" className="mp-elite-plans py-16">
-          <div className="text-center mb-20 px-4">
-            <h2 className="text-4xl sm:text-5xl md:text-7xl font-black text-white tracking-tighter uppercase mb-6">
-              Üyelik <span className="text-transparent bg-clip-text bg-gradient-to-r from-purple-400 to-blue-500">paketleri</span>
+      {/* 3. SCULPTED SOVEREIGN PRICING CARDS */}
+      <ViewportWindow id="plans-section" estimatedHeight={760}>
+        <section className="mpe-section" aria-label="Üyelik paketleri">
+        <div className="mpe-shell">
+          <div className="mpe-sec-head">
+            <span className="mpe-sec-kicker"><Crown size={14} /> Üyelik Kademeleri</span>
+            <h2 className="mpe-sec-title">
+              Sana Uygun <span className="mpe-gold-text">Statüyü Seç</span>
             </h2>
-            <p className="text-slate-400 font-medium max-w-2xl mx-auto">
-              Paketlerin özelliklerini ve sürelerini karşılaştırarak sana uygun üyeliği seç.
+            <p className="mpe-sec-sub">
+              Aylık esnek planlar veya tek seferde ömür boyu geçerli hükümdar statüleri.
             </p>
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 px-4 mb-32">
-            {PLAN_DATA.map((plan, idx) => {
-              const cc = getColorClasses(plan.color);
+          <div className="mpe-plans-grid">
+            {PLAN_DATA.map((plan) => {
               const discount = plan.oldPrice ? calcDiscount(plan.oldPrice, plan.basePrice) : null;
               const PlanIcon = plan.icon;
+              const emblemSrc = plan.id === 'aethe' ? '/plans/aethe-emblem.webp' : `/plans/${plan.id}.webp`;
 
               return (
-                <motion.div
+                <article
                   key={plan.id}
-                  initial={{ opacity: 0, y: 40 }}
-                  whileInView={{ opacity: 1, y: 0 }}
-                  viewport={{ once: true }}
-                  transition={{ delay: idx * 0.1 }}
-                  whileHover={{ y: -8 }}
-                  className={`mp-elite-plan relative flex flex-col w-full rounded-[2rem] overflow-hidden group cursor-pointer border bg-[#0c0b15] transition-all duration-500 ${
-                    plan.is_popular ? `border-amber-500/40 shadow-[0_0_30px_rgba(245,158,11,0.15)]` : 
-                    plan.is_limited ? `border-rose-500/30 shadow-[0_0_25px_rgba(225,29,72,0.1)]` :
-                    'border-white/[0.06] hover:border-white/10'
-                  }`}
-                  style={{ "--plan-accent": plan.colorHex, boxShadow: `0 0 35px ${plan.bgGlow}` }}
+                  className={`mpe-plan-card ${plan.is_popular ? 'mpe-plan-card--featured' : ''} ${plan.is_limited ? 'mpe-plan-card--limited' : ''} ${plan.id === 'shadow' ? 'mpe-plan-card--shadow' : ''}`}
+                  style={{ '--plan-accent': plan.colorHex, '--plan-glow': plan.bgGlow }}
                 >
-                  {/* Background Image */}
-                  <img 
-                    src={plan.bgImage} 
-                    alt={plan.name}
-                    loading="lazy"
-                    className="absolute inset-0 w-full h-full object-cover z-0 transition-transform duration-700 group-hover:scale-[1.03] opacity-80"
-                  />
-                  <div className="absolute inset-0 bg-gradient-to-t from-[#0c0b15] via-[#0c0b15]/85 to-[#0c0b15]/40 z-[1] pointer-events-none" />
-
-                  {/* Top Badges */}
-                  <div className="relative z-[2] p-5 flex items-start justify-between">
-                    {plan.is_popular && (
-                      <div className="px-3 py-1.5 rounded-full bg-amber-500/20 border border-amber-500/50 backdrop-blur-md flex items-center gap-1.5">
-                        <Star size={10} className="text-amber-400 fill-amber-400" />
-                        <span className="text-[9px] font-black text-amber-400 uppercase tracking-widest">En Popüler</span>
-                      </div>
-                    )}
-                    {plan.is_limited && (
-                      <div className="px-3 py-1.5 rounded-full bg-rose-500/20 border border-rose-500/50 backdrop-blur-md flex items-center gap-1.5 animate-pulse">
-                        <AlertTriangle size={10} className="text-rose-400" />
-                        <span className="text-[9px] font-black text-rose-400 uppercase tracking-widest">Son 20 Kişi</span>
-                      </div>
-                    )}
-                    {!plan.is_popular && !plan.is_limited && <div />}
-                    
-                    {/* Aura Badge */}
-                    {plan.aura && (
-                      <div className={`px-3 py-1.5 rounded-full ${cc.bgLight} border ${cc.border} backdrop-blur-md flex items-center gap-1.5`}>
-                        <Flame size={10} className={cc.text} />
-                        <span className={`text-[9px] font-black ${cc.text} uppercase tracking-widest`}>{plan.aura} Aura/Ay</span>
-                      </div>
-                    )}
+                  <div className="mpe-plan-banner">
+                    <img src={plan.bgImage} alt="" className="mpe-plan-bg" loading="lazy" decoding="async" />
+                    <div className="mpe-plan-banner-fade" aria-hidden="true" />
+                    <div className="mpe-plan-badges">
+                      {plan.is_popular ? (
+                        <span className="mpe-plan-tag"><Star size={11} fill="currentColor" /> En Popüler</span>
+                      ) : plan.is_limited ? (
+                        <span className="mpe-plan-tag"><AlertTriangle size={11} /> Son 20 Kişi</span>
+                      ) : (
+                        <span className="mpe-plan-tag">{plan.duration}</span>
+                      )}
+                      <span className="mpe-plan-aura">{plan.aura} Aura/Ay</span>
+                    </div>
                   </div>
 
-                  <div className="mp-plan-emblem" aria-hidden="true"><img src={`/plans/${plan.id}.png`} alt="" /></div>
-                  {/* Content */}
-                  <div className="relative z-[2] flex flex-col flex-grow px-6 pb-6 pt-16">
-                    
-                    {/* Plan Icon & Name */}
-                    <div className="flex items-center gap-3 mb-5">
-                      <div className={`w-10 h-10 rounded-xl bg-gradient-to-br ${cc.gradient} flex items-center justify-center shadow-lg ${cc.shadow}`}>
-                        <PlanIcon size={20} className="text-white" />
+                  <div className="mpe-plan-body">
+                    <div className="mpe-plan-emblem-row">
+                      <div className="mpe-plan-emblem">
+                        <img src={emblemSrc} alt="" loading="lazy" decoding="async" />
                       </div>
-                      <h3 className={`text-lg font-black uppercase tracking-wider ${cc.text}`}>{plan.name}</h3>
+                      <h3 className="mpe-plan-name">{plan.name}</h3>
                     </div>
 
-                    {/* Price Block */}
-                    <div className="mb-6 border-b border-white/5 pb-6">
-                      {/* Old Price with Strikethrough */}
+                    <div className="mpe-price-block">
                       {plan.oldPrice && (
-                        <div className="flex items-center gap-3 mb-1">
-                          <span className="text-lg text-slate-500 line-through font-bold">{plan.oldPrice} TL</span>
-                          <div className={`px-2.5 py-1 rounded-lg ${cc.bgLight} border ${cc.border}`}>
-                            <span className={`text-[10px] font-black ${cc.text} uppercase tracking-wider`}>%{discount} İNDİRİM</span>
-                          </div>
+                        <div className="mpe-price-old-row">
+                          <span className="mpe-price-old">{plan.oldPrice} TL</span>
+                          <span className="mpe-discount-pill">%{discount} İNDİRİM</span>
                         </div>
                       )}
-                      
-                      {/* Current Price */}
-                      <div className="flex items-baseline gap-2">
-                        <span className="text-4xl lg:text-5xl font-black text-white">{plan.basePrice}</span>
-                        <span className="text-lg font-bold text-slate-400">TL</span>
+                      <div className="mpe-price-main">
+                        <strong>{plan.basePrice.toLocaleString('tr-TR')}</strong>
+                        <span>TL</span>
                       </div>
-                      
-                      {/* Duration */}
-                      <span className={`text-[11px] font-black uppercase tracking-[0.2em] mt-1 inline-block ${cc.textDark}`}>
-                        {plan.duration}
-                      </span>
+                      <span className="mpe-price-dur">{plan.duration}</span>
                     </div>
 
-                    {/* Features */}
-                    <div className="space-y-3.5 mb-8 flex-grow">
-                      {plan.features.map((feature, i) => (
-                        <div key={i} className="flex items-start gap-3">
-                          <div className={`mt-0.5 shrink-0 ${cc.check}`}>
-                            <Check size={15} strokeWidth={3} />
-                          </div>
-                          <span className="text-[13px] font-semibold text-slate-300 leading-snug">
-                            {feature}
-                          </span>
-                        </div>
+                    <ul className="mpe-features">
+                      {plan.features.map((feat) => (
+                        <li key={feat}>
+                          <Check size={15} strokeWidth={2.8} />
+                          <span>{feat}</span>
+                        </li>
                       ))}
-                    </div>
+                    </ul>
 
-                    {/* Action Button */}
-                    <button 
-                      onClick={() => handleSelectPlan(plan)}
-                      className={`w-full py-4 rounded-2xl font-black text-sm uppercase tracking-[0.15em] transition-all duration-300 flex items-center justify-center gap-2.5 border bg-gradient-to-r ${cc.gradient} ${cc.borderStrong} text-white hover:scale-[1.03] hover:shadow-lg ${cc.shadow} active:scale-[0.98]`}
-                    >
-                      <PlanIcon size={16} />
-                      <span>{plan.id === 'aethe' ? 'DISCORD\'DAN AL' : 'PAKETİ SEÇ'}</span>
-                      <ChevronRight size={16} />
+                    <button type="button" className="mpe-plan-cta" onClick={() => handleSelectPlan(plan)}>
+                      <PlanIcon size={15} />
+                      <span>{plan.id === 'aethe' ? 'Discord’dan Al' : 'Paketi Seç'}</span>
+                      <ChevronRight size={15} />
                     </button>
                   </div>
-                </motion.div>
+                </article>
               );
             })}
           </div>
+        </div>
+      </section>
+      </ViewportWindow>
 
-          {/* ── 5. KARŞILAŞTIRMA TABLOSU ── */}
-          <div className="max-w-6xl mx-auto px-4">
-            <div className="text-center mb-12">
-              <h2 className="text-3xl font-black text-white tracking-tight uppercase mb-4">
-                ÖZELLİK <span className="text-transparent bg-clip-text bg-gradient-to-r from-purple-400 to-indigo-400">KARŞILAŞTIRMASI</span>
-              </h2>
-              <p className="text-slate-400 text-sm font-medium">Hangi efsanevi paketin sana uygun olduğunu detaylıca incele.</p>
-            </div>
-
-            <div className="overflow-x-auto custom-scrollbar pb-6">
-              <table className="w-full min-w-[800px] border-collapse">
-                <thead>
-                  <tr>
-                    <th className="p-6 text-left border-b border-white/10 w-1/3">
-                      <span className="text-xs font-black text-slate-500 uppercase tracking-widest">Özellik</span>
-                    </th>
-                    <th className="p-6 text-center border-b border-white/10">
-                      <span className="text-sm font-black text-cyan-400 uppercase tracking-widest">PRO</span>
-                    </th>
-                    <th className="p-6 text-center border-b border-white/10 bg-purple-900/10 rounded-t-xl">
-                      <span className="text-sm font-black text-purple-400 uppercase tracking-widest">GÖLGE</span>
-                    </th>
-                    <th className="p-6 text-center border-b border-amber-500/30 bg-amber-900/10 rounded-t-xl">
-                      <span className="text-sm font-black text-amber-400 uppercase tracking-widest">HÜKÜMDAR</span>
-                    </th>
-                    <th className="p-6 text-center border-b border-white/10">
-                      <span className="text-sm font-black text-rose-400 uppercase tracking-widest">AETHE</span>
-                    </th>
-                  </tr>
-                </thead>
-                <tbody className="text-sm font-bold text-slate-300">
-                  {[
-                    { label: 'Reklamsız Okuma', pro: true, shadow: true, ruler: true, aethe: true },
-                    { label: 'Aura Puanı Kazanımı', pro: 'Aylık 25.000', shadow: 'Aylık 50.000', ruler: 'Aylık 250.000', aethe: 'Aylık 1.000.000' },
-                    { label: 'Bölümleri Çevrimdışı İndirme', pro: 'Limitli (Günlük 10)', shadow: 'Sınırsız', ruler: 'Sınırsız', aethe: 'Sınırsız' },
-                    { label: 'Özel Profil Çerçevesi', pro: true, shadow: 'Dinamik', ruler: 'Animasyonlu', aethe: 'Efsanevi Kırmızı Aura' },
-                    { label: 'Sohbet ve Yorum Rengi', pro: 'Mavi Ton', shadow: 'Mor Ton', ruler: 'Altın Parlaması', aethe: 'Kan Kırmızısı Efekti' },
-                    { label: 'Yeni Bölümlere Erken Erişim', pro: false, shadow: '+24 Saat', ruler: '+48 Saat', aethe: '+48 Saat' },
-                    { label: 'Discord Özel Rolü', pro: false, shadow: 'Gölge Rolü', ruler: 'Hükümdar Rolü', aethe: 'Kadim Aethe Rolü' },
-                    { label: 'İsim Plakası', pro: '5 Adet', shadow: '15 Adet', ruler: '30 Adet', aethe: 'Tümü Açık' },
-                    { label: 'Avatar Efekti', pro: '10 Adet', shadow: '30 Adet', ruler: '100 Adet', aethe: 'Tümü Açık' },
-                    { label: 'VIP Müşteri Desteği', pro: false, shadow: false, ruler: '7/24 Öncelikli', aethe: '7/24 Direkt Hat' },
-                    { label: 'Özel Kozmik Mühür ve Rozetler', pro: false, shadow: false, ruler: false, aethe: true }
-                  ].map((row, i) => (
-                    <tr key={i} className="border-b border-white/5 hover:bg-white/[0.02] transition-colors">
-                      <td className="p-6 text-slate-400">{row.label}</td>
-                      <td className="p-6 text-center">
-                        {typeof row.pro === 'boolean' ? (row.pro ? <Check size={20} className="mx-auto text-cyan-400" /> : <X size={20} className="mx-auto text-slate-700" />) : <span className="text-cyan-200">{row.pro}</span>}
-                      </td>
-                      <td className="p-6 text-center bg-purple-900/5">
-                        {typeof row.shadow === 'boolean' ? (row.shadow ? <Check size={20} className="mx-auto text-purple-400" /> : <X size={20} className="mx-auto text-slate-700" />) : <span className="text-purple-200">{row.shadow}</span>}
-                      </td>
-                      <td className="p-6 text-center bg-amber-900/5 border-l border-r border-amber-500/10">
-                        {typeof row.ruler === 'boolean' ? (row.ruler ? <Check size={20} className="mx-auto text-amber-400" /> : <X size={20} className="mx-auto text-slate-700" />) : <span className="text-amber-200">{row.ruler}</span>}
-                      </td>
-                      <td className="p-6 text-center">
-                        {typeof row.aethe === 'boolean' ? (row.aethe ? <Check size={20} className="mx-auto text-rose-400" /> : <X size={20} className="mx-auto text-slate-700" />) : <span className="text-rose-200">{row.aethe}</span>}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+      {/* 4. FEATURE COMPARISON MATRIX */}
+      <ViewportWindow estimatedHeight={680}>
+        <section className="mpe-section" aria-label="Paket karşılaştırması">
+        <div className="mpe-shell">
+          <div className="mpe-sec-head">
+            <span className="mpe-sec-kicker"><Sparkles size={14} /> Detaylı Karşılaştırma</span>
+            <h2 className="mpe-sec-title">Özellik Karşılaştırması</h2>
+            <p className="mpe-sec-sub">Tüm paketlerin sunduğu ayrıcalıkları yan yana incele.</p>
           </div>
-        </section>
 
-        {/* ── 3. PROMO KODU KULLANIMI ── */}
-        <section className="py-16 flex justify-center">
-          <div className="w-full max-w-lg p-6 md:p-8 rounded-[2rem] bg-white/[0.02] border border-white/5 backdrop-blur-sm">
-            <div className="flex items-center gap-3 mb-4">
-              <Gift className="text-purple-400" size={24} />
-              <h3 className="text-xl font-black text-white uppercase tracking-wider">Hediye Kodu Kullan</h3>
+          <div className="mpe-table-wrap">
+            <table className="mpe-table">
+              <thead>
+                <tr>
+                  <th>Özellik</th>
+                  <th style={{ color: '#22d3ee' }}>PRO</th>
+                  <th style={{ color: '#c084fc' }}>Gölge</th>
+                  <th className="mpe-col-ruler" style={{ color: '#e8c56b' }}>Hükümdar</th>
+                  <th className="mpe-col-aethe" style={{ color: '#fb7185' }}>Aethe</th>
+                </tr>
+              </thead>
+              <tbody>
+                {COMPARISON_ROWS.map((row) => (
+                  <tr key={row.label}>
+                    <td>{row.label}</td>
+                    <td>{renderCell(row.pro, '#67e8f9')}</td>
+                    <td>{renderCell(row.shadow, '#d8b4fe')}</td>
+                    <td className="mpe-col-ruler">{renderCell(row.ruler, '#f7e2a4')}</td>
+                    <td className="mpe-col-aethe">{renderCell(row.aethe, '#fda4af')}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+      </ViewportWindow>
+
+      {/* 5. GIFT / PROMO CODE VAULT */}
+      <ViewportWindow estimatedHeight={260}>
+        <section className="mpe-section" aria-label="Hediye kodu kullanımı">
+        <div className="mpe-shell">
+          <div className="mpe-promo-vault">
+            <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 8 }}>
+              <Gift size={22} style={{ color: 'var(--mpe-gold)' }} />
+              <h3 style={{ fontFamily: 'var(--mpe-serif)', fontSize: 22, margin: 0 }}>Hediye Kodu Kullan</h3>
             </div>
-            <p className="text-sm text-slate-400 mb-6">Elinde bir Elite Paket kodu mu var? Buradan kodunu girerek paketi anında hesabına tanımlayabilirsin.</p>
-            <div className="flex gap-3">
+            <p style={{ fontSize: 13.5, color: 'var(--mpe-muted)', margin: 0 }}>
+              Elinde bir MahoraPeak Elite hediye kodu mu var? Aşağıya girerek üyeliğini anında aktif et.
+            </p>
+            <div className="mpe-promo-row">
               <input
+                id="elite-promo-code"
+                name="promoCode"
                 type="text"
                 value={promoCode}
                 onChange={(e) => setPromoCode(e.target.value)}
-                placeholder="Örn: PP-XXXX..."
-                className="flex-grow bg-[#070511] border border-white/10 rounded-xl px-4 py-3 text-white font-mono uppercase focus:border-purple-500/50 outline-none transition-all"
+                placeholder="Örn: MP-XXXX-XXXX"
+                className="mpe-promo-input"
+                aria-label="Elite hediye kodu"
               />
               <button
+                type="button"
+                className="mpe-btn-gold"
                 onClick={handleUsePromo}
                 disabled={promoLoading}
-                className="px-6 py-3 bg-purple-600 hover:bg-purple-500 text-white rounded-xl font-bold uppercase tracking-wider transition-colors disabled:opacity-50 whitespace-nowrap"
               >
-                {promoLoading ? 'Bekle...' : 'Kullan'}
+                {promoLoading ? 'Doğrulanıyor…' : 'Kodu Kullan'}
               </button>
             </div>
             {promoMsg && (
-              <div className={`mt-4 p-3 rounded-xl text-sm font-bold flex items-center gap-2 ${promoMsg.type === 'success' ? 'bg-emerald-500/10 text-emerald-400 border border-emerald-500/20' : 'bg-rose-500/10 text-rose-400 border border-rose-500/20'}`}>
-                {promoMsg.type === 'success' ? <Check size={16} /> : <AlertTriangle size={16} />}
-                {promoMsg.text}
+              <div className={`mpe-msg ${promoMsg.type === 'success' ? 'mpe-msg--ok' : 'mpe-msg--err'}`} role="status">
+                {promoMsg.type === 'success' ? <Check size={15} /> : <AlertTriangle size={15} />}
+                <span>{promoMsg.text}</span>
               </div>
             )}
           </div>
-        </section>
+        </div>
+      </section>
+      </ViewportWindow>
 
-      </div>
+      {/* 6. PORTALED CHECKOUT & DISCOUNT MODAL */}
+      {selectedPlan && createPortal(
+        <div className="mpe-modal-backdrop" onClick={closeModal}>
+          <div className="mpe-modal" onClick={(e) => e.stopPropagation()} role="dialog" aria-modal="true" aria-label={selectedPlan.name}>
+            <button type="button" className="mpe-modal-close" onClick={closeModal} aria-label="Kapat">
+              <X size={18} />
+            </button>
 
-      {/* ── PURCHASE CONFIRMATION MODAL ── */}
-      {createPortal(
-        <AnimatePresence>
-          {selectedPlan && (
-          <motion.div 
-            initial={{ opacity: 0 }} 
-            animate={{ opacity: 1 }} 
-            exit={{ opacity: 0 }}
-            className="fixed inset-0 z-[9999] flex items-center justify-center p-4 sm:p-6"
-          >
-            {/* Backdrop */}
-            <div className="absolute inset-0 bg-black/80 backdrop-blur-xl" onClick={() => { setSelectedPlan(null); setDiscountCode(''); setDiscountData(null); setDiscountMsg(null); }} />
-            
-            {/* Modal Content */}
-            <motion.div
-              initial={{ opacity: 0, scale: 0.9, y: 30 }}
-              animate={{ opacity: 1, scale: 1, y: 0 }}
-              exit={{ opacity: 0, scale: 0.95, y: 20 }}
-              transition={{ type: 'spring', damping: 25 }}
-              onClick={(e) => e.stopPropagation()}
-              className="relative z-10 w-full max-w-lg max-h-[85vh] overflow-y-auto custom-scrollbar rounded-[2.5rem] border border-white/10 bg-[#0c0b15] shadow-2xl"
-              style={{ boxShadow: `0 0 100px ${selectedPlan.bgGlow}` }}
-            >
-              {/* Modal Header */}
-              <div className="relative p-8 pb-6">
-                <div className="absolute top-0 left-0 right-0 h-40 bg-gradient-to-b from-white/[0.03] to-transparent pointer-events-none" />
-                
-                <button 
-                  onClick={() => { setSelectedPlan(null); setDiscountCode(''); setDiscountData(null); setDiscountMsg(null); }} 
-                  className="absolute top-5 right-5 p-2 text-slate-500 hover:text-white hover:bg-white/10 rounded-xl transition-all"
-                >
-                  <X size={20} />
-                </button>
-
-                <div className="relative z-10">
-                  <div className="flex items-center gap-3 mb-4">
-                    <div className={`w-12 h-12 rounded-2xl bg-gradient-to-br ${getColorClasses(selectedPlan.color).gradient} flex items-center justify-center shadow-lg`}>
-                      <selectedPlan.icon size={24} className="text-white" />
-                    </div>
-                    <div>
-                      <h3 className={`text-xl font-black uppercase tracking-wider ${getColorClasses(selectedPlan.color).text}`}>{selectedPlan.name}</h3>
-                      <p className="text-xs text-slate-500 font-bold">{selectedPlan.isSubscription ? 'Abonelik Planı' : 'Tek Seferlik Satın Alma'}</p>
-                    </div>
-                  </div>
-                </div>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 14, marginBottom: 20 }}>
+              <div className="mpe-plan-emblem" style={{ '--plan-accent': selectedPlan.colorHex, width: 52, height: 52 }}>
+                <img
+                  src={selectedPlan.id === 'aethe' ? '/plans/aethe-emblem.png' : `/plans/${selectedPlan.id}.png`}
+                  alt=""
+                />
               </div>
-
-              {/* Plan Summary */}
-              <div className="px-8 pb-4">
-                <div className={`p-5 rounded-2xl ${getColorClasses(selectedPlan.color).bgLight} border ${getColorClasses(selectedPlan.color).border}`}>
-                  <div className="flex items-center justify-between">
-                    <div>
-                      <p className="text-xs text-slate-400 font-bold mb-1">
-                        {selectedPlan.isSubscription ? 'Aylık Ödeme' : 'Tek Seferlik Ödeme'}
-                      </p>
-                      <div className="flex items-baseline gap-2">
-                        {selectedPlan.oldPrice && (
-                          <span className="text-lg text-slate-500 line-through font-bold">{selectedPlan.oldPrice} TL</span>
-                        )}
-                        <span className="text-3xl font-black text-white">{selectedPlan.basePrice} TL</span>
-                      </div>
-                    </div>
-                    {selectedPlan.oldPrice && (
-                      <div className={`px-3 py-1.5 rounded-xl ${getColorClasses(selectedPlan.color).bgLight} border ${getColorClasses(selectedPlan.color).border}`}>
-                        <span className={`text-sm font-black ${getColorClasses(selectedPlan.color).text}`}>
-                          %{calcDiscount(selectedPlan.oldPrice, selectedPlan.basePrice)}
-                        </span>
-                      </div>
-                    )}
-                  </div>
-                  <p className={`text-xs font-bold mt-3 ${getColorClasses(selectedPlan.color).textDark}`}>
-                    {selectedPlan.isSubscription ? 'Her ay yenilenir. İstediğin zaman iptal edebilirsin.' : 'Ömür boyu geçerli. Bir kez öde, sonsuza kadar kullan.'}
-                  </p>
-                </div>
-              </div>
-
-              {/* ── İNDİRİM KODU ALANI ── */}
-              <div className="px-8 py-4">
-                <div className="p-4 rounded-2xl bg-white/[0.02] border border-white/5">
-                  <p className="text-xs font-black text-slate-500 uppercase tracking-widest mb-3 flex items-center gap-2">
-                    <Tag size={12} /> İndirim Kodun Var Mı?
-                  </p>
-                  <div className="flex gap-2">
-                    <input 
-                      type="text"
-                      value={discountCode}
-                      onChange={(e) => setDiscountCode(e.target.value)}
-                      placeholder="Örn: SEPETTE150"
-                      className="flex-grow bg-[#070511] border border-white/10 rounded-xl px-4 py-2.5 text-white text-sm font-mono uppercase focus:border-amber-500/50 outline-none transition-all"
-                    />
-                    <button 
-                      onClick={async () => {
-                        if (!discountCode.trim()) return;
-                        setDiscountLoading(true);
-                        setDiscountMsg(null);
-                        try {
-                          const { data: dc, error } = await supabase.rpc('mahora_preview_discount', { p_code: discountCode.trim() });
-                          if (error || !dc) throw new Error("Geçersiz veya bulunamayan kod.");
-                          if (dc.expires_at && new Date(dc.expires_at) < new Date()) throw new Error("Bu kodun süresi dolmuş.");
-                          if (dc.applies_to !== 'all' && dc.applies_to !== 'elite') throw new Error("Bu kod Elite paketleri için geçerli değil.");
-                          if (dc.min_amount > 0 && selectedPlan.basePrice < dc.min_amount) throw new Error(`Bu kod minimum ${dc.min_amount} TL tutarındaki siparişlerde geçerlidir.`);
-                          
-                          setDiscountData(dc);
-                          setDiscountMsg({ type: 'success', text: 'İndirim kodu uygulandı!' });
-                        } catch (err) {
-                          setDiscountData(null);
-                          setDiscountMsg({ type: 'error', text: err.message });
-                        } finally {
-                          setDiscountLoading(false);
-                        }
-                      }}
-                      disabled={discountLoading}
-                      className="px-5 py-2.5 bg-amber-600 hover:bg-amber-500 text-white rounded-xl font-bold text-xs uppercase tracking-wider transition-colors disabled:opacity-50 whitespace-nowrap"
-                    >
-                      {discountLoading ? '...' : 'Uygula'}
-                    </button>
-                  </div>
-                  {discountMsg && (
-                    <div className={`mt-3 p-2.5 rounded-lg text-xs font-bold flex items-center gap-2 ${discountMsg.type === 'success' ? 'bg-emerald-500/10 text-emerald-400 border border-emerald-500/20' : 'bg-rose-500/10 text-rose-400 border border-rose-500/20'}`}>
-                      {discountMsg.type === 'success' ? <Check size={14} /> : <AlertTriangle size={14} />}
-                      {discountMsg.text}
-                    </div>
-                  )}
-                </div>
-              </div>
-
-              {/* Summary & Purchase */}
-              <div className="px-8 pb-8 pt-4">
-                {/* Total Display */}
-                <div className="flex items-center justify-between mb-6 px-2">
-                  <span className="text-sm font-bold text-slate-400">Toplam Tutar</span>
-                  <div className="text-right">
-                    {discountData ? (
-                      <div className="flex flex-col items-end">
-                        <span className="text-sm text-slate-500 line-through">{selectedPlan.basePrice} TL</span>
-                        <div>
-                          <span className="text-3xl font-black text-emerald-400">
-                            {discountData.discount_type === 'percent' 
-                              ? Math.max(0, Math.round(selectedPlan.basePrice * (1 - discountData.discount_value / 100)))
-                              : Math.max(0, selectedPlan.basePrice - discountData.discount_value)
-                            }
-                          </span>
-                          <span className="text-lg font-bold text-slate-400 ml-1.5">TL</span>
-                        </div>
-                        <span className="text-[10px] text-amber-400 font-bold">
-                          {discountData.discount_type === 'percent' ? `%${discountData.discount_value} indirim uygulandı` : `${discountData.discount_value} TL indirim uygulandı`}
-                        </span>
-                      </div>
-                    ) : (
-                      <>
-                        <span className="text-3xl font-black text-white">{selectedPlan.basePrice}</span>
-                        <span className="text-lg font-bold text-slate-400 ml-1.5">TL</span>
-                      </>
-                    )}
-                  </div>
-                </div>
-
-                {/* Hediye Et Checkbox */}
-                <div className="mb-6 px-2">
-                  <label className="flex items-center gap-3 cursor-pointer group" onClick={() => setIsGift(!isGift)}>
-                    <div className={`w-6 h-6 rounded-lg border flex items-center justify-center transition-all ${isGift ? `bg-gradient-to-r ${getColorClasses(selectedPlan.color).gradient} ${getColorClasses(selectedPlan.color).borderStrong}` : 'border-white/20 bg-white/5 group-hover:border-white/40'}`}>
-                      {isGift && <Check size={14} className="text-white" />}
-                    </div>
-                    <div>
-                      <span className="block text-sm font-bold text-white group-hover:text-purple-300 transition-colors">Hediye Et (Başkası İçin Kod Al)</span>
-                      <span className="block text-[10px] text-slate-500">Seçildiğinde Discord üzerinden bir hediye kodu oluşturulacaktır.</span>
-                    </div>
-                  </label>
-                </div>
-
-                {/* Purchase Button */}
-                <button 
-                  onClick={handlePurchase}
-                  className={`w-full py-5 rounded-2xl font-black text-base uppercase tracking-[0.2em] transition-all duration-300 flex items-center justify-center gap-3 border bg-gradient-to-r ${getColorClasses(selectedPlan.color).gradient} ${getColorClasses(selectedPlan.color).borderStrong} text-white hover:scale-[1.02] hover:shadow-xl ${getColorClasses(selectedPlan.color).shadow} active:scale-[0.98]`}
-                >
-                  <Sparkles size={18} />
-                  Discord üzerinden iletişime geç
-                </button>
-
-                <p className="text-center text-[10px] text-slate-600 mt-4 font-medium">
-                  {isGift ? "Hediye kodu satın almak için Discord sunucumuzdan destek talebi oluşturun." : "Satın alma işlemi Discord sunucumuz üzerinden gerçekleştirilmektedir."}
+              <div>
+                <h3 style={{ fontFamily: 'var(--mpe-serif)', fontSize: 20, margin: 0 }}>{selectedPlan.name}</h3>
+                <p style={{ fontSize: 12, color: 'var(--mpe-muted)', margin: '3px 0 0' }}>
+                  {selectedPlan.isSubscription ? 'Aylık abonelik • İstediğin zaman iptal' : 'Tek seferlik ödeme • Ömür boyu geçerli'}
                 </p>
               </div>
-            </motion.div>
-          </motion.div>
-        )}
-        </AnimatePresence>,
+            </div>
+
+            {/* Discount Code */}
+            <div style={{ padding: 14, borderRadius: 10, background: 'rgba(255,255,255,0.03)', border: '1px solid var(--mpe-border)', marginBottom: 18 }}>
+              <label htmlFor="elite-discount-code" style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 11.5, fontWeight: 700, color: 'var(--mpe-muted)', marginBottom: 8 }}>
+                <Tag size={12} /> İndirim Kodun Var mı?
+              </label>
+              <div style={{ display: 'flex', gap: 8 }}>
+                <input
+                  id="elite-discount-code"
+                  type="text"
+                  value={discountCode}
+                  onChange={(e) => setDiscountCode(e.target.value)}
+                  placeholder="Örn: SEPETTE150"
+                  className="mpe-promo-input"
+                  style={{ height: 40, fontSize: 13 }}
+                />
+                <button
+                  type="button"
+                  className="mpe-btn-outline"
+                  style={{ padding: '0 14px', height: 40 }}
+                  disabled={discountLoading}
+                  onClick={handleApplyDiscount}
+                >
+                  {discountLoading ? '…' : 'Uygula'}
+                </button>
+              </div>
+              {discountMsg && (
+                <div className={`mpe-msg ${discountMsg.type === 'success' ? 'mpe-msg--ok' : 'mpe-msg--err'}`}>
+                  {discountMsg.type === 'success' ? <Check size={14} /> : <AlertTriangle size={14} />}
+                  <span>{discountMsg.text}</span>
+                </div>
+              )}
+            </div>
+
+            {/* Total */}
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '14px 4px', borderTop: '1px solid var(--mpe-border)', borderBottom: '1px solid var(--mpe-border)', marginBottom: 16 }}>
+              <span style={{ fontSize: 13.5, color: 'var(--mpe-body)', fontWeight: 700 }}>Toplam Tutar</span>
+              <div style={{ textAlign: 'right' }}>
+                {discountData && (
+                  <span style={{ fontSize: 13, color: 'var(--mpe-muted)', textDecoration: 'line-through', marginRight: 8 }}>
+                    {selectedPlan.basePrice} TL
+                  </span>
+                )}
+                <strong style={{ fontFamily: 'var(--mpe-num)', fontSize: 26, color: discountData ? '#6ee7b7' : '#ffffff' }}>
+                  {computedTotal.toLocaleString('tr-TR')} TL
+                </strong>
+              </div>
+            </div>
+
+            <label style={{ display: 'flex', alignItems: 'center', gap: 10, cursor: 'pointer', marginBottom: 20, fontSize: 13 }}>
+              <input
+                type="checkbox"
+                checked={isGift}
+                onChange={(e) => setIsGift(e.target.checked)}
+                style={{ accentColor: selectedPlan.colorHex, width: 16, height: 16 }}
+              />
+              <span>Hediye Et (Başkası için aktif edilebilir kod al)</span>
+            </label>
+
+            <button type="button" className="mpe-btn-gold" style={{ width: '100%' }} onClick={handlePurchase}>
+              <Sparkles size={16} />
+              <span>Discord Üzerinden İletişime Geç</span>
+            </button>
+          </div>
+        </div>,
         document.body
       )}
-
-      <style>{`
-        @keyframes marquee-slower {
-          0% { transform: translateX(0); }
-          100% { transform: translateX(-50%); }
-        }
-        .animate-marquee-slower {
-          animation: marquee-slower 120s linear infinite;
-        }
-      `}</style>
-    </div>
+    </main>
   );
 }

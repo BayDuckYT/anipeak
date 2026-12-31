@@ -1,0 +1,12 @@
+{
+  "updatedAt": "2026-10-26T14:08:51.9999234+03:00",
+  "state": "RUNNING",
+  "phase": "Yarım kalan 96 seriyi tamamla",
+  "attempt": 2,
+  "detail": "PID 31928; kaynak trmangaoku.com",
+  "pending": [
+    "popular-100-trmangaoku.txt",
+    "popular-100-trmanga.txt",
+    "popular-next-300-trmanga.txt"
+  ]
+}

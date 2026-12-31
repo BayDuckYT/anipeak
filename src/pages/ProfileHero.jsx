@@ -1,7 +1,8 @@
 import React, { useEffect, useState } from 'react';
-import { BookOpen, Star, Users, Sparkles, Pencil, SlidersHorizontal, CircleUserRound, Image, Type, Layers, Orbit } from 'lucide-react';
+import { BookOpen, Star, Users, Sparkles, Pencil, SlidersHorizontal, CircleUserRound, Image, Type, Layers, Orbit, CaseSensitive } from 'lucide-react';
 import AnimeAvatar from '../components/AnimeAvatar';
 import effects from '../data/effects.json';
+import { getNameFontStyle } from '../data/nameFonts.js';
 
 export default function ProfileHero({ user, canvasRef, avatarEffect, own, onCustomize, onSettings, stats, lowPerformance, following, onFollow, onMessage }) {
   const mix = user.active_mix || {};
@@ -21,16 +22,26 @@ export default function ProfileHero({ user, canvasRef, avatarEffect, own, onCust
     { label: 'Avatar çerçevesi', id: mix.avatar, icon: CircleUserRound, category: 'Avatar Çerçeveleri' },
     { label: 'Profil efekti', id: mix.profile_effect, icon: Image, category: 'Auralar' },
     { label: 'İsim efekti', id: mix.nametag, icon: Type, category: 'İsim Efektleri' },
+    { label: 'Yazı tipi', id: mix.name_font, icon: CaseSensitive, category: 'Yazı Tipleri' },
     { label: 'İsim plakası', id: mix.nameplate, icon: Layers, category: 'Plaketler' },
     { label: 'Aura', id: mix.aura, icon: Orbit, category: 'Tümü' }
   ];
+  const [deferredEffectReady, setDeferredEffectReady] = useState(false);
+  useEffect(() => {
+    const t = window.setTimeout(() => setDeferredEffectReady(true), 1200);
+    return () => window.clearTimeout(t);
+  }, []);
   const effectUrl = effects.find(e => e.id === mix.profile_effect)?.url;
   const nameUrl = effects.find(e => e.id === mix.nametag)?.url;
+  const nameFont = getNameFontStyle(mix, nameUrl ? {
+    backgroundImage: `url("${nameUrl}")`,
+    filter: `hue-rotate(${Number(mix.nametagHue) || 0}deg)`
+  } : {});
   const banner = user.appearance_settings?.custom_banner_url;
   return (
     <section className="profile-vitrine" aria-label="Profil vitrini">
       <div className="profile-vitrine-art" style={banner ? { backgroundImage: `url("${banner}")` } : undefined} />
-      {effectUrl && <img key={effectUrl} className={`profile-vitrine-effect ${portrait ? 'portrait' : ''}`} src={effectUrl} alt=""
+      {deferredEffectReady && effectUrl && <img key={effectUrl} className={`profile-vitrine-effect ${portrait ? 'portrait' : ''}`} src={effectUrl} alt="" loading="lazy" decoding="async"
         onLoad={e => setPortrait(e.currentTarget.naturalHeight > e.currentTarget.naturalWidth)}
         style={{ filter: `hue-rotate(${Number(mix.hue) || 0}deg)` }} />}
       <canvas ref={canvasRef} className="profile-vitrine-canvas" aria-hidden="true" />
@@ -49,10 +60,7 @@ export default function ProfileHero({ user, canvasRef, avatarEffect, own, onCust
                 if (videoWidth && videoHeight) setPlateDimensions({ src: plate, ratio: videoWidth / videoHeight });
               }}
               style={{ filter: `hue-rotate(${Number(mix.nameplateHue) || 0}deg)` }} />}
-            <h1 className={nameUrl ? 'name-effect-text' : ''} style={nameUrl ? {
-              backgroundImage: `url("${nameUrl}")`,
-              filter: `hue-rotate(${Number(mix.nametagHue) || 0}deg)`
-            } : undefined}>{user.username}</h1>
+            <h1 className={`${nameUrl ? 'name-effect-text' : ''} ${nameFont.className}`.trim()} style={Object.keys(nameFont.style).length ? nameFont.style : undefined}>{user.username}</h1>
           </div>
           <p>{user.bio || 'Henüz bir biyografi eklenmemiş.'}</p>
           <div className="profile-vitrine-tags"><span>{user.fullLabel || user.rank || 'Üye'}</span>{user.is_elite && <span>Elite</span>}</div>

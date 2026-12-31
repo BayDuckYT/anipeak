@@ -1,224 +1,302 @@
 import '../styles/settings-center.css';
-import React, { useState, useEffect } from 'react';
+import React, { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { motion, AnimatePresence } from 'framer-motion';
-import { 
-  User, Shield, Bell, Eye, Palette, Link as LinkIcon, 
-  AlertTriangle, Settings as SettingsIcon, Check, Loader2, 
-  Camera, ImageIcon, Zap, ChevronRight, Fingerprint, Calendar, Save,
-  Moon, Sun, ShieldAlert, Sparkles, Volume2, VolumeX,
-  MonitorSmartphone, BellRing, BellOff, BookOpen, PartyPopper, MessageCircle,
-  ExternalLink, Trash2, Clock, KeyRound, AlertOctagon, RefreshCw, X, ShieldCheck,
-  CheckCircle2, Sliders, Smartphone, Laptop, BadgeCheck, FileText, Bookmark, CalendarClock,
-  Radio, Volume1
+import { Link } from 'react-router-dom';
+import {
+  AlertCircle, AlertOctagon, AlertTriangle, Bell, Bookmark, BookOpen,
+  CalendarClock, Camera, Check, CheckCircle2, ExternalLink, Eye, EyeOff,
+  Gauge, KeyRound, Laptop, Link as LinkIcon, Loader2, LogOut, MessageCircle,
+  MonitorSmartphone, Moon, Palette, PartyPopper, RefreshCw, Save,
+  Settings as SettingsIcon, Shield, ShieldAlert, ShieldCheck, Sliders,
+  Sparkles, Sun, Trash2, Unlink, User, Volume1, Volume2, VolumeX, X, Zap
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext.jsx';
-import { useApp } from '../context/AppContext.jsx';
+import { usePerformance } from '../context/PerformanceContext.jsx';
 import { useSEO } from '../hooks/useSEO';
 import { uploadAvatar } from '../lib/imageService';
 import { supabase } from '../lib/supabaseClient';
+import { fetchMALProfile } from '../lib/malService';
 import {
-  resolveNotifSettings,
-  requestBrowserPermission,
   browserPushSupported,
+  isQuietTime,
   playNotificationSound,
+  requestBrowserPermission,
+  resolveNotifSettings,
 } from '../lib/notifications.js';
-import Cropper from 'react-easy-crop';
 
-const SIZE_PRESETS = [
-  { id: 'small', label: 'Küçük', desc: '128×128', size: 128, icon: '🔹' },
-  { id: 'medium', label: 'Orta', desc: '256×256', size: 256, icon: '🔷' },
-  { id: 'large', label: 'Büyük', desc: '512×512', size: 512, icon: '💎' },
-  { id: 'original', label: 'Orijinal', desc: 'Tam Boyut', size: null, icon: '⚡' },
+// Kırpma kütüphanesini yalnızca kullanıcı görsel seçtiğinde yükle
+const LazyCropper = lazy(() => import('react-easy-crop'));
+
+const AVATAR_PRESETS = [
+  { id: 'small', label: 'Küçük', desc: '128×128', w: 128, h: 128 },
+  { id: 'medium', label: 'Orta', desc: '256×256', w: 256, h: 256 },
+  { id: 'large', label: 'Büyük', desc: '512×512', w: 512, h: 512 },
+  { id: 'original', label: 'Orijinal', desc: 'Tam Boyut', w: null, h: null },
 ];
 
-const BANNER_SIZE_PRESETS = [
-  { id: 'small', label: 'Küçük', desc: '600×200', w: 600, h: 200, icon: '🔹' },
-  { id: 'medium', label: 'Orta', desc: '900×300', w: 900, h: 300, icon: '🔷' },
-  { id: 'large', label: 'Büyük', desc: '1200×400', w: 1200, h: 400, icon: '💎' },
-  { id: 'original', label: 'Orijinal', desc: 'Tam Boyut', w: null, h: null, icon: '⚡' },
+const BANNER_PRESETS = [
+  { id: 'small', label: 'Hafif', desc: '750×250', w: 750, h: 250 },
+  { id: 'medium', label: 'Dengeli', desc: '1200×400', w: 1200, h: 400 },
+  { id: 'large', label: 'HD', desc: '1500×500', w: 1500, h: 500 },
+  { id: 'original', label: 'Orijinal', desc: 'Tam Boyut', w: null, h: null },
 ];
 
-const getCroppedImg = async (imageSrc, pixelCrop, targetSize = null) => {
+const VALID_TABS = ['hesap', 'bildirimler', 'gorunum', 'gizlilik', 'guvenlik', 'mal', 'danger'];
+
+async function getCroppedImg(imageSrc, pixelCrop, targetW = null, targetH = null) {
   const image = new Image();
   image.setAttribute('crossOrigin', 'anonymous');
   image.src = imageSrc;
-  try {
-    await new Promise((resolve, reject) => {
-      image.onload = resolve;
-      image.onerror = reject;
-    });
-    const canvas = document.createElement('canvas');
-    const ctx = canvas.getContext('2d');
-    const outW = targetSize || pixelCrop.width;
-    const outH = targetSize || pixelCrop.height;
-    canvas.width = outW;
-    canvas.height = outH;
-    ctx.imageSmoothingEnabled = true;
-    ctx.imageSmoothingQuality = 'high';
-    ctx.drawImage(image, pixelCrop.x, pixelCrop.y, pixelCrop.width, pixelCrop.height, 0, 0, outW, outH);
-    return new Promise((resolve) => {
-      canvas.toBlob((blob) => {
-        blob.name = `cropped_${Date.now()}.webp`;
-        resolve(blob);
-      }, 'image/webp', 0.9);
-    });
-  } catch (err) { throw err; }
-};
+  await new Promise((resolve, reject) => {
+    image.onload = resolve;
+    image.onerror = reject;
+  });
+
+  const canvas = document.createElement('canvas');
+  const ctx = canvas.getContext('2d');
+  const outW = targetW || Math.round(pixelCrop.width);
+  const outH = targetH || Math.round((outW * pixelCrop.height) / Math.max(1, pixelCrop.width));
+  canvas.width = outW;
+  canvas.height = outH;
+  ctx.imageSmoothingEnabled = true;
+  ctx.imageSmoothingQuality = 'high';
+  ctx.drawImage(image, pixelCrop.x, pixelCrop.y, pixelCrop.width, pixelCrop.height, 0, 0, outW, outH);
+
+  return new Promise((resolve, reject) => {
+    canvas.toBlob((blob) => {
+      if (!blob) {
+        reject(new Error('Görsel dönüştürülemedi.'));
+        return;
+      }
+      blob.name = `cropped_${Date.now()}.webp`;
+      resolve(blob);
+    }, 'image/webp', 0.9);
+  });
+}
+
+function getPasswordStrength(pw = '') {
+  if (!pw) return { score: 0, label: '', color: 'bg-zinc-700' };
+  let score = 0;
+  if (pw.length >= 6) score += 1;
+  if (pw.length >= 10) score += 1;
+  if (/[A-Z]/.test(pw) && /[a-z]/.test(pw)) score += 1;
+  if (/\d/.test(pw) || /[^A-Za-z0-9]/.test(pw)) score += 1;
+  if (score <= 1) return { score: 1, label: 'Zayıf', color: 'bg-rose-500' };
+  if (score === 2) return { score: 2, label: 'Orta', color: 'bg-amber-400' };
+  if (score === 3) return { score: 3, label: 'Güçlü', color: 'bg-emerald-400' };
+  return { score: 4, label: 'Çok Güçlü', color: 'bg-violet-400' };
+}
+
+const MENU_ITEMS = [
+  { id: 'hesap', label: 'Profil Kimliği', icon: User, tone: 'text-violet-300' },
+  { id: 'bildirimler', label: 'Bildirimler', icon: Bell, tone: 'text-sky-300' },
+  { id: 'gorunum', label: 'Görünüm & Hız', icon: Palette, tone: 'text-pink-300' },
+  { id: 'gizlilik', label: 'Gizlilik', icon: Eye, tone: 'text-emerald-300' },
+  { id: 'guvenlik', label: 'Güvenlik', icon: Shield, tone: 'text-indigo-300' },
+  { id: 'mal', label: 'MyAnimeList', icon: LinkIcon, tone: 'text-blue-300' },
+];
 
 export default function SettingsPage() {
   const { user, updateProfile, updatePassword, clearAllNotifications, logout } = useAuth();
-  const { series = [] } = useApp();
+  const { isLowPerformanceMode, setIsLowPerformanceMode } = usePerformance();
+
   const [activeTab, setActiveTab] = useState(() => {
     if (typeof window === 'undefined') return 'hesap';
-    const requestedTab = new URLSearchParams(window.location.search).get('tab');
-    return ['hesap', 'bildirimler', 'guvenlik', 'gorunum', 'gizlilik', 'mal', 'danger'].includes(requestedTab)
-      ? requestedTab
-      : 'hesap';
+    const requested = new URLSearchParams(window.location.search).get('tab');
+    return VALID_TABS.includes(requested) ? requested : 'hesap';
   });
-  const [isSaving, setIsSaving] = useState(false);
-  const [showToast, setShowToast] = useState(false);
-  const [toastMsg, setToastMsg] = useState('Ayarlar Kaydedildi');
-  const [browserPermission, setBrowserPermission] = useState(() => (typeof Notification !== 'undefined' ? Notification.permission : 'unsupported'));
-  
-  // Tehlikeli Bölge Modalı
-  const [dangerModal, setDangerModal] = useState({ isOpen: false, action: null, confirmText: '' });
 
+  const [isSaving, setIsSaving] = useState(false);
+  const [toast, setToast] = useState(null); // { type: 'success' | 'error' | 'info', title, desc? }
+  const toastTimerRef = useRef(null);
+
+  const notify = useCallback((title, type = 'success', desc = '') => {
+    if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current);
+    setToast({ title, type, desc });
+    toastTimerRef.current = window.setTimeout(() => setToast(null), 3600);
+  }, []);
+
+  useEffect(() => () => {
+    if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current);
+  }, []);
+
+  useSEO({
+    title: 'Ayarlar | MahoraPeak',
+    description: 'MahoraPeak hesap, bildirim, görünüm, performans ve gizlilik tercihlerini yönet.',
+    url: 'https://mahorapeak.com.tr/settings',
+  });
+
+  // Form & Tercih State'leri
+  const [usernameInput, setUsernameInput] = useState('');
+  const [emailInput, setEmailInput] = useState('');
+  const [bioText, setBioText] = useState('');
+  const [notifSettings, setNotifSettings] = useState(() => resolveNotifSettings(user?.notification_settings));
+  const [privacySettings, setPrivacySettings] = useState({ publicProfile: true, showActivity: true });
+  const [appearanceSettings, setAppearanceSettings] = useState({ theme: 'dark', animations: true });
+  const [browserPermission, setBrowserPermission] = useState(() =>
+    browserPushSupported() ? Notification.permission : 'unsupported'
+  );
+
+  // Şifre
+  const [passwords, setPasswords] = useState({ current: '', next: '', confirm: '' });
+  const [showPw, setShowPw] = useState({ current: false, next: false, confirm: false });
+  const [pwFeedback, setPwFeedback] = useState(null);
+
+  // MyAnimeList
+  const [malUsername, setMalUsername] = useState('');
+  const [malChecking, setMalChecking] = useState(false);
+  const [malPreview, setMalPreview] = useState(null);
+  const [malError, setMalError] = useState('');
+
+  // Tehlikeli Bölge Modalı
+  const [dangerModal, setDangerModal] = useState({ isOpen: false, action: null, confirmText: '', error: '' });
+
+  // Kırpma Modalı
   const [cropModal, setCropModal] = useState({
     isOpen: false,
     imageSrc: null,
     type: 'avatar',
-    file: null,
     crop: { x: 0, y: 0 },
     zoom: 1,
     croppedAreaPixels: null,
     outputSize: 'medium',
   });
 
-  useSEO({
-    title: 'Ayarlar | MahoraPeak Komuta Merkezi',
-    description: 'MahoraPeak kullanıcı ayarları, güvenlik, bildirimler ve profil kontrol merkezi.',
-    url: 'https://mahorapeak.com.tr/settings'
-  });
-
-  const [notifSettings, setNotifSettings] = useState(() => resolveNotifSettings(user?.notification_settings));
-  const [privacySettings, setPrivacySettings] = useState({ publicProfile: true, showActivity: true });
-  const [appearanceSettings, setAppearanceSettings] = useState({ theme: 'dark', animations: true });
-  const [malUsername, setMalUsername] = useState('');
-  const [bioText, setBioText] = useState('');
-  const [usernameInput, setUsernameInput] = useState('');
-  const [emailInput, setEmailInput] = useState('');
-  const [passwords, setPasswords] = useState({ current: '', next: '', confirm: '' });
-
+  // Tarayıcı izin durumunu senkronize et
   useEffect(() => {
-    const syncPermission = () => setBrowserPermission(browserPushSupported() ? Notification.permission : 'unsupported');
-    syncPermission();
-    document.addEventListener('visibilitychange', syncPermission);
-    return () => document.removeEventListener('visibilitychange', syncPermission);
+    const syncPerm = () => setBrowserPermission(browserPushSupported() ? Notification.permission : 'unsupported');
+    syncPerm();
+    document.addEventListener('visibilitychange', syncPerm);
+    return () => document.removeEventListener('visibilitychange', syncPerm);
   }, []);
 
+  // Kullanıcı state'ini senkronize et
   useEffect(() => {
-    if (user) {
-      setNotifSettings(resolveNotifSettings(user.notification_settings));
-      if (user.privacy_settings) setPrivacySettings(user.privacy_settings);
-      if (user.appearance_settings) setAppearanceSettings(user.appearance_settings);
-      if (user.mal_username) setMalUsername(user.mal_username);
-      setBioText(user.bio || '');
-      if (user.username) setUsernameInput(user.username);
-      if (user.email) setEmailInput(user.email);
-    }
-  }, [user?.id]);
+    if (!user) return;
+    setUsernameInput(user.username || '');
+    setEmailInput(user.email || '');
+    setBioText(user.bio || '');
+    setNotifSettings(resolveNotifSettings(user.notification_settings));
+    setPrivacySettings({
+      publicProfile: user.privacy_settings?.publicProfile !== false,
+      showActivity: user.privacy_settings?.showActivity !== false,
+    });
+    setAppearanceSettings({
+      ...(user.appearance_settings || {}),
+      theme: user.appearance_settings?.theme || 'dark',
+      animations: user.appearance_settings?.animations !== false,
+    });
+    setMalUsername(user.mal_username || '');
+  }, [user?.id, user?.username, user?.email, user?.bio, user?.mal_username]);
 
-  const handleSave = async (fields, customMsg = 'Ayarlar Kaydedildi') => {
+  const handleTabChange = (nextTab) => {
+    setActiveTab(nextTab);
+    try {
+      const url = new URL(window.location.href);
+      url.searchParams.set('tab', nextTab);
+      window.history.replaceState({}, '', url.toString());
+    } catch {
+      // ignore URL update issues
+    }
+  };
+
+  const persistProfile = useCallback(async (fields, successTitle = 'Ayarlar kaydedildi', successDesc = '') => {
     setIsSaving(true);
     try {
       await updateProfile(fields);
-      if (fields.appearance_settings) setAppearanceSettings(fields.appearance_settings);
-      if (fields.privacy_settings) setPrivacySettings(fields.privacy_settings);
-      setToastMsg(customMsg);
-      setShowToast(true);
-      setTimeout(() => setShowToast(false), 3000);
+      notify(successTitle, 'success', successDesc);
       return true;
     } catch (err) {
-      alert('Ayarlar kaydedilirken hata oluştu: ' + (err.message || ''));
+      const msg = err?.code === '23505'
+        ? 'Bu kullanıcı adı başka bir üye tarafından kullanılıyor.'
+        : (err?.message || 'Değişiklik kaydedilemedi.');
+      notify('Kayıt başarısız', 'error', msg);
       return false;
     } finally {
       setIsSaving(false);
     }
-  };
+  }, [updateProfile, notify]);
 
-  const updateNotifSetting = (key, val) => {
-    setNotifSettings(prev => ({ ...prev, [key]: val }));
-  };
+  // ── 1. PROFIL KİMLİĞİ KAYITLARI ──
+  const handleSaveIdentity = async (e) => {
+    e?.preventDefault();
+    const cleanUsername = usernameInput.trim();
+    const cleanBio = bioText.trim();
 
-  const updateQuietHours = (field, val) => {
-    setNotifSettings(prev => ({
-      ...prev,
-      quietHours: { ...prev.quietHours, [field]: val },
-    }));
-  };
-
-  const saveCurrentSettings = async () => {
-    let updates;
-    if (activeTab === 'hesap') {
-      updates = { bio: bioText, username: usernameInput };
-      if (emailInput !== user?.email) updates.email = emailInput;
-    } else if (activeTab === 'bildirimler') {
-      updates = { notification_settings: notifSettings };
-    } else if (activeTab === 'gorunum') {
-      updates = { appearance_settings: appearanceSettings };
-    } else if (activeTab === 'gizlilik') {
-      updates = { privacy_settings: privacySettings };
-    } else if (activeTab === 'mal') {
-      updates = { mal_username: malUsername };
-    } else {
+    if (cleanUsername.length < 3 || cleanUsername.length > 24) {
+      notify('Geçersiz kullanıcı adı', 'error', 'Kullanıcı adı 3 ile 24 karakter arasında olmalıdır.');
+      return;
+    }
+    if (!/^[a-zA-Z0-9._-]+$/.test(cleanUsername)) {
+      notify('Geçersiz karakter', 'error', 'Kullanıcı adında yalnızca harf, rakam, nokta, tire ve alt çizgi kullanılabilir.');
       return;
     }
 
-    await handleSave(updates, 'Ayarlar Kaydedildi');
-  };
+    const updates = {};
+    if (cleanUsername !== (user?.username || '')) updates.username = cleanUsername;
+    if (cleanBio !== (user?.bio || '')) updates.bio = cleanBio;
 
-  const handleChangePassword = async () => {
-    if (passwords.next !== passwords.confirm) {
-      alert('Yeni şifreler birbiriyle eşleşmiyor!');
+    if (Object.keys(updates).length === 0) {
+      notify('Değişiklik yok', 'info', 'Profil bilgilerin zaten güncel.');
       return;
     }
-    if (passwords.next.length < 6) {
-      alert('Şifre en az 6 karakter olmalıdır!');
+
+    await persistProfile(updates, 'Profil kimliği güncellendi');
+  };
+
+  const handleUpdateEmail = async () => {
+    const cleanEmail = emailInput.trim().toLowerCase();
+    if (!cleanEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+      notify('Geçersiz e-posta', 'error', 'Lütfen geçerli bir e-posta adresi gir.');
+      return;
+    }
+    if (cleanEmail === (user?.email || '').toLowerCase()) {
+      notify('Değişiklik yok', 'info', 'E-posta adresin zaten aynı.');
       return;
     }
 
     setIsSaving(true);
     try {
-      const res = await updatePassword(passwords.next);
-      if (res?.error) throw res.error;
-      setToastMsg('Şifreniz Başarıyla Değiştirildi');
-      setShowToast(true);
-      setPasswords({ current: '', next: '', confirm: '' });
-      setTimeout(() => setShowToast(false), 3000);
+      const { error } = await supabase.auth.updateUser({ email: cleanEmail });
+      if (error) throw error;
+      notify(
+        'Doğrulama bağlantısı gönderildi',
+        'success',
+        `${cleanEmail} adresindeki onay bağlantısına tıklayınca e-postan güncellenir.`
+      );
     } catch (err) {
-      alert('Şifre değiştirilemedi: ' + (err.message || ''));
+      notify('E-posta güncellenemedi', 'error', err?.message || 'Lütfen daha sonra tekrar dene.');
     } finally {
       setIsSaving(false);
     }
+  };
+
+  const handleRemoveBanner = async () => {
+    const nextAppearance = {
+      ...(user?.appearance_settings || appearanceSettings || {}),
+      custom_banner_url: null,
+    };
+    setAppearanceSettings(nextAppearance);
+    await persistProfile({ appearance_settings: nextAppearance }, 'Kapak görseli kaldırıldı');
   };
 
   const uploadOriginalGif = async (file, type) => {
     setIsSaving(true);
     try {
-      // Keep the original GIF file intact so its dimensions and animation survive.
       const url = await uploadAvatar(file, type === 'avatar' ? 'avatar' : 'banner');
-      if (!url) return;
-
+      if (!url) throw new Error('Görsel yüklenemedi.');
       if (type === 'avatar') {
-        await handleSave({ avatar_url: url }, 'Hareketli Avatar Güncellendi');
+        await persistProfile({ avatar_url: url }, 'Hareketli avatar güncellendi');
       } else {
-        const nextAppearance = { ...(user?.appearance_settings || appearanceSettings || {}), custom_banner_url: url };
+        const nextAppearance = {
+          ...(user?.appearance_settings || appearanceSettings || {}),
+          custom_banner_url: url,
+        };
         setAppearanceSettings(nextAppearance);
-        await handleSave({ appearance_settings: nextAppearance }, 'Hareketli Kapak Güncellendi');
+        await persistProfile({ appearance_settings: nextAppearance }, 'Hareketli kapak güncellendi');
       }
     } catch (err) {
-      alert('GIF yüklenirken hata oluştu: ' + (err.message || ''));
+      notify('GIF yüklenemedi', 'error', err?.message || 'Dosya boyutunu kontrol edip tekrar dene.');
     } finally {
       setIsSaving(false);
     }
@@ -226,11 +304,16 @@ export default function SettingsPage() {
 
   const handleFileSelect = (e, type) => {
     const file = e.target.files?.[0];
+    e.target.value = '';
     if (!file) return;
+
+    if (file.size > 12 * 1024 * 1024) {
+      notify('Dosya çok büyük', 'error', 'En fazla 12 MB boyutunda görsel yükleyebilirsin.');
+      return;
+    }
 
     if (file.type === 'image/gif' || /\.gif$/i.test(file.name || '')) {
       void uploadOriginalGif(file, type);
-      e.target.value = '';
       return;
     }
 
@@ -240,7 +323,6 @@ export default function SettingsPage() {
         isOpen: true,
         imageSrc: reader.result,
         type,
-        file,
         crop: { x: 0, y: 0 },
         zoom: 1,
         croppedAreaPixels: null,
@@ -248,7 +330,6 @@ export default function SettingsPage() {
       });
     };
     reader.readAsDataURL(file);
-    e.target.value = '';
   };
 
   const handleCropComplete = async () => {
@@ -256,1033 +337,1308 @@ export default function SettingsPage() {
     setIsSaving(true);
     try {
       const isAvatar = cropModal.type === 'avatar';
-      let targetDim = null;
-
-      if (isAvatar) {
-        const preset = SIZE_PRESETS.find(p => p.id === cropModal.outputSize);
-        targetDim = preset?.size || null;
-      } else {
-        const preset = BANNER_SIZE_PRESETS.find(p => p.id === cropModal.outputSize);
-        targetDim = preset?.w || null;
-      }
-
-      const croppedBlob = await getCroppedImg(cropModal.imageSrc, cropModal.croppedAreaPixels, targetDim);
+      const presets = isAvatar ? AVATAR_PRESETS : BANNER_PRESETS;
+      const preset = presets.find(p => p.id === cropModal.outputSize) || presets[1];
+      const croppedBlob = await getCroppedImg(cropModal.imageSrc, cropModal.croppedAreaPixels, preset.w, preset.h);
       const url = await uploadAvatar(croppedBlob, isAvatar ? 'avatar' : 'banner');
+      if (!url) throw new Error('Görsel yüklenemedi.');
 
       if (isAvatar) {
-        await handleSave({ avatar_url: url }, 'Profil Fotoğrafı Güncellendi');
+        await persistProfile({ avatar_url: url }, 'Profil fotoğrafı güncellendi');
       } else {
-        const nextAppearance = { ...(user?.appearance_settings || appearanceSettings || {}), custom_banner_url: url };
+        const nextAppearance = {
+          ...(user?.appearance_settings || appearanceSettings || {}),
+          custom_banner_url: url,
+        };
         setAppearanceSettings(nextAppearance);
-        await handleSave({ appearance_settings: nextAppearance }, 'Kapak Fotoğrafı Güncellendi');
+        await persistProfile({ appearance_settings: nextAppearance }, 'Kapak fotoğrafı güncellendi');
       }
 
-      setCropModal({ isOpen: false, imageSrc: null, type: 'avatar', file: null, crop: { x: 0, y: 0 }, zoom: 1, croppedAreaPixels: null, outputSize: 'medium' });
+      setCropModal(prev => ({ ...prev, isOpen: false, imageSrc: null }));
     } catch (err) {
-      alert('Görsel işlenirken hata oluştu: ' + (err.message || ''));
+      notify('Görsel kaydedilemedi', 'error', err?.message || 'Farklı bir görsel ile tekrar dene.');
     } finally {
       setIsSaving(false);
     }
   };
 
-  const handleDangerAction = async () => {
-    const { action } = dangerModal;
-    setIsSaving(true);
+  // ── 2. BİLDİRİM TOGGLE (ANINDA KAYIT + ROLLBACK) ──
+  const toggleNotif = async (key, nextVal, label = 'Bildirim tercihi kaydedildi') => {
+    const previous = notifSettings;
+    const updated = { ...notifSettings, [key]: nextVal };
+    setNotifSettings(updated);
+    const ok = await persistProfile({ notification_settings: updated }, label);
+    if (!ok) setNotifSettings(previous);
+  };
 
+  const saveQuietHours = async (nextQuiet, label = 'Sessiz saatler güncellendi') => {
+    const previous = notifSettings;
+    const updated = { ...notifSettings, quietHours: nextQuiet };
+    setNotifSettings(updated);
+    const ok = await persistProfile({ notification_settings: updated }, label);
+    if (!ok) setNotifSettings(previous);
+  };
+
+  // ── 3. GÖRÜNÜM & PERFORMANS (CANLI + ANINDA KAYIT) ──
+  const updateAppearance = async (patch, label) => {
+    const previous = appearanceSettings;
+    const merged = {
+      ...(user?.appearance_settings || {}),
+      ...appearanceSettings,
+      ...patch,
+    };
+    setAppearanceSettings(merged);
+    if ('theme' in patch) {
+      document.body.classList.toggle('amoled-mode', merged.theme === 'amoled');
+    }
+    if ('animations' in patch) {
+      document.body.classList.toggle('no-animations', !merged.animations || isLowPerformanceMode);
+    }
+    const ok = await persistProfile({ appearance_settings: merged }, label);
+    if (!ok) setAppearanceSettings(previous);
+  };
+
+  // ── 4. GİZLİLİK (ANINDA KAYIT) ──
+  const togglePrivacy = async (key, label) => {
+    const previous = privacySettings;
+    const updated = { ...privacySettings, [key]: !privacySettings[key] };
+    setPrivacySettings(updated);
+    const ok = await persistProfile({ privacy_settings: updated }, label);
+    if (!ok) setPrivacySettings(previous);
+  };
+
+  // ── 5. ŞİFRE GÜNCELLEME ──
+  const pwStrength = useMemo(() => getPasswordStrength(passwords.next), [passwords.next]);
+
+  const handleChangePassword = async (e) => {
+    e?.preventDefault();
+    setPwFeedback(null);
+
+    if (passwords.next.length < 6) {
+      setPwFeedback({ type: 'error', text: 'Yeni şifre en az 6 karakter olmalıdır.' });
+      return;
+    }
+    if (passwords.next !== passwords.confirm) {
+      setPwFeedback({ type: 'error', text: 'Yeni şifre ve tekrar alanı birbiriyle eşleşmiyor.' });
+      return;
+    }
+    if (passwords.current && passwords.current === passwords.next) {
+      setPwFeedback({ type: 'error', text: 'Yeni şifre mevcut şifrenden farklı olmalıdır.' });
+      return;
+    }
+
+    setIsSaving(true);
+    try {
+      // Mevcut şifre girildiyse önce gerçek doğrulama yap
+      if (passwords.current && user?.email) {
+        const { error: verifyErr } = await supabase.auth.signInWithPassword({
+          email: user.email,
+          password: passwords.current,
+        });
+        if (verifyErr) {
+          setPwFeedback({ type: 'error', text: 'Mevcut şifren hatalı. Kontrol edip tekrar dene.' });
+          setIsSaving(false);
+          return;
+        }
+      }
+
+      const res = await updatePassword(passwords.next);
+      if (res?.error) throw res.error;
+      setPasswords({ current: '', next: '', confirm: '' });
+      setPwFeedback({ type: 'success', text: 'Şifren başarıyla güncellendi.' });
+      notify('Şifre güncellendi', 'success');
+    } catch (err) {
+      const msg = err?.message || 'Şifre değiştirilemedi.';
+      setPwFeedback({ type: 'error', text: msg });
+      notify('Şifre değiştirilemedi', 'error', msg);
+    } finally {
+      setIsSaving(false);
+    }
+  };
+
+  // ── 6. MYANIMELIST DOĞRULA & BAĞLA ──
+  const handleVerifyAndSaveMAL = async (e) => {
+    e?.preventDefault();
+    const clean = malUsername.trim();
+    setMalError('');
+    if (!clean) {
+      setMalError('Lütfen bir MyAnimeList kullanıcı adı gir.');
+      return;
+    }
+
+    setMalChecking(true);
+    try {
+      const profile = await fetchMALProfile(clean);
+      if (!profile) {
+        setMalPreview(null);
+        setMalError('Bu kullanıcı adı MyAnimeList üzerinde bulunamadı. Yazımı kontrol et.');
+        return;
+      }
+      setMalPreview(profile);
+      await persistProfile({ mal_username: profile.username || clean }, 'MyAnimeList hesabı bağlandı');
+    } catch {
+      setMalError('MyAnimeList sunucusuna ulaşılamadı. Birazdan tekrar dene.');
+    } finally {
+      setMalChecking(false);
+    }
+  };
+
+  const handleUnlinkMAL = async () => {
+    setMalUsername('');
+    setMalPreview(null);
+    setMalError('');
+    await persistProfile({ mal_username: null }, 'MyAnimeList bağlantısı kaldırıldı');
+  };
+
+  // ── 7. TEHLİKELİ BÖLGE İŞLEMLERİ ──
+  const handleDangerAction = async () => {
+    const { action, confirmText } = dangerModal;
+    setDangerModal(prev => ({ ...prev, error: '' }));
+
+    if (action === 'delete_account' && confirmText.trim() !== 'HESABIMI SİL') {
+      setDangerModal(prev => ({ ...prev, error: 'Onaylamak için tam olarak "HESABIMI SİL" yazmalısın.' }));
+      return;
+    }
+
+    setIsSaving(true);
     try {
       if (action === 'clear_history') {
         localStorage.removeItem('reading_history');
         localStorage.removeItem('mahorapeak_reading_history');
         if (user?.id) {
-          await supabase.from('reading_progress').delete().eq('user_id', user.id);
+          const { error: histErr } = await supabase.from('reading_history').delete().eq('user_id', user.id);
+          if (histErr) throw histErr;
+          // Eski tablo varsa sessizce temizle
+          void supabase.from('reading_progress').delete().eq('user_id', user.id).then(() => {}, () => {});
         }
-        setToastMsg('Okuma Geçmişiniz Sıfırlandı');
-        setShowToast(true);
+        notify('Okuma geçmişi sıfırlandı', 'success');
       } else if (action === 'clear_notifications') {
         if (clearAllNotifications) await clearAllNotifications();
-        setToastMsg('Tüm Bildirimler Temizlendi');
-        setShowToast(true);
+        notify('Tüm bildirimler temizlendi', 'success');
       } else if (action === 'clear_cache') {
-        localStorage.clear();
-        sessionStorage.clear();
-        setToastMsg('Önbellek Temizlendi, Sayfa Yenileniyor...');
-        setShowToast(true);
-        setTimeout(() => window.location.reload(), 1200);
+        // Supabase oturum anahtarlarını koruyarak uygulama önbelleğini temizle
+        try {
+          Object.keys(localStorage).forEach((k) => {
+            if (!k.startsWith('sb-')) localStorage.removeItem(k);
+          });
+          sessionStorage.clear();
+        } catch {
+          // ignore
+        }
+        notify('Önbellek temizlendi', 'success', 'Sayfa yenileniyor…');
+        window.setTimeout(() => window.location.reload(), 900);
       } else if (action === 'delete_account') {
-        if (dangerModal.confirmText !== 'HESABIMI SİL') {
-          alert('Onaylamak için lütfen tam olarak "HESABIMI SİL" yazınız.');
-          setIsSaving(false);
-          return;
-        }
         if (user?.id) {
-          await supabase.from('profiles').update({ is_deleted: true, username: `deleted_${Date.now()}` }).eq('id', user.id);
+          const { error: delErr } = await supabase
+            .from('profiles')
+            .update({ is_deleted: true, username: `deleted_${Date.now()}` })
+            .eq('id', user.id);
+          if (delErr) throw delErr;
         }
-        alert('Hesabınız başarıyla silindi ve oturum kapatıldı.');
+        setDangerModal({ isOpen: false, action: null, confirmText: '', error: '' });
         await logout();
         return;
       }
+
+      setDangerModal({ isOpen: false, action: null, confirmText: '', error: '' });
     } catch (err) {
-      alert('İşlem başarısız oldu: ' + (err.message || ''));
+      setDangerModal(prev => ({ ...prev, error: err?.message || 'İşlem tamamlanamadı.' }));
     } finally {
       setIsSaving(false);
-      setDangerModal({ isOpen: false, action: null, confirmText: '' });
-      setTimeout(() => setShowToast(false), 3000);
     }
   };
 
-  const menuItems = [
-    { id: 'hesap', label: 'Profil Kimliği', icon: User, color: 'text-purple-400' },
-    { id: 'bildirimler', label: 'Bildirim Merkezi', icon: Bell, color: 'text-cyan-400' },
-    { id: 'guvenlik', label: 'Güvenlik & Şifre', icon: Shield, color: 'text-indigo-400' },
-    { id: 'gorunum', label: 'Görünüm & Tema', icon: Palette, color: 'text-pink-400' },
-    { id: 'gizlilik', label: 'Gizlilik (Gölge)', icon: Eye, color: 'text-emerald-400' },
-    { id: 'mal', label: 'MyAnimeList', icon: LinkIcon, color: 'text-blue-400' },
-  ];
+  const bannerUrl = user?.appearance_settings?.custom_banner_url || user?.banner_url || null;
+  const identityDirty =
+    usernameInput.trim() !== (user?.username || '') ||
+    bioText.trim() !== (user?.bio || '');
+  const emailDirty = emailInput.trim().toLowerCase() !== (user?.email || '').toLowerCase();
+  const quietNow = isQuietTime(notifSettings);
 
   return (
-    <div className="mp-settings min-h-screen bg-[#070412] text-white pt-28 pb-24 relative overflow-hidden selection:bg-purple-600 selection:text-white">
-      
-      {/* Background Cyber Glows */}
-      <div className="absolute top-1/4 left-0 w-[500px] h-[500px] bg-purple-900/10 rounded-full blur-[140px] pointer-events-none" />
-      <div className="absolute top-1/2 right-0 w-[600px] h-[600px] bg-indigo-900/10 rounded-full blur-[160px] pointer-events-none" />
-
-      {/* Toast Notification */}
-      <AnimatePresence>
-        {showToast && (
-          <motion.div
-            initial={{ opacity: 0, y: 50, scale: 0.9 }}
-            animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={{ opacity: 0, y: 50, scale: 0.9 }}
-            className="fixed bottom-10 right-10 z-[200] flex items-center gap-4 px-6 py-4 bg-[#0e0924]/95 backdrop-blur-2xl border border-purple-500/40 rounded-2xl shadow-[0_10px_40px_rgba(168,85,247,0.3)]"
-          >
-            <div className="w-9 h-9 rounded-xl bg-emerald-500/20 flex items-center justify-center border border-emerald-500/40 text-emerald-400">
-              <Check size={18} strokeWidth={3} />
+    <main className="ms-page">
+      <div className="ms-shell">
+        {/* ══ HEADER ══ */}
+        <header className="ms-header">
+          <div className="flex items-center gap-3.5 min-w-0">
+            <div className="ms-header-mark" aria-hidden="true">
+              <SettingsIcon size={22} />
             </div>
-            <div>
-              <p className="text-xs font-black uppercase tracking-wider text-white">{toastMsg}</p>
-              <p className="text-[10px] text-gray-400">MahoraPeak Sistemi Güncellendi</p>
+            <div className="min-w-0">
+              <h1 className="text-2xl sm:text-3xl font-black tracking-tight text-white">Ayarlar</h1>
+              <p className="text-xs sm:text-sm text-slate-400 truncate">
+                Hesap, bildirim, görünüm ve gizlilik tercihlerini tek yerden yönet.
+              </p>
             </div>
-          </motion.div>
-        )}
-      </AnimatePresence>
-
-      {/* Tehlikeli Bölge Onay Modalı */}
-      {createPortal(
-        <AnimatePresence>
-          {dangerModal.isOpen && (
-            <div className="fixed inset-0 z-[300] bg-black/80 backdrop-blur-md flex items-center justify-center p-4">
-              <motion.div
-                initial={{ opacity: 0, scale: 0.95 }}
-                animate={{ opacity: 1, scale: 1 }}
-                exit={{ opacity: 0, scale: 0.95 }}
-                className="w-full max-w-md bg-[#0e071c] border border-red-500/40 rounded-3xl p-6 shadow-[0_20px_60px_rgba(239,68,68,0.25)] relative overflow-hidden"
-              >
-                <div className="flex items-center gap-3 text-red-400 mb-4">
-                  <div className="p-3 bg-red-500/20 border border-red-500/30 rounded-2xl">
-                    <AlertTriangle size={24} />
-                  </div>
-                  <div>
-                    <h3 className="font-black text-sm uppercase text-white">İşlemi Onaylayın</h3>
-                    <p className="text-[11px] text-red-300">Bu işlem geri alınamaz!</p>
-                  </div>
-                </div>
-
-                <p className="text-xs text-gray-300 leading-relaxed mb-6">
-                  {dangerModal.action === 'clear_history' && 'Tüm okuma geçmişiniz ve bölüm ilerlemeleriniz silinecektir. Emin misiniz?'}
-                  {dangerModal.action === 'clear_notifications' && 'Gelen kutunuzdaki tüm bildirimler ve duyuru kayıtları temizlenecektir.'}
-                  {dangerModal.action === 'clear_cache' && 'Tarayıcınızdaki yerel veriler silinip site baştan yüklenecektir.'}
-                  {dangerModal.action === 'delete_account' && 'MahoraPeak hesabınız kalıcı olarak kapatılacaktır. Devam etmek için aşağıdaki alana HESABIMI SİL yazınız:'}
-                </p>
-
-                {dangerModal.action === 'delete_account' && (
-                  <div className="mb-6">
-                    <input
-                      type="text"
-                      placeholder="HESABIMI SİL"
-                      value={dangerModal.confirmText}
-                      onChange={(e) => setDangerModal({ ...dangerModal, confirmText: e.target.value })}
-                      className="w-full bg-black/60 border border-red-500/40 rounded-xl p-3 text-xs text-white placeholder-gray-600 focus:outline-none focus:border-red-500 font-mono"
-                    />
-                  </div>
-                )}
-
-                <div className="flex items-center justify-end gap-3">
-                  <button
-                    onClick={() => setDangerModal({ isOpen: false, action: null, confirmText: '' })}
-                    className="px-4 py-2 rounded-xl text-xs font-bold text-gray-400 hover:text-white transition"
-                  >
-                    Vazgeç
-                  </button>
-                  <button
-                    onClick={handleDangerAction}
-                    disabled={isSaving}
-                    className="px-5 py-2.5 rounded-xl bg-red-600 hover:bg-red-500 text-white font-bold text-xs transition shadow-lg shadow-red-900/40 flex items-center gap-2"
-                  >
-                    {isSaving && <Loader2 size={14} className="animate-spin" />}
-                    <span>Onayla ve Uygula</span>
-                  </button>
-                </div>
-              </motion.div>
-            </div>
-          )}
-        </AnimatePresence>,
-        document.body
-      )}
-
-      {/* Kırpma Modalı */}
-      {createPortal(
-        <AnimatePresence>
-          {cropModal.isOpen && (
-            <div className="fixed inset-0 z-[300] bg-black/90 backdrop-blur-md flex items-center justify-center p-4">
-              <div className="w-full max-w-xl bg-[#0f0924] border border-purple-500/30 rounded-3xl overflow-hidden shadow-2xl flex flex-col">
-                <div className="p-4 border-b border-white/10 flex justify-between items-center">
-                  <h3 className="text-sm font-black text-white uppercase">
-                    {cropModal.type === 'avatar' ? '👤 Avatar Kırp' : '🖼️ Kapak Kırp'}
-                  </h3>
-                  <button onClick={() => setCropModal(prev => ({ ...prev, isOpen: false }))} className="text-gray-400 hover:text-white">
-                    <X size={18} />
-                  </button>
-                </div>
-                <div className="relative w-full h-80 bg-black">
-                  <Cropper
-                    image={cropModal.imageSrc}
-                    crop={cropModal.crop}
-                    zoom={cropModal.zoom}
-                    aspect={cropModal.type === 'avatar' ? 1 : 3}
-                    cropShape={cropModal.type === 'avatar' ? 'round' : 'rect'}
-                    showGrid={false}
-                    onCropChange={(crop) => setCropModal(prev => ({ ...prev, crop }))}
-                    onCropComplete={(_, croppedAreaPixels) => setCropModal(prev => ({ ...prev, croppedAreaPixels }))}
-                    onZoomChange={(zoom) => setCropModal(prev => ({ ...prev, zoom }))}
-                  />
-                </div>
-                <div className="p-4 border-t border-white/10 bg-black/40 flex justify-between items-center">
-                  <div className="w-48 hidden sm:block">
-                    <input
-                      type="range"
-                      value={cropModal.zoom}
-                      min={1}
-                      max={3}
-                      step={0.1}
-                      onChange={(e) => setCropModal(prev => ({ ...prev, zoom: Number(e.target.value) }))}
-                      className="w-full h-1 bg-white/20 rounded-lg appearance-none cursor-pointer"
-                    />
-                  </div>
-                  <button 
-                    onClick={handleCropComplete}
-                    disabled={isSaving}
-                    className="px-6 py-2.5 bg-gradient-to-r from-purple-600 to-indigo-600 hover:from-purple-500 hover:to-indigo-500 text-white font-bold rounded-xl text-xs transition shadow-lg ml-auto"
-                  >
-                    {isSaving ? 'Kaydediliyor...' : 'Kaydet'}
-                  </button>
-                </div>
-              </div>
-            </div>
-          )}
-        </AnimatePresence>,
-        document.body
-      )}
-
-      <div className="max-w-[1340px] mx-auto px-4 sm:px-6 lg:px-8 relative z-10">
-        
-        <header className="mp-settings-header">
-          <div className="mp-settings-heading">
-            <div className="mp-settings-mark"><SettingsIcon size={30} /></div>
-            <div><div className="mp-settings-kicker"><Fingerprint size={14} /> MAHORA / KONTROL MERKEZİ</div>
-              <h1>Ayarlar</h1><p>Hesap, bildirim ve görünüm tercihlerini yönet.</p></div>
           </div>
-          <div className="flex items-center gap-2 shrink-0">
-            <div className="mp-settings-status" role="status">{isSaving ? <><Loader2 size={15} className="animate-spin" /> Kaydediliyor</> : <><ShieldCheck size={15} /> Ayar merkezi</>}</div>
-            {!['guvenlik', 'danger'].includes(activeTab) && (
-              <button
-                type="button"
-                onClick={saveCurrentSettings}
-                disabled={isSaving}
-                className="inline-flex items-center gap-2 rounded-xl border border-purple-300/40 bg-gradient-to-r from-purple-600 to-indigo-600 px-4 py-2.5 text-xs font-black text-white shadow-lg shadow-purple-950/40 transition hover:brightness-110 disabled:cursor-wait disabled:opacity-60"
-              >
-                {isSaving ? <Loader2 size={15} className="animate-spin" /> : <Save size={15} />}
-                {isSaving ? 'Kaydediliyor...' : 'Ayarları Kaydet'}
-              </button>
+
+          <div className="flex items-center gap-2.5">
+            <div className="ms-status-pill" role="status">
+              {isSaving ? (
+                <>
+                  <Loader2 size={13} className="animate-spin text-violet-300" />
+                  Kaydediliyor…
+                </>
+              ) : (
+                <>
+                  <ShieldCheck size={14} className="text-emerald-400" />
+                  Otomatik Senkron
+                </>
+              )}
+            </div>
+            {user?.username && (
+              <Link to={`/profil/${user.username}`} className="ms-btn-ghost">
+                <span>Profilime Git</span>
+                <ExternalLink size={13} />
+              </Link>
             )}
           </div>
         </header>
 
-        {/* ANA DÜZEN: SOL SİDEBAR & SAĞ İÇERİK */}
-        <div className="mp-settings-layout flex flex-col lg:flex-row gap-8 items-start">
-          
-          {/* SOL MENÜ */}
-          <aside className="mp-settings-sidebar w-full lg:w-[300px] shrink-0">
-            <div className="sticky top-28 p-3 bg-[#0a0618]/90 backdrop-blur-2xl border border-purple-500/20 rounded-3xl shadow-[0_15px_40px_rgba(0,0,0,0.6)]">
-              <nav aria-label="Ayar kategorileri" className="mp-settings-nav flex flex-col gap-1.5">
-                {menuItems.map((item) => {
-                  const isActive = activeTab === item.id;
-                  return (
+        {/* ══ 2-COL LAYOUT ══ */}
+        <div className="ms-layout">
+          {/* SIDEBAR */}
+          <aside className="ms-sidebar">
+            <div className="ms-user-mini">
+              <img
+                src={user?.avatar_url || '/mahorapeak-noel-emblem-96.webp'}
+                alt=""
+                className="h-11 w-11 rounded-xl object-cover border border-white/15 bg-black shrink-0"
+              />
+              <div className="min-w-0 flex-1">
+                <div className="truncate text-sm font-extrabold text-white">{user?.username || 'Kullanıcı'}</div>
+                <div className="truncate text-[11px] text-slate-400">{user?.email || 'Üye'}</div>
+              </div>
+            </div>
+
+            <nav aria-label="Ayar kategorileri" className="ms-nav">
+              {MENU_ITEMS.map((item) => {
+                const Icon = item.icon;
+                const isActive = activeTab === item.id;
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => handleTabChange(item.id)}
+                    aria-current={isActive ? 'page' : undefined}
+                    className={`ms-nav-btn ${isActive ? 'is-active' : ''}`}
+                  >
+                    <span className={`ms-nav-icon ${isActive ? item.tone : 'text-slate-400'}`}>
+                      <Icon size={16} />
+                    </span>
+                    <span>{item.label}</span>
+                  </button>
+                );
+              })}
+
+              <div className="hidden lg:block my-1.5 border-t border-white/[0.07]" />
+
+              <button
+                type="button"
+                onClick={() => handleTabChange('danger')}
+                aria-current={activeTab === 'danger' ? 'page' : undefined}
+                className={`ms-nav-btn is-danger ${activeTab === 'danger' ? 'is-active' : ''}`}
+              >
+                <span className="ms-nav-icon text-rose-400">
+                  <ShieldAlert size={16} />
+                </span>
+                <span>Tehlikeli Bölge</span>
+              </button>
+            </nav>
+          </aside>
+
+          {/* ACTIVE PANEL */}
+          <section key={activeTab} className="ms-panel">
+            {/* ── 1. PROFİL KİMLİĞİ ── */}
+            {activeTab === 'hesap' && (
+              <div className="space-y-7">
+                <div className="ms-section-head">
+                  <h2>Profil Kimliği</h2>
+                  <p>Avatar, kapak görseli, kullanıcı adı ve biyografi bilgilerini düzenle.</p>
+                </div>
+
+                {/* Banner & Avatar Preview Card */}
+                <div className="overflow-hidden rounded-2xl border border-white/10 bg-[#090910]">
+                  <div className="relative h-36 sm:h-48 w-full bg-gradient-to-r from-[#1c1535] via-[#10101e] to-[#122238]">
+                    {bannerUrl ? (
+                      <img src={bannerUrl} alt="Profil kapağı" className="h-full w-full object-cover" />
+                    ) : (
+                      <div className="flex h-full w-full items-center justify-center text-xs font-bold uppercase tracking-widest text-slate-500">
+                        Özel Kapak Görseli Yok
+                      </div>
+                    )}
+
+                    <div className="absolute right-3 top-3 flex items-center gap-2">
+                      {bannerUrl && (
+                        <button
+                          type="button"
+                          onClick={handleRemoveBanner}
+                          disabled={isSaving}
+                          className="inline-flex items-center gap-1.5 rounded-xl border border-white/15 bg-black/70 px-3 py-2 text-[11px] font-bold text-rose-200 hover:bg-rose-950/80 transition"
+                        >
+                          <Trash2 size={13} /> Kaldır
+                        </button>
+                      )}
+                      <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-white/20 bg-black/75 px-3.5 py-2 text-[11px] font-bold text-white hover:bg-black transition">
+                        <Camera size={13} />
+                        <span>Kapak Yükle</span>
+                        <input type="file" accept="image/*" className="hidden" onChange={(e) => handleFileSelect(e, 'banner')} />
+                      </label>
+                    </div>
+                  </div>
+
+                  <div className="relative z-10 -mt-12 flex flex-col gap-4 px-5 pb-5 sm:-mt-14 sm:flex-row sm:items-end">
+                    <div className="group relative h-24 w-24 sm:h-28 sm:w-28 shrink-0 overflow-hidden rounded-2xl border-4 border-[#090910] bg-black shadow-xl">
+                      <img
+                        src={user?.avatar_url || '/mahorapeak-noel-emblem-96.webp'}
+                        alt="Avatar"
+                        className="h-full w-full object-cover"
+                      />
+                      <label className="absolute inset-0 flex cursor-pointer flex-col items-center justify-center bg-black/65 text-white opacity-0 transition group-hover:opacity-100">
+                        <Camera size={18} />
+                        <span className="mt-1 text-[10px] font-bold">Değiştir</span>
+                        <input type="file" accept="image/*" className="hidden" onChange={(e) => handleFileSelect(e, 'avatar')} />
+                      </label>
+                    </div>
+
+                    <div className="min-w-0 flex-1 pb-1">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <h3 className="truncate text-lg sm:text-xl font-black text-white">{user?.username}</h3>
+                        <span className="rounded-full border border-violet-400/30 bg-violet-500/15 px-2.5 py-0.5 text-[10px] font-extrabold uppercase tracking-wider text-violet-200">
+                          {user?.role || 'Üye'}
+                        </span>
+                        {user?.active_plan_id && (
+                          <span className="rounded-full border border-amber-400/30 bg-amber-500/15 px-2.5 py-0.5 text-[10px] font-extrabold uppercase tracking-wider text-amber-200">
+                            {user.active_plan_id}
+                          </span>
+                        )}
+                      </div>
+                      <p className="mt-0.5 text-xs text-slate-400">
+                        GIF dosyaları hareketli olarak korunur; JPG/PNG/WebP görselleri kırparak yükleyebilirsin.
+                      </p>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Kullanıcı Adı & Biyografi Formu */}
+                <form onSubmit={handleSaveIdentity} className="ms-card space-y-5">
+                  <div className="grid gap-5 sm:grid-cols-2">
+                    <div>
+                      <label htmlFor="ms-username" className="ms-label">Kullanıcı Adı</label>
+                      <input
+                        id="ms-username"
+                        type="text"
+                        value={usernameInput}
+                        onChange={(e) => setUsernameInput(e.target.value)}
+                        maxLength={24}
+                        placeholder="kullanici_adi"
+                        className="ms-input"
+                      />
+                    </div>
+
+                    <div>
+                      <label htmlFor="ms-email" className="ms-label">E-posta Adresi</label>
+                      <div className="flex gap-2">
+                        <input
+                          id="ms-email"
+                          type="email"
+                          value={emailInput}
+                          onChange={(e) => setEmailInput(e.target.value)}
+                          placeholder="ornek@eposta.com"
+                          className="ms-input flex-1"
+                        />
+                        {emailDirty && (
+                          <button
+                            type="button"
+                            onClick={handleUpdateEmail}
+                            disabled={isSaving}
+                            className="ms-btn-ghost shrink-0 text-violet-200 border-violet-400/35"
+                          >
+                            Doğrula
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+
+                  <div>
+                    <div className="flex items-center justify-between mb-1.5">
+                      <label htmlFor="ms-bio" className="ms-label mb-0">Biyografi</label>
+                      <span className="text-[11px] font-mono text-slate-500">{bioText.length}/280</span>
+                    </div>
+                    <textarea
+                      id="ms-bio"
+                      rows={3}
+                      maxLength={280}
+                      value={bioText}
+                      onChange={(e) => setBioText(e.target.value)}
+                      placeholder="Profilinde görünecek kısa bir tanıtım yaz…"
+                      className="ms-input resize-none"
+                    />
+                  </div>
+
+                  <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-white/[0.06]">
+                    <span className="text-xs text-slate-400">
+                      Kayıt tarihi: <strong className="text-slate-200">{user?.created_at ? new Date(user.created_at).toLocaleDateString('tr-TR') : '—'}</strong>
+                    </span>
+                    <button type="submit" disabled={isSaving || !identityDirty} className="ms-btn-primary">
+                      {isSaving ? <Loader2 size={14} className="animate-spin" /> : <Save size={14} />}
+                      Değişiklikleri Kaydet
+                    </button>
+                  </div>
+                </form>
+              </div>
+            )}
+
+            {/* ── 2. BİLDİRİM MERKEZİ ── */}
+            {activeTab === 'bildirimler' && (
+              <div className="space-y-7">
+                <div className="ms-section-head">
+                  <h2>Bildirim Merkezi</h2>
+                  <p>Her anahtar anında kaydedilir; hangi olaylarda uyarı alacağını tam kontrol et.</p>
+                </div>
+
+                {/* Okuma & Seri */}
+                <div className="space-y-2.5">
+                  <h3 className="text-xs font-extrabold uppercase tracking-wider text-slate-300 flex items-center gap-2">
+                    <BookOpen size={14} className="text-emerald-400" /> Okuma &amp; Seri Alarmları
+                  </h3>
+                  <SettingToggle
+                    icon={BookOpen}
+                    title="Yeni Bölüm Bildirimleri"
+                    desc="Serilere yeni bölüm eklendiğinde anında haberdar ol."
+                    enabled={notifSettings.newChapter}
+                    disabled={isSaving}
+                    onToggle={() => toggleNotif('newChapter', !notifSettings.newChapter)}
+                  />
+                  <SettingToggle
+                    icon={Bookmark}
+                    title="Yalnızca Takip Ettiğim Seriler"
+                    desc="Açıkken yeni bölüm duyuruları yalnızca takip listendeki serilerden gelir."
+                    enabled={notifSettings.onlyTracked}
+                    disabled={isSaving}
+                    onToggle={() => toggleNotif('onlyTracked', !notifSettings.onlyTracked)}
+                  />
+                  <SettingToggle
+                    icon={Sparkles}
+                    title="Yeni Seri Eklemeleri"
+                    desc="Kütüphaneye yeni bir manga veya manhwa eklendiğinde haber ver."
+                    enabled={notifSettings.newSeries}
+                    disabled={isSaving}
+                    onToggle={() => toggleNotif('newSeries', !notifSettings.newSeries)}
+                  />
+                  <SettingToggle
+                    icon={CalendarClock}
+                    title="Yayın Takvimi Hatırlatıcıları"
+                    desc="Takip ettiğin serilerin yayın günü geldiğinde hatırlatma al."
+                    enabled={notifSettings.scheduleReminders}
+                    disabled={isSaving}
+                    onToggle={() => toggleNotif('scheduleReminders', !notifSettings.scheduleReminders)}
+                  />
+                </div>
+
+                {/* Sosyal & Sistem */}
+                <div className="space-y-2.5">
+                  <h3 className="text-xs font-extrabold uppercase tracking-wider text-slate-300 flex items-center gap-2">
+                    <MessageCircle size={14} className="text-pink-400" /> Topluluk &amp; Platform
+                  </h3>
+                  <SettingToggle
+                    icon={MessageCircle}
+                    title="Yanıtlar, Beğeniler ve Etiketler"
+                    desc="Yorumuna yanıt geldiğinde veya senden bahsedildiğinde bildirim al."
+                    enabled={notifSettings.replies}
+                    disabled={isSaving}
+                    onToggle={() => toggleNotif('replies', !notifSettings.replies)}
+                  />
+                  <SettingToggle
+                    icon={PartyPopper}
+                    title="Etkinlikler &amp; XP Kampanyaları"
+                    desc="Özel etkinlikler, çift XP dönemleri ve topluluk duyuruları."
+                    enabled={notifSettings.events}
+                    disabled={isSaving}
+                    onToggle={() => toggleNotif('events', !notifSettings.events)}
+                  />
+                  <SettingToggle
+                    icon={Zap}
+                    title="Sistem &amp; Güncelleme Duyuruları"
+                    desc="Planlı bakım ve yeni platform özellikleri hakkında bilgi al."
+                    enabled={notifSettings.system}
+                    disabled={isSaving}
+                    onToggle={() => toggleNotif('system', !notifSettings.system)}
+                  />
+                </div>
+
+                {/* İletim Kanalları */}
+                <div className="space-y-2.5">
+                  <h3 className="text-xs font-extrabold uppercase tracking-wider text-slate-300 flex items-center gap-2">
+                    <Sliders size={14} className="text-violet-400" /> İletim Kanalları
+                  </h3>
+
+                  <SettingToggle
+                    icon={MonitorSmartphone}
+                    title="Ekran İçi Anlık Bildirimler"
+                    desc="Sitede gezinirken yeni gelen bildirimleri köşede göster."
+                    enabled={notifSettings.toast}
+                    disabled={isSaving}
+                    onToggle={() => toggleNotif('toast', !notifSettings.toast)}
+                  />
+
+                  <div className="ms-row flex-wrap">
+                    <div className="flex items-center gap-3.5 min-w-0 flex-1">
+                      <div className={`grid h-10 w-10 shrink-0 place-items-center rounded-xl border ${notifSettings.sound ? 'border-violet-400/40 bg-violet-500/15 text-violet-300' : 'border-white/10 bg-white/[0.03] text-slate-400'}`}>
+                        {notifSettings.sound ? <Volume2 size={18} /> : <VolumeX size={18} />}
+                      </div>
+                      <div className="min-w-0">
+                        <div className="text-sm font-bold text-white">Bildirim Sesi</div>
+                        <div className="text-xs text-slate-400">Yeni bildirim düştüğünde hafif bir uyarı sesi çalar.</div>
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-2.5">
+                      <button
+                        type="button"
+                        onClick={() => playNotificationSound('high')}
+                        className="ms-btn-ghost text-[11px] px-3"
+                      >
+                        <Volume1 size={13} /> Test Et
+                      </button>
+                      <button
+                        type="button"
+                        role="switch"
+                        aria-label="Bildirim Sesi"
+                        aria-checked={Boolean(notifSettings.sound)}
+                        disabled={isSaving}
+                        onClick={() => toggleNotif('sound', !notifSettings.sound, 'Ses ayarı güncellendi')}
+                        className="ms-switch"
+                      >
+                        <span className="ms-switch-thumb" />
+                      </button>
+                    </div>
+                  </div>
+
+                  <div className="ms-row flex-wrap">
+                    <div className="flex items-center gap-3.5 min-w-0 flex-1">
+                      <div className="grid h-10 w-10 shrink-0 place-items-center rounded-xl border border-sky-400/25 bg-sky-500/10 text-sky-300">
+                        <Laptop size={18} />
+                      </div>
+                      <div className="min-w-0">
+                        <div className="text-sm font-bold text-white">Masaüstü / Tarayıcı Bildirimleri</div>
+                        <div className="text-xs text-slate-400">Başka sekmedeyken yeni bildirimleri sistem uyarısı olarak gösterir.</div>
+                      </div>
+                    </div>
+                    <div>
+                      {browserPermission === 'default' && browserPushSupported() ? (
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            const perm = await requestBrowserPermission();
+                            setBrowserPermission(perm);
+                            if (perm === 'granted') {
+                              await toggleNotif('browserPush', true, 'Tarayıcı bildirimleri açıldı');
+                            }
+                          }}
+                          className="ms-btn-primary"
+                        >
+                          İzin Ver
+                        </button>
+                      ) : browserPermission === 'granted' ? (
+                        <button
+                          type="button"
+                          role="switch"
+                          aria-label="Tarayıcı Bildirimleri"
+                          aria-checked={Boolean(notifSettings.browserPush)}
+                          disabled={isSaving}
+                          onClick={() => toggleNotif('browserPush', !notifSettings.browserPush)}
+                          className="ms-switch"
+                        >
+                          <span className="ms-switch-thumb" />
+                        </button>
+                      ) : browserPermission === 'denied' ? (
+                        <span className="inline-block rounded-lg border border-amber-400/30 bg-amber-500/10 px-3 py-1.5 text-[11px] font-bold text-amber-200">
+                          Tarayıcıdan engelli
+                        </span>
+                      ) : (
+                        <span className="inline-block rounded-lg border border-white/10 bg-white/[0.04] px-3 py-1.5 text-[11px] font-semibold text-slate-400">
+                          Desteklenmiyor
+                        </span>
+                      )}
+                    </div>
+                  </div>
+                </div>
+
+                {/* Sessiz Saatler */}
+                <div className="ms-card space-y-4">
+                  <div className="flex items-center justify-between gap-3">
+                    <div className="flex items-center gap-3.5">
+                      <div className="grid h-10 w-10 shrink-0 place-items-center rounded-xl border border-indigo-400/30 bg-indigo-500/15 text-indigo-300">
+                        <Moon size={18} />
+                      </div>
+                      <div>
+                        <div className="flex items-center gap-2">
+                          <span className="text-sm font-bold text-white">Sessiz Saatler</span>
+                          {quietNow && (
+                            <span className="rounded-full bg-indigo-500/20 px-2 py-0.5 text-[10px] font-bold text-indigo-200">
+                              Şu an aktif
+                            </span>
+                          )}
+                        </div>
+                        <p className="text-xs text-slate-400">Seçtiğin saat aralığında sesler ve ekran içi uyarılar susturulur.</p>
+                      </div>
+                    </div>
                     <button
-                      key={item.id}
-                      onClick={() => setActiveTab(item.id)}
-                      aria-current={isActive ? 'page' : undefined}
-                      className={`relative flex items-center justify-between px-4 py-3.5 rounded-2xl transition-all duration-300 group overflow-hidden ${
-                        isActive 
-                          ? 'bg-gradient-to-r from-purple-900/60 to-indigo-900/40 border border-purple-500/40 text-white shadow-[0_0_20px_rgba(168,85,247,0.25)]' 
-                          : 'hover:bg-white/[0.04] text-gray-400 hover:text-white'
+                      type="button"
+                      role="switch"
+                      aria-label="Sessiz Saatler"
+                      aria-checked={Boolean(notifSettings.quietHours?.enabled)}
+                      disabled={isSaving}
+                      onClick={() => saveQuietHours({ ...notifSettings.quietHours, enabled: !notifSettings.quietHours?.enabled })}
+                      className="ms-switch"
+                    >
+                      <span className="ms-switch-thumb" />
+                    </button>
+                  </div>
+
+                  {notifSettings.quietHours?.enabled && (
+                    <div className="grid gap-3 border-t border-white/[0.07] pt-4 sm:grid-cols-2">
+                      <div>
+                        <label htmlFor="ms-quiet-start" className="ms-label">Başlangıç</label>
+                        <input
+                          id="ms-quiet-start"
+                          type="time"
+                          value={notifSettings.quietHours?.start || '23:00'}
+                          onChange={(e) => saveQuietHours({ ...notifSettings.quietHours, start: e.target.value })}
+                          className="ms-input"
+                        />
+                      </div>
+                      <div>
+                        <label htmlFor="ms-quiet-end" className="ms-label">Bitiş</label>
+                        <input
+                          id="ms-quiet-end"
+                          type="time"
+                          value={notifSettings.quietHours?.end || '08:00'}
+                          onChange={(e) => saveQuietHours({ ...notifSettings.quietHours, end: e.target.value })}
+                          className="ms-input"
+                        />
+                      </div>
+                    </div>
+                  )}
+                </div>
+              </div>
+            )}
+
+            {/* ── 3. GÖRÜNÜM & PERFORMANS ── */}
+            {activeTab === 'gorunum' && (
+              <div className="space-y-7">
+                <div className="ms-section-head">
+                  <h2>Görünüm &amp; Performans Motoru</h2>
+                  <p>Tema, animasyon ve cihaz performans ayarlarını anında uygula.</p>
+                </div>
+
+                <div>
+                  <span className="ms-label">Arayüz Teması</span>
+                  <div className="grid gap-3 sm:grid-cols-2">
+                    <button
+                      type="button"
+                      onClick={() => updateAppearance({ theme: 'dark' }, 'Cyber Gece teması seçildi')}
+                      className={`ms-theme-card ${appearanceSettings.theme !== 'amoled' ? 'is-active' : ''}`}
+                    >
+                      <div className="grid h-11 w-11 shrink-0 place-items-center rounded-xl border border-violet-400/30 bg-violet-500/15 text-violet-300">
+                        <Moon size={19} />
+                      </div>
+                      <div className="min-w-0 flex-1">
+                        <div className="text-sm font-extrabold text-white">Cyber Gece</div>
+                        <div className="text-xs text-slate-400">Klasik koyu obsidyen &amp; mor atmosfer</div>
+                      </div>
+                      {appearanceSettings.theme !== 'amoled' && <CheckCircle2 size={18} className="text-violet-300 shrink-0" />}
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => updateAppearance({ theme: 'amoled' }, 'AMOLED Saf Siyah aktif edildi')}
+                      className={`ms-theme-card ${appearanceSettings.theme === 'amoled' ? 'is-active' : ''}`}
+                    >
+                      <div className="grid h-11 w-11 shrink-0 place-items-center rounded-xl border border-white/20 bg-black text-white">
+                        <Sun size={19} />
+                      </div>
+                      <div className="min-w-0 flex-1">
+                        <div className="text-sm font-extrabold text-white">AMOLED Saf Siyah</div>
+                        <div className="text-xs text-slate-400">OLED ekranlar için tam #000000 pil tasarrufu</div>
+                      </div>
+                      {appearanceSettings.theme === 'amoled' && <CheckCircle2 size={18} className="text-violet-300 shrink-0" />}
+                    </button>
+                  </div>
+                </div>
+
+                <div className="space-y-3">
+                  <SettingToggle
+                    icon={Zap}
+                    title="Akıcı Arayüz Animasyonları"
+                    desc="Kapalıyken sayfa geçişleri ve etkileşim efektleri sadeleştirilir."
+                    enabled={appearanceSettings.animations !== false}
+                    disabled={isSaving}
+                    onToggle={() =>
+                      updateAppearance(
+                        { animations: !(appearanceSettings.animations !== false) },
+                        appearanceSettings.animations !== false ? 'Animasyonlar azaltıldı' : 'Animasyonlar açıldı'
+                      )
+                    }
+                  />
+
+                  <SettingToggle
+                    icon={Gauge}
+                    title="Hafif Performans Modu (Bu Cihaz)"
+                    desc="Hareketli video plaka ve ağır efektleri bu cihazda durdurarak mobil/PC hızını maksimize eder."
+                    enabled={isLowPerformanceMode}
+                    onToggle={() => {
+                      const next = !isLowPerformanceMode;
+                      setIsLowPerformanceMode(next);
+                      notify(next ? 'Hafif Performans Modu açıldı' : 'Standart görsel kaliteye dönüldü', 'success');
+                    }}
+                  />
+                </div>
+              </div>
+            )}
+
+            {/* ── 4. GİZLİLİK (GÖLGE MODU) ── */}
+            {activeTab === 'gizlilik' && (
+              <div className="space-y-7">
+                <div className="ms-section-head">
+                  <h2>Gizlilik &amp; Gölge Modu</h2>
+                  <p>Profilinin ve okuma geçmişinin diğer üyelere nasıl görüneceğini belirle.</p>
+                </div>
+
+                <div className="space-y-3">
+                  <SettingToggle
+                    icon={Eye}
+                    title="Herkese Açık Profil"
+                    desc="Kapattığında profil sayfan diğer kullanıcılara gizlenir (Gölge Modu)."
+                    enabled={privacySettings.publicProfile}
+                    disabled={isSaving}
+                    onToggle={() => togglePrivacy('publicProfile', privacySettings.publicProfile ? 'Profil gizli moda alındı' : 'Profil herkese açıldı')}
+                  />
+                  <SettingToggle
+                    icon={BookOpen}
+                    title="Okuma Aktivitesini Göster"
+                    desc="Kapattığında son okuduğun seriler profil ziyaretçilerinden gizlenir."
+                    enabled={privacySettings.showActivity}
+                    disabled={isSaving}
+                    onToggle={() => togglePrivacy('showActivity', privacySettings.showActivity ? 'Okuma aktivitesi gizlendi' : 'Okuma aktivitesi görünür yapıldı')}
+                  />
+                </div>
+              </div>
+            )}
+
+            {/* ── 5. GÜVENLİK & ŞİFRE ── */}
+            {activeTab === 'guvenlik' && (
+              <div className="space-y-7">
+                <div className="ms-section-head">
+                  <h2>Güvenlik &amp; Erişim</h2>
+                  <p>Hesap şifreni güncelle veya mevcut oturumunu güvenle kapat.</p>
+                </div>
+
+                <form onSubmit={handleChangePassword} className="ms-card space-y-5">
+                  <div className="flex items-center gap-3">
+                    <div className="grid h-10 w-10 place-items-center rounded-xl border border-indigo-400/30 bg-indigo-500/15 text-indigo-300">
+                      <KeyRound size={18} />
+                    </div>
+                    <div>
+                      <h3 className="text-sm font-extrabold text-white">Şifre Değiştir</h3>
+                      <p className="text-xs text-slate-400">En az 6 karakterli güçlü bir şifre belirle.</p>
+                    </div>
+                  </div>
+
+                  {pwFeedback && (
+                    <div
+                      role="alert"
+                      className={`flex items-center gap-2.5 rounded-xl border px-3.5 py-2.5 text-xs font-semibold ${
+                        pwFeedback.type === 'error'
+                          ? 'border-rose-500/35 bg-rose-500/10 text-rose-200'
+                          : 'border-emerald-500/35 bg-emerald-500/10 text-emerald-200'
                       }`}
                     >
-                      <div className="flex items-center gap-3 relative z-10">
-                        <div className={`p-2 rounded-xl transition ${isActive ? 'bg-purple-600/40 text-purple-200' : 'bg-white/5 group-hover:bg-white/10'}`}>
-                          <item.icon size={18} className={isActive ? item.color : 'text-gray-400 group-hover:text-white'} />
-                        </div>
-                        <span className="text-xs font-bold uppercase tracking-wider">{item.label}</span>
-                      </div>
-                      {isActive && <ChevronRight size={15} className="text-purple-300 relative z-10" />}
-                    </button>
-                  );
-                })}
-              </nav>
-
-              {/* TEHLİKELİ BÖLGE BUTONU */}
-              <div className="mt-3 pt-3 border-t border-purple-500/20">
-                <button
-                  onClick={() => setActiveTab('danger')}
-                  className={`w-full flex items-center justify-between px-4 py-3.5 rounded-2xl transition-all duration-300 group border ${
-                    activeTab === 'danger'
-                      ? 'bg-red-950/60 border-red-500/60 text-white shadow-[0_0_25px_rgba(239,68,68,0.35)]'
-                      : 'bg-red-500/5 hover:bg-red-500/15 border-red-500/20 text-red-400 hover:text-red-200'
-                  }`}
-                >
-                  <div className="flex items-center gap-3">
-                    <div className="p-2 rounded-xl bg-red-500/10 group-hover:bg-red-500/20 text-red-400">
-                      <ShieldAlert size={18} />
+                      {pwFeedback.type === 'error' ? <AlertCircle size={15} /> : <CheckCircle2 size={15} />}
+                      <span>{pwFeedback.text}</span>
                     </div>
-                    <span className="text-xs font-extrabold uppercase tracking-wider">Tehlikeli Bölge</span>
+                  )}
+
+                  <div>
+                    <label htmlFor="ms-pw-cur" className="ms-label">Mevcut Şifre (Doğrulama için)</label>
+                    <div className="relative">
+                      <input
+                        id="ms-pw-cur"
+                        type={showPw.current ? 'text' : 'password'}
+                        value={passwords.current}
+                        onChange={(e) => setPasswords(p => ({ ...p, current: e.target.value }))}
+                        placeholder="Mevcut şifren"
+                        className="ms-input pr-11"
+                        autoComplete="current-password"
+                      />
+                      <button
+                        type="button"
+                        aria-label="Şifreyi göster"
+                        onClick={() => setShowPw(s => ({ ...s, current: !s.current }))}
+                        className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-white"
+                      >
+                        {showPw.current ? <EyeOff size={16} /> : <Eye size={16} />}
+                      </button>
+                    </div>
                   </div>
-                  {activeTab === 'danger' && <ChevronRight size={15} className="text-red-400" />}
+
+                  <div className="grid gap-4 sm:grid-cols-2">
+                    <div>
+                      <label htmlFor="ms-pw-next" className="ms-label">Yeni Şifre</label>
+                      <div className="relative">
+                        <input
+                          id="ms-pw-next"
+                          type={showPw.next ? 'text' : 'password'}
+                          value={passwords.next}
+                          onChange={(e) => setPasswords(p => ({ ...p, next: e.target.value }))}
+                          placeholder="Yeni şifre"
+                          className="ms-input pr-11"
+                          autoComplete="new-password"
+                        />
+                        <button
+                          type="button"
+                          aria-label="Yeni şifreyi göster"
+                          onClick={() => setShowPw(s => ({ ...s, next: !s.next }))}
+                          className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-white"
+                        >
+                          {showPw.next ? <EyeOff size={16} /> : <Eye size={16} />}
+                        </button>
+                      </div>
+                    </div>
+
+                    <div>
+                      <label htmlFor="ms-pw-confirm" className="ms-label">Yeni Şifre (Tekrar)</label>
+                      <div className="relative">
+                        <input
+                          id="ms-pw-confirm"
+                          type={showPw.confirm ? 'text' : 'password'}
+                          value={passwords.confirm}
+                          onChange={(e) => setPasswords(p => ({ ...p, confirm: e.target.value }))}
+                          placeholder="Yeni şifreyi doğrula"
+                          className="ms-input pr-11"
+                          autoComplete="new-password"
+                        />
+                        <button
+                          type="button"
+                          aria-label="Tekrar şifresini göster"
+                          onClick={() => setShowPw(s => ({ ...s, confirm: !s.confirm }))}
+                          className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-white"
+                        >
+                          {showPw.confirm ? <EyeOff size={16} /> : <Eye size={16} />}
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+
+                  {passwords.next && (
+                    <div className="space-y-1.5">
+                      <div className="flex justify-between text-[11px] font-bold">
+                        <span className="text-slate-400">Şifre gücü</span>
+                        <span className="text-slate-200">{pwStrength.label}</span>
+                      </div>
+                      <div className="grid grid-cols-4 gap-1.5">
+                        {[1, 2, 3, 4].map((step) => (
+                          <div
+                            key={step}
+                            className={`h-1.5 rounded-full transition-colors ${step <= pwStrength.score ? pwStrength.color : 'bg-white/10'}`}
+                          />
+                        ))}
+                      </div>
+                    </div>
+                  )}
+
+                  <div className="flex justify-end pt-1">
+                    <button type="submit" disabled={isSaving || !passwords.next} className="ms-btn-primary">
+                      {isSaving ? <Loader2 size={14} className="animate-spin" /> : <KeyRound size={14} />}
+                      Şifreyi Güncelle
+                    </button>
+                  </div>
+                </form>
+
+                <div className="ms-row flex-wrap">
+                  <div className="flex items-center gap-3.5">
+                    <div className="grid h-10 w-10 place-items-center rounded-xl border border-emerald-400/25 bg-emerald-500/10 text-emerald-300">
+                      <ShieldCheck size={18} />
+                    </div>
+                    <div>
+                      <div className="text-sm font-bold text-white">Aktif Oturum</div>
+                      <div className="text-xs text-slate-400">Bu tarayıcıdaki oturumunu tek tıkla kapatabilirsin.</div>
+                    </div>
+                  </div>
+                  <button type="button" onClick={() => logout()} className="ms-btn-ghost text-rose-200 border-rose-500/30">
+                    <LogOut size={14} /> Çıkış Yap
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {/* ── 6. MYANIMELIST ── */}
+            {activeTab === 'mal' && (
+              <div className="space-y-7">
+                <div className="ms-section-head">
+                  <h2>MyAnimeList Entegrasyonu</h2>
+                  <p>MAL kullanıcı adını doğrula ve manga listeni profilinde sergile.</p>
+                </div>
+
+                <form onSubmit={handleVerifyAndSaveMAL} className="ms-card space-y-5">
+                  <div className="flex items-center gap-3.5">
+                    <div className="grid h-12 w-12 shrink-0 place-items-center rounded-2xl bg-[#2e51a2] font-black text-base italic text-white">
+                      MAL
+                    </div>
+                    <div>
+                      <h3 className="text-sm font-extrabold text-white">Canlı Hesap Bağlantısı</h3>
+                      <p className="text-xs text-slate-400">Kaydetmeden önce Jikan API ile hesabın varlığını doğrular.</p>
+                    </div>
+                  </div>
+
+                  <div>
+                    <label htmlFor="ms-mal-user" className="ms-label">MyAnimeList Kullanıcı Adı</label>
+                    <div className="flex flex-col sm:flex-row gap-2.5">
+                      <input
+                        id="ms-mal-user"
+                        type="text"
+                        value={malUsername}
+                        onChange={(e) => { setMalUsername(e.target.value); setMalError(''); }}
+                        placeholder="Örn: mahorareader"
+                        className="ms-input flex-1"
+                      />
+                      <button type="submit" disabled={malChecking || isSaving} className="ms-btn-primary shrink-0">
+                        {malChecking ? <Loader2 size={14} className="animate-spin" /> : <Check size={14} />}
+                        {malChecking ? 'Doğrulanıyor…' : 'Doğrula ve Bağla'}
+                      </button>
+                    </div>
+                  </div>
+
+                  {malError && (
+                    <div role="alert" className="flex items-center gap-2 rounded-xl border border-rose-500/35 bg-rose-500/10 px-3.5 py-2.5 text-xs font-semibold text-rose-200">
+                      <AlertCircle size={15} /> {malError}
+                    </div>
+                  )}
+
+                  {(malPreview || user?.mal_username) && (
+                    <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-blue-400/25 bg-[#2e51a2]/15 p-4">
+                      <div className="flex items-center gap-3 min-w-0">
+                        {malPreview?.images?.jpg?.image_url && (
+                          <img
+                            src={malPreview.images.jpg.image_url}
+                            alt=""
+                            className="h-11 w-11 rounded-xl object-cover border border-white/15"
+                          />
+                        )}
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-1.5 text-sm font-extrabold text-white">
+                            <CheckCircle2 size={14} className="text-emerald-400 shrink-0" />
+                            <span className="truncate">{malPreview?.username || user?.mal_username}</span>
+                          </div>
+                          <div className="text-xs text-slate-300">
+                            {malPreview?.statistics?.manga?.total_entries != null
+                              ? `${malPreview.statistics.manga.total_entries} manga kaydı bulundu`
+                              : 'Profilinde MAL sekmesi aktif'}
+                          </div>
+                        </div>
+                      </div>
+
+                      <button
+                        type="button"
+                        onClick={handleUnlinkMAL}
+                        disabled={isSaving}
+                        className="ms-btn-ghost text-rose-200 border-rose-500/30"
+                      >
+                        <Unlink size={13} /> Bağlantıyı Kaldır
+                      </button>
+                    </div>
+                  )}
+                </form>
+              </div>
+            )}
+
+            {/* ── 7. TEHLİKELİ BÖLGE ── */}
+            {activeTab === 'danger' && (
+              <div className="space-y-6">
+                <div className="ms-section-head">
+                  <h2 className="text-rose-200">Tehlikeli Bölge</h2>
+                  <p>Bu işlemler kalıcı veri değişikliği yapar. Devam etmeden önce onay istenir.</p>
+                </div>
+
+                <div className="space-y-3">
+                  <div className="ms-row flex-wrap">
+                    <div className="min-w-0 flex-1">
+                      <div className="text-sm font-bold text-white">Okuma Geçmişini Sıfırla</div>
+                      <div className="text-xs text-slate-400">Tüm bölüm ilerlemelerini ve okuma kayıtlarını siler.</div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setDangerModal({ isOpen: true, action: 'clear_history', confirmText: '', error: '' })}
+                      className="ms-btn-ghost text-rose-200 border-rose-500/35"
+                    >
+                      <Trash2 size={13} /> Geçmişi Temizle
+                    </button>
+                  </div>
+
+                  <div className="ms-row flex-wrap">
+                    <div className="min-w-0 flex-1">
+                      <div className="text-sm font-bold text-white">Bildirim Kutusunu Boşalt</div>
+                      <div className="text-xs text-slate-400">Gelen kutundaki tüm bildirim kayıtlarını siler.</div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setDangerModal({ isOpen: true, action: 'clear_notifications', confirmText: '', error: '' })}
+                      className="ms-btn-ghost text-rose-200 border-rose-500/35"
+                    >
+                      <Trash2 size={13} /> Bildirimleri Sil
+                    </button>
+                  </div>
+
+                  <div className="ms-row flex-wrap">
+                    <div className="min-w-0 flex-1">
+                      <div className="text-sm font-bold text-white">Yerel Önbelleği Temizle</div>
+                      <div className="text-xs text-slate-400">Oturumunu kapatmadan tarayıcı önbelleğini sıfırlayıp sayfayı yeniler.</div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setDangerModal({ isOpen: true, action: 'clear_cache', confirmText: '', error: '' })}
+                      className="ms-btn-ghost"
+                    >
+                      <RefreshCw size={13} /> Önbelleği Temizle
+                    </button>
+                  </div>
+
+                  <div className="rounded-2xl border border-rose-500/40 bg-rose-950/25 p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                    <div>
+                      <div className="flex items-center gap-2 text-sm font-black text-rose-200">
+                        <AlertOctagon size={16} /> Hesabı Kalıcı Olarak Kapat
+                      </div>
+                      <p className="mt-1 text-xs text-slate-300 leading-relaxed">
+                        Hesabın kalıcı olarak devre dışı bırakılır ve oturumun kapatılır. Bu işlem geri alınamaz.
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setDangerModal({ isOpen: true, action: 'delete_account', confirmText: '', error: '' })}
+                      className="inline-flex min-h-10 shrink-0 items-center justify-center rounded-xl bg-rose-600 px-5 text-xs font-black text-white transition hover:bg-rose-500"
+                    >
+                      Hesabı Sil
+                    </button>
+                  </div>
+                </div>
+              </div>
+            )}
+          </section>
+        </div>
+      </div>
+
+      {/* ══ TOAST ══ */}
+      {toast && (
+        <div role="status" className={`ms-toast ${toast.type === 'error' ? 'is-error' : ''}`}>
+          <div
+            className={`grid h-8 w-8 shrink-0 place-items-center rounded-xl border ${
+              toast.type === 'error'
+                ? 'border-rose-500/40 bg-rose-500/15 text-rose-300'
+                : 'border-emerald-500/40 bg-emerald-500/15 text-emerald-300'
+            }`}
+          >
+            {toast.type === 'error' ? <AlertCircle size={16} /> : <Check size={16} strokeWidth={3} />}
+          </div>
+          <div className="min-w-0">
+            <div className="text-xs font-extrabold text-white">{toast.title}</div>
+            {toast.desc && <div className="text-[11px] text-slate-300">{toast.desc}</div>}
+          </div>
+          <button type="button" aria-label="Bildirimi kapat" onClick={() => setToast(null)} className="text-slate-400 hover:text-white">
+            <X size={14} />
+          </button>
+        </div>
+      )}
+
+      {/* ══ DANGER MODAL ══ */}
+      {dangerModal.isOpen && createPortal(
+        <div className="ms-modal-backdrop" onClick={(e) => { if (e.target === e.currentTarget) setDangerModal({ isOpen: false, action: null, confirmText: '', error: '' }); }}>
+          <section role="dialog" aria-modal="true" className="ms-modal p-6">
+            <div className="flex items-center gap-3 mb-4">
+              <div className="grid h-11 w-11 shrink-0 place-items-center rounded-2xl border border-rose-500/35 bg-rose-500/15 text-rose-300">
+                <AlertTriangle size={20} />
+              </div>
+              <div>
+                <h3 className="text-base font-black text-white">İşlemi Onayla</h3>
+                <p className="text-xs text-rose-300">Bu işlem geri alınamaz.</p>
+              </div>
+            </div>
+
+            <p className="text-xs leading-relaxed text-slate-300 mb-5">
+              {dangerModal.action === 'clear_history' && 'Tüm okuma geçmişin ve bölüm ilerlemelerin kalıcı olarak silinecek.'}
+              {dangerModal.action === 'clear_notifications' && 'Gelen kutundaki tüm bildirimler kalıcı olarak temizlenecek.'}
+              {dangerModal.action === 'clear_cache' && 'Oturumun korunarak tarayıcı önbelleği temizlenecek ve sayfa yenilenecek.'}
+              {dangerModal.action === 'delete_account' && 'Hesabını kalıcı olarak kapatmak için aşağıdaki alana tam olarak HESABIMI SİL yaz.'}
+            </p>
+
+            {dangerModal.action === 'delete_account' && (
+              <input
+                type="text"
+                placeholder="HESABIMI SİL"
+                value={dangerModal.confirmText}
+                onChange={(e) => setDangerModal(p => ({ ...p, confirmText: e.target.value, error: '' }))}
+                className="ms-input mb-4 font-mono border-rose-500/40"
+              />
+            )}
+
+            {dangerModal.error && (
+              <div role="alert" className="mb-4 rounded-xl border border-rose-500/35 bg-rose-500/10 px-3 py-2 text-xs font-semibold text-rose-200">
+                {dangerModal.error}
+              </div>
+            )}
+
+            <div className="flex items-center justify-end gap-2.5">
+              <button
+                type="button"
+                onClick={() => setDangerModal({ isOpen: false, action: null, confirmText: '', error: '' })}
+                className="ms-btn-ghost"
+              >
+                Vazgeç
+              </button>
+              <button
+                type="button"
+                onClick={handleDangerAction}
+                disabled={isSaving}
+                className="inline-flex min-h-10 items-center gap-2 rounded-xl bg-rose-600 px-4 text-xs font-extrabold text-white hover:bg-rose-500 disabled:opacity-50"
+              >
+                {isSaving && <Loader2 size={14} className="animate-spin" />}
+                Onayla ve Uygula
+              </button>
+            </div>
+          </section>
+        </div>,
+        document.body
+      )}
+
+      {/* ══ LAZY CROPPER MODAL ══ */}
+      {cropModal.isOpen && createPortal(
+        <div className="ms-modal-backdrop" onClick={(e) => { if (e.target === e.currentTarget) setCropModal(p => ({ ...p, isOpen: false })); }}>
+          <section role="dialog" aria-modal="true" className="ms-modal max-w-xl">
+            <div className="flex items-center justify-between border-b border-white/10 px-5 py-3.5">
+              <h3 className="text-sm font-black text-white">
+                {cropModal.type === 'avatar' ? 'Profil Fotoğrafını Kırp' : 'Kapak Fotoğrafını Kırp (3:1)'}
+              </h3>
+              <button
+                type="button"
+                aria-label="Kapat"
+                onClick={() => setCropModal(p => ({ ...p, isOpen: false }))}
+                className="text-slate-400 hover:text-white"
+              >
+                <X size={18} />
+              </button>
+            </div>
+
+            <div className="relative h-72 sm:h-80 w-full bg-black">
+              <Suspense
+                fallback={
+                  <div className="grid h-full w-full place-items-center text-xs text-slate-400">
+                    Kırpma aracı yükleniyor…
+                  </div>
+                }
+              >
+                <LazyCropper
+                  image={cropModal.imageSrc}
+                  crop={cropModal.crop}
+                  zoom={cropModal.zoom}
+                  aspect={cropModal.type === 'avatar' ? 1 : 3}
+                  cropShape={cropModal.type === 'avatar' ? 'round' : 'rect'}
+                  showGrid={false}
+                  onCropChange={(crop) => setCropModal(p => ({ ...p, crop }))}
+                  onCropComplete={(_, croppedAreaPixels) => setCropModal(p => ({ ...p, croppedAreaPixels }))}
+                  onZoomChange={(zoom) => setCropModal(p => ({ ...p, zoom }))}
+                />
+              </Suspense>
+            </div>
+
+            <div className="space-y-4 border-t border-white/10 bg-[#0b0a14] p-4 sm:p-5">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <label className="flex items-center gap-3 text-xs font-bold text-slate-300 flex-1 min-w-[180px]">
+                  <span>Yakınlaştır</span>
+                  <input
+                    type="range"
+                    min={1}
+                    max={3}
+                    step={0.05}
+                    value={cropModal.zoom}
+                    onChange={(e) => setCropModal(p => ({ ...p, zoom: Number(e.target.value) }))}
+                    className="w-full accent-violet-500 cursor-pointer"
+                  />
+                </label>
+
+                <div className="flex flex-wrap gap-1.5">
+                  {(cropModal.type === 'avatar' ? AVATAR_PRESETS : BANNER_PRESETS).map((preset) => (
+                    <button
+                      key={preset.id}
+                      type="button"
+                      onClick={() => setCropModal(p => ({ ...p, outputSize: preset.id }))}
+                      className={`rounded-lg border px-2.5 py-1 text-[10px] font-bold transition ${
+                        cropModal.outputSize === preset.id
+                          ? 'border-violet-400/60 bg-violet-500/20 text-white'
+                          : 'border-white/10 bg-white/[0.03] text-slate-400 hover:text-white'
+                      }`}
+                    >
+                      {preset.label} · {preset.desc}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="flex justify-end gap-2.5">
+                <button
+                  type="button"
+                  onClick={() => setCropModal(p => ({ ...p, isOpen: false }))}
+                  className="ms-btn-ghost"
+                >
+                  İptal
+                </button>
+                <button
+                  type="button"
+                  onClick={handleCropComplete}
+                  disabled={isSaving}
+                  className="ms-btn-primary"
+                >
+                  {isSaving ? <Loader2 size={14} className="animate-spin" /> : <Check size={14} />}
+                  {isSaving ? 'Yükleniyor…' : 'Kırp ve Kaydet'}
                 </button>
               </div>
             </div>
-          </aside>
-
-          {/* SAĞ İÇERİK ALANI */}
-          <main className="flex-1 w-full min-w-0">
-            <AnimatePresence mode="wait">
-              <motion.div
-                key={activeTab}
-                initial={{ opacity: 0, y: 15 }}
-                animate={{ opacity: 1, y: 0 }}
-                exit={{ opacity: 0, y: -15 }}
-                transition={{ duration: 0.2 }}
-                className="mp-settings-panel bg-[#0b071e]/90 backdrop-blur-3xl border border-purple-500/25 rounded-3xl p-6 md:p-10 shadow-[0_20px_50px_rgba(0,0,0,0.7)] relative overflow-hidden"
-              >
-                
-                {/* 1. PROFİL KİMLİĞİ (HESAP BİLGİLERİ) */}
-                {activeTab === 'hesap' && (
-                  <div className="space-y-8">
-                    <div>
-                      <h2 className="text-2xl font-black text-white uppercase tracking-tight">Profil Kimliği</h2>
-                      <p className="text-purple-400 text-xs font-bold uppercase tracking-widest mt-1">Görsel Varlıklar ve Hesap Detayları</p>
-                    </div>
-
-                    {/* Banner & Avatar Alanı */}
-                    <div className="relative rounded-3xl overflow-hidden border border-purple-500/20 bg-black/50">
-                      {/* Banner Görseli */}
-                      <div className="h-44 sm:h-52 w-full bg-gradient-to-r from-purple-950 via-[#0e0722] to-indigo-950 relative group">
-                        {(user?.appearance_settings?.custom_banner_url || user?.banner_url) ? (
-                          <img src={user?.appearance_settings?.custom_banner_url || user?.banner_url} alt="Kapak" className="w-full h-full object-cover" />
-                        ) : (
-                          <div className="w-full h-full flex items-center justify-center text-purple-400/30 text-xs font-black uppercase tracking-widest">
-                            Özel Kapak Görseli Ekleyin
-                          </div>
-                        )}
-                        <label className="absolute top-4 right-4 px-4 py-2 rounded-xl bg-black/60 hover:bg-black/90 text-white text-xs font-bold border border-white/20 backdrop-blur-md cursor-pointer transition flex items-center gap-2 shadow-lg">
-                          <Camera size={14} />
-                          <span>Kapağı Değiştir</span>
-                          <input type="file" accept="image/*" className="hidden" onChange={(e) => handleFileSelect(e, 'banner')} />
-                        </label>
-                      </div>
-
-                      {/* Avatar & İsim */}
-                      <div className="p-6 pt-0 flex flex-col sm:flex-row items-start sm:items-end gap-6 -mt-16 sm:-mt-20 relative z-10">
-                        <div className="relative group">
-                          <div className="w-28 h-28 sm:w-32 sm:h-32 rounded-3xl overflow-hidden border-4 border-[#0b071e] bg-black shadow-2xl relative">
-                            <img
-                              src={user?.avatar_url || '/mahorapeak-noel-emblem.webp?v=1'}
-                              alt="Avatar"
-                              className="w-full h-full object-cover"
-                            />
-                            <label className="absolute inset-0 bg-black/60 opacity-0 group-hover:opacity-100 transition flex flex-col items-center justify-center text-white cursor-pointer backdrop-blur-xs">
-                              <Camera size={20} />
-                              <span className="text-[10px] font-bold mt-1">Değiştir</span>
-                              <input type="file" accept="image/*" className="hidden" onChange={(e) => handleFileSelect(e, 'avatar')} />
-                            </label>
-                          </div>
-                        </div>
-
-                        <div className="flex-1 min-w-0 pb-2">
-                          <div className="flex items-center gap-2.5">
-                            <h3 className="text-xl sm:text-2xl font-black text-white truncate">{user?.username}</h3>
-                            <span className="px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider bg-purple-500/20 text-purple-300 border border-purple-500/30">
-                              {user?.role || 'Üye'}
-                            </span>
-                          </div>
-                          <p className="text-xs text-gray-400 mt-0.5">{user?.email}</p>
-                        </div>
-                      </div>
-                    </div>
-
-                    {/* Form Alanları: Kullanıcı Adı & E-posta */}
-                    <div className="grid sm:grid-cols-2 gap-6">
-                      <div className="space-y-2">
-                        <label className="text-[11px] font-black text-gray-300 uppercase tracking-widest block">KULLANICI ADI</label>
-                        <div className="relative">
-                          <input
-                            type="text"
-                            value={usernameInput}
-                            onChange={(e) => setUsernameInput(e.target.value)}
-                            placeholder="Kullanıcı Adı"
-                            className="w-full bg-black/40 border border-purple-500/20 rounded-2xl p-4 pr-24 text-xs text-white placeholder-gray-600 focus:outline-none focus:border-purple-500 transition"
-                          />
-                          <button
-                            onClick={() => handleSave({ username: usernameInput }, 'Kullanıcı Adı Güncellendi')}
-                            disabled={isSaving || usernameInput === user?.username}
-                            className="absolute right-2 top-1/2 -translate-y-1/2 px-3.5 py-2 rounded-xl bg-purple-600 hover:bg-purple-500 text-white font-bold text-xs transition disabled:opacity-0"
-                          >
-                            Kaydet
-                          </button>
-                        </div>
-                      </div>
-
-                      <div className="space-y-2">
-                        <label className="text-[11px] font-black text-gray-300 uppercase tracking-widest block">E-POSTA ADRESİ</label>
-                        <div className="relative">
-                          <input
-                            type="email"
-                            value={emailInput}
-                            onChange={(e) => setEmailInput(e.target.value)}
-                            placeholder="E-posta Adresi"
-                            className="w-full bg-black/40 border border-purple-500/20 rounded-2xl p-4 pr-24 text-xs text-white placeholder-gray-600 focus:outline-none focus:border-purple-500 transition"
-                          />
-                          <button
-                            onClick={() => handleSave({ email: emailInput }, 'E-posta Güncellendi')}
-                            disabled={isSaving || emailInput === user?.email}
-                            className="absolute right-2 top-1/2 -translate-y-1/2 px-3.5 py-2 rounded-xl bg-purple-600 hover:bg-purple-500 text-white font-bold text-xs transition disabled:opacity-0"
-                          >
-                            Kaydet
-                          </button>
-                        </div>
-                      </div>
-                    </div>
-
-                    {/* Biyografi */}
-                    <div className="space-y-2">
-                      <div className="flex items-center justify-between">
-                        <label className="text-[11px] font-black text-gray-300 uppercase tracking-widest">BİYOGRAFİ / HAKKINDA</label>
-                        <span className="text-[10px] text-gray-500 font-mono">{bioText.length}/280</span>
-                      </div>
-                      <textarea
-                        rows={3}
-                        maxLength={280}
-                        value={bioText}
-                        onChange={(e) => setBioText(e.target.value)}
-                        placeholder="Profilinizde görünecek bir biyografi yazın..."
-                        className="w-full bg-black/40 border border-purple-500/20 rounded-2xl p-4 text-xs text-white placeholder-gray-600 focus:outline-none focus:border-purple-500 transition resize-none"
-                      />
-                      <div className="flex justify-end">
-                        <button
-                          onClick={saveCurrentSettings}
-                          disabled={isSaving}
-                          className="px-5 py-2 rounded-xl bg-purple-600 hover:bg-purple-500 text-white font-bold text-xs transition shadow-md"
-                        >
-                          Biyografiyi Kaydet
-                        </button>
-                      </div>
-                    </div>
-
-                    {/* Hesap Özeti & Rozet Bilgisi */}
-                    <div className="p-5 rounded-2xl bg-white/[0.02] border border-white/[0.06] grid sm:grid-cols-3 gap-4">
-                      <div>
-                        <span className="text-[10px] text-gray-400 font-bold uppercase tracking-wider block">Üyelik Rolü</span>
-                        <span className="text-sm font-black text-white mt-0.5 block">{user?.role || 'Kullanıcı'}</span>
-                      </div>
-                      <div>
-                        <span className="text-[10px] text-gray-400 font-bold uppercase tracking-wider block">Aktif Plan</span>
-                        <span className="text-sm font-black text-purple-300 mt-0.5 block">{user?.active_plan_id ? user.active_plan_id.toUpperCase() : 'Standart'}</span>
-                      </div>
-                      <div>
-                        <span className="text-[10px] text-gray-400 font-bold uppercase tracking-wider block">Kayıt Tarihi</span>
-                        <span className="text-sm font-black text-slate-300 mt-0.5 block">{user?.created_at ? new Date(user.created_at).toLocaleDateString('tr-TR') : 'Şubat 2026'}</span>
-                      </div>
-                    </div>
-
-                  </div>
-                )}
-
-                {/* 2. BİLDİRİM MERKEZİ (DOPDOLU & DETAYLI) */}
-                {activeTab === 'bildirimler' && (
-                  <div className="space-y-10">
-                    <div>
-                      <h2 className="text-2xl font-black text-white uppercase tracking-tight flex items-center gap-2.5">
-                        <Bell className="text-cyan-400" size={24} /> Bildirim Merkezi
-                      </h2>
-                      <p className="text-cyan-400 text-xs font-bold uppercase tracking-widest mt-1">
-                        Hangi durumlarda, nasıl ve nereden sinyal almak istediğinizi özelleştirin
-                      </p>
-                    </div>
-
-                    {/* Grup 1: Okuma & Seri Bildirimleri */}
-                    <div className="space-y-4">
-                      <h3 className="text-xs font-black uppercase tracking-wider text-slate-300 flex items-center gap-2 border-b border-white/[0.06] pb-2">
-                        <BookOpen size={16} className="text-emerald-400" /> Okuma &amp; Seri Alarmları
-                      </h3>
-
-                      <div className="grid gap-3">
-                        <EpicToggle
-                          icon={BookOpen}
-                          title="Yeni Bölüm Bildirimleri"
-                          desc="Kütüphanenizdeki serilere yeni bölüm eklendiğinde anlık bildirim alın."
-                          enabled={notifSettings.newChapter}
-                          onToggle={() => updateNotifSetting('newChapter', !notifSettings.newChapter)}
-                        />
-
-                        <EpicToggle
-                          icon={Bookmark}
-                          title="Yalnızca Takip Ettiğim Seriler"
-                          desc="Açıkken yeni bölüm duyuruları yalnızca takvimde takip listene eklediğin serilerden gelir."
-                          enabled={notifSettings.onlyTracked}
-                          onToggle={() => updateNotifSetting('onlyTracked', !notifSettings.onlyTracked)}
-                        />
-
-                        <EpicToggle
-                          icon={Sparkles}
-                          title="Yeni Seri Eklemeleri"
-                          desc="MahoraPeak kütüphanesine yepyeni bir manga veya manhwa eklendiğinde ilk sizin haberiniz olsun."
-                          enabled={notifSettings.newSeries}
-                          onToggle={() => updateNotifSetting('newSeries', !notifSettings.newSeries)}
-                        />
-
-                        <EpicToggle
-                          icon={CalendarClock}
-                          title="Haftalık Yayın Takvimi Hatırlatıcıları"
-                          desc="Takvimde takip ettiğin serilerin yayın günü ve saatine göre hatırlatma al."
-                          enabled={notifSettings.scheduleReminders}
-                          onToggle={() => updateNotifSetting('scheduleReminders', !notifSettings.scheduleReminders)}
-                        />
-                      </div>
-                    </div>
-
-                    {/* Grup 2: Sosyal & Etkileşim Bildirimleri */}
-                    <div className="space-y-4">
-                      <h3 className="text-xs font-black uppercase tracking-wider text-slate-300 flex items-center gap-2 border-b border-white/[0.06] pb-2">
-                        <MessageCircle size={16} className="text-pink-400" /> Sosyal &amp; Topluluk Etkileşimi
-                      </h3>
-
-                      <div className="grid gap-3">
-                        <EpicToggle
-                          icon={MessageCircle}
-                          title="Yanıtlar, Beğeniler ve Etiketlenmeler"
-                          desc="Yorumunuza biri yanıt verdiğinde, beğendiğinde veya sohbetlerde sizden bahsedildiğinde anında haber ver."
-                          enabled={notifSettings.replies}
-                          onToggle={() => updateNotifSetting('replies', !notifSettings.replies)}
-                        />
-                      </div>
-                    </div>
-
-                    {/* Grup 3: Platform, Sistem & Etkinlikler */}
-                    <div className="space-y-4">
-                      <h3 className="text-xs font-black uppercase tracking-wider text-slate-300 flex items-center gap-2 border-b border-white/[0.06] pb-2">
-                        <PartyPopper size={16} className="text-amber-400" /> Sistem &amp; Özel Etkinlikler
-                      </h3>
-
-                      <div className="grid gap-3">
-                        <EpicToggle
-                          icon={Zap}
-                          title="Sistem Güncellemeleri & Bakım"
-                          desc="Sunucu bakımları, yeni site özellikleri ve altyapı güncellemelerinden haberdar olun."
-                          enabled={notifSettings.system}
-                          onToggle={() => updateNotifSetting('system', !notifSettings.system)}
-                        />
-
-                        <EpicToggle
-                          icon={PartyPopper}
-                          title="Özel Etkinlikler, XP & Kampanyalar"
-                          desc="Hafta sonu çift XP etkinlikleri, Aura çekilişleri ve topluluk yarışmaları hakkında bildirimler."
-                          enabled={notifSettings.events}
-                          onToggle={() => updateNotifSetting('events', !notifSettings.events)}
-                        />
-                      </div>
-                    </div>
-
-                    {/* Grup 4: İletim Kanalları & Ortam Tercihleri */}
-                    <div className="space-y-4">
-                      <h3 className="text-xs font-black uppercase tracking-wider text-slate-300 flex items-center gap-2 border-b border-white/[0.06] pb-2">
-                        <Sliders size={16} className="text-purple-400" /> İletim Kanalları &amp; Sesler
-                      </h3>
-
-                      <div className="grid gap-3">
-                        {/* Toast */}
-                        <EpicToggle
-                          icon={MonitorSmartphone}
-                          title="Ekran İçi Toast Balonları"
-                          desc="Sitede gezinirken yeni bir bildirim geldiğinde sağ alt köşede akıcı bir bildirim kartı belirtsin."
-                          enabled={notifSettings.toast}
-                          onToggle={() => updateNotifSetting('toast', !notifSettings.toast)}
-                        />
-
-                        {/* Ses */}
-                        <div className="flex flex-col sm:flex-row sm:items-center justify-between p-6 rounded-2xl bg-black/40 border border-white/5 hover:border-white/15 transition gap-4">
-                          <div className="flex items-center gap-4">
-                            <div className={`w-12 h-12 rounded-xl flex items-center justify-center border ${notifSettings.sound ? 'bg-purple-600/30 border-purple-500 text-purple-300' : 'bg-white/5 border-white/10 text-gray-500'}`}>
-                              {notifSettings.sound ? <Volume2 size={20} /> : <VolumeX size={20} />}
-                            </div>
-                            <div>
-                              <h4 className="text-xs font-black uppercase text-white">Bildirim Ses Efekti</h4>
-                              <p className="text-[10px] text-gray-400 mt-0.5">Yeni bildirim düştüğünde melodik bir ses çalar</p>
-                            </div>
-                          </div>
-
-                          <div className="flex items-center gap-3 self-end sm:self-auto">
-                            <button
-                              onClick={() => playNotificationSound('high')}
-                              className="px-3.5 py-1.5 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-xs font-bold text-slate-300 flex items-center gap-1.5 transition"
-                            >
-                              <Volume1 size={13} /> Sesi Test Et
-                            </button>
-                            <button 
-                              onClick={() => updateNotifSetting('sound', !notifSettings.sound, 'Ses Ayarı Güncellendi')}
-                              className={`relative w-14 h-7 rounded-full transition-all duration-300 p-0.5 flex items-center border ${
-                                notifSettings.sound ? 'bg-purple-600 border-purple-400' : 'bg-zinc-800 border-zinc-700'
-                              }`}
-                            >
-                              <motion.div 
-                                animate={{ x: notifSettings.sound ? 28 : 0 }}
-                                className="w-5 h-5 bg-white rounded-full shadow"
-                              />
-                            </button>
-                          </div>
-                        </div>
-
-                        {/* Tarayıcı bildirimi: gerçek web push değildir, site açıkken çalışır. */}
-                        <div className="flex flex-col sm:flex-row sm:items-center justify-between p-6 rounded-2xl bg-black/40 border border-white/5 hover:border-white/15 transition gap-4">
-                          <div className="flex items-center gap-4">
-                            <div className="w-12 h-12 rounded-xl bg-cyan-500/10 border border-cyan-500/20 text-cyan-300 flex items-center justify-center">
-                              <Laptop size={20} />
-                            </div>
-                            <div>
-                              <h4 className="text-xs font-black uppercase text-white">Tarayıcı Bildirimleri</h4>
-                              <p className="text-[10px] text-gray-400 mt-0.5">MahoraPeak açıkken, başka sekmedeyken masaüstü bildirimi gösterir.</p>
-                            </div>
-                          </div>
-
-                          <div className="self-end sm:self-auto">
-                            {browserPermission === 'default' && browserPushSupported() ? (
-                              <button
-                                onClick={async () => {
-                                  const perm = await requestBrowserPermission();
-                                  setBrowserPermission(perm);
-                                  if (perm === 'granted') updateNotifSetting('browserPush', true);
-                                }}
-                                className="px-4 py-2 bg-gradient-to-r from-cyan-600 to-blue-600 hover:from-cyan-500 hover:to-blue-500 text-white font-bold text-xs rounded-xl transition shadow-lg shadow-cyan-900/30"
-                              >
-                                İzin Ver
-                              </button>
-                            ) : browserPermission === 'granted' ? (
-                              <button
-                                type="button"
-                                role="switch"
-                                aria-checked={Boolean(notifSettings.browserPush)}
-                                onClick={() => updateNotifSetting('browserPush', !notifSettings.browserPush)}
-                                className={`px-4 py-2 rounded-xl border text-xs font-black transition ${notifSettings.browserPush ? 'bg-emerald-500/15 border-emerald-500/30 text-emerald-300' : 'bg-white/5 border-white/10 text-slate-400'}`}
-                              >
-                                {notifSettings.browserPush ? 'Açık' : 'Kapalı'}
-                              </button>
-                            ) : browserPermission === 'denied' ? (
-                              <span className="max-w-52 text-right text-[10px] leading-relaxed font-bold px-3 py-1.5 rounded-xl bg-amber-500/10 text-amber-300 border border-amber-500/20">
-                                Tarayıcı ayarlarından bu siteye bildirim izni ver.
-                              </span>
-                            ) : (
-                              <span className="text-[10px] font-bold px-3 py-1.5 rounded-xl bg-white/5 text-slate-400 border border-white/10">
-                                Bu tarayıcı desteklemiyor
-                              </span>
-                            )}
-                          </div>
-                        </div>
-                      </div>
-                    </div>
-
-                    {/* Grup 5: Sessiz Saatler / Rahatsız Etme Modu */}
-                    <div className="p-6 rounded-3xl bg-white/[0.02] border border-white/[0.08] space-y-5">
-                      <div className="flex items-center justify-between">
-                        <div className="flex items-center gap-3">
-                          <div className="p-2.5 rounded-xl bg-indigo-500/10 text-indigo-300 border border-indigo-500/20">
-                            <Moon size={20} />
-                          </div>
-                          <div>
-                            <h4 className="text-xs font-black uppercase text-white">Sessiz Saatler (Rahatsız Etme)</h4>
-                            <p className="text-[10px] text-gray-400">Belirlediğiniz zaman aralığında bildirim sesleri ve pop-uplar otomatik susturulur.</p>
-                          </div>
-                        </div>
-
-                        <button 
-                          type="button" role="switch" aria-label="Sessiz saatler" aria-checked={Boolean(notifSettings.quietHours?.enabled)}
-                          onClick={() => updateQuietHours('enabled', !notifSettings.quietHours?.enabled)}
-                          className={`relative w-14 h-7 rounded-full transition-all duration-300 p-0.5 flex items-center border ${
-                            notifSettings.quietHours?.enabled ? 'bg-indigo-600 border-indigo-400' : 'bg-zinc-800 border-zinc-700'
-                          }`}
-                        >
-                          <motion.div 
-                            animate={{ x: notifSettings.quietHours?.enabled ? 28 : 0 }}
-                            className="w-5 h-5 bg-white rounded-full shadow"
-                          />
-                        </button>
-                      </div>
-
-                      {notifSettings.quietHours?.enabled && (
-                        <div className="pt-4 border-t border-white/[0.06] grid sm:grid-cols-2 gap-4">
-                          <div>
-                            <label className="text-[10px] font-bold text-gray-400 uppercase tracking-wider block mb-1.5">Başlangıç Saati</label>
-                            <input
-                              type="time"
-                              value={notifSettings.quietHours?.start || '23:00'}
-                              onChange={(e) => updateQuietHours('start', e.target.value)}
-                              className="w-full bg-black/60 border border-white/10 rounded-xl p-3 text-xs text-white focus:outline-none focus:border-indigo-500"
-                            />
-                          </div>
-                          <div>
-                            <label className="text-[10px] font-bold text-gray-400 uppercase tracking-wider block mb-1.5">Bitiş Saati</label>
-                            <input
-                              type="time"
-                              value={notifSettings.quietHours?.end || '08:00'}
-                              onChange={(e) => updateQuietHours('end', e.target.value)}
-                              className="w-full bg-black/60 border border-white/10 rounded-xl p-3 text-xs text-white focus:outline-none focus:border-indigo-500"
-                            />
-                          </div>
-                        </div>
-                      )}
-                    </div>
-
-                  </div>
-                )}
-
-                {/* 3. GÜVENLİK */}
-                {activeTab === 'guvenlik' && (
-                  <div className="space-y-8">
-                    <div>
-                      <h2 className="text-2xl font-black text-white uppercase tracking-tight flex items-center gap-2.5">
-                        <Shield className="text-indigo-400" size={24} /> Güvenlik Ağı
-                      </h2>
-                      <p className="text-indigo-400 text-xs font-bold uppercase tracking-widest mt-1">Şifreleme ve Erişim Yönetimi</p>
-                    </div>
-
-                    {/* Şifre Güncelleme Kartı */}
-                    <div className="p-6 md:p-8 rounded-3xl bg-black/40 border border-purple-500/20 space-y-6">
-                      <div className="flex items-center gap-3 text-white">
-                        <div className="p-3 bg-indigo-500/20 border border-indigo-500/30 rounded-2xl text-indigo-300">
-                          <KeyRound size={22} />
-                        </div>
-                        <div>
-                          <h3 className="font-black text-sm uppercase">Şifre Değiştir</h3>
-                          <p className="text-[11px] text-gray-400">Hesabınızın erişim anahtarını güncelleyin</p>
-                        </div>
-                      </div>
-
-                      <div className="space-y-4">
-                        <input
-                          type="password"
-                          placeholder="Mevcut Şifre"
-                          value={passwords.current}
-                          onChange={(e) => setPasswords({ ...passwords, current: e.target.value })}
-                          className="w-full bg-black/50 border border-white/10 rounded-2xl p-4 text-xs text-white placeholder-gray-600 focus:outline-none focus:border-indigo-400 transition"
-                        />
-                        <div className="grid sm:grid-cols-2 gap-4">
-                          <input
-                            type="password"
-                            placeholder="Yeni Şifre"
-                            value={passwords.next}
-                            onChange={(e) => setPasswords({ ...passwords, next: e.target.value })}
-                            className="w-full bg-black/50 border border-white/10 rounded-2xl p-4 text-xs text-white placeholder-gray-600 focus:outline-none focus:border-indigo-400 transition"
-                          />
-                          <input
-                            type="password"
-                            placeholder="Yeni Şifre (Tekrar)"
-                            value={passwords.confirm}
-                            onChange={(e) => setPasswords({ ...passwords, confirm: e.target.value })}
-                            className="w-full bg-black/50 border border-white/10 rounded-2xl p-4 text-xs text-white placeholder-gray-600 focus:outline-none focus:border-indigo-400 transition"
-                          />
-                        </div>
-
-                        <button
-                          onClick={handleChangePassword}
-                          disabled={isSaving || !passwords.next}
-                          className="w-full py-3.5 rounded-2xl bg-gradient-to-r from-indigo-600 to-purple-600 hover:from-indigo-500 hover:to-purple-500 text-white font-black text-xs uppercase tracking-widest shadow-lg transition disabled:opacity-40"
-                        >
-                          {isSaving ? 'Güncelleniyor...' : 'Şifreyi Güncelle'}
-                        </button>
-                      </div>
-                    </div>
-
-                    {/* Güvenlik Tavsiyeleri */}
-                    <div className="p-5 rounded-2xl bg-emerald-500/10 border border-emerald-500/20 flex items-start gap-3">
-                      <ShieldCheck size={20} className="text-emerald-400 shrink-0 mt-0.5" />
-                      <div className="text-xs text-emerald-200 leading-relaxed">
-                        <p className="font-bold text-emerald-300 mb-0.5">Hesabınız Güvende</p>
-                        MahoraPeak şifreleriniz SHA-256 ve bcrypt ile tuzlanmış hash olarak korunur. Sistem yöneticileri dahi şifrenizi açık halde göremez.
-                      </div>
-                    </div>
-                  </div>
-                )}
-
-                {/* 4. GÖRÜNÜM */}
-                {activeTab === 'gorunum' && (
-                  <div className="space-y-8">
-                    <div>
-                      <h2 className="text-2xl font-black text-white uppercase tracking-tight flex items-center gap-2.5">
-                        <Palette className="text-pink-400" size={24} /> Görünüm &amp; Motor
-                      </h2>
-                      <p className="text-pink-400 text-xs font-bold uppercase tracking-widest mt-1">Arayüz ve Performans Seçenekleri</p>
-                    </div>
-
-                    <div className="space-y-6">
-                      <div>
-                        <label className="text-xs font-bold text-gray-300 uppercase tracking-wider block mb-3">Arayüz Teması</label>
-                        <div className="grid sm:grid-cols-2 gap-4">
-                          <button
-                            onClick={() => setAppearanceSettings(prev => ({ ...prev, theme: 'dark' }))}
-                            className={`p-5 rounded-2xl border text-left transition flex items-center gap-4 ${
-                              appearanceSettings.theme === 'dark'
-                                ? 'bg-purple-950/50 border-purple-500 text-white shadow-[0_0_20px_rgba(168,85,247,0.3)]'
-                                : 'bg-black/30 border-white/5 text-gray-400 hover:text-white'
-                            }`}
-                          >
-                            <div className="p-3 bg-purple-500/20 rounded-xl text-purple-300">
-                              <Moon size={20} />
-                            </div>
-                            <div>
-                              <h4 className="text-xs font-black uppercase text-white">Cyber Gece</h4>
-                              <p className="text-[10px] text-gray-400">Klasik koyu MahoraPeak mor neon atmosferi</p>
-                            </div>
-                          </button>
-
-                          <button
-                            onClick={() => setAppearanceSettings(prev => ({ ...prev, theme: 'amoled' }))}
-                            className={`p-5 rounded-2xl border text-left transition flex items-center gap-4 ${
-                              appearanceSettings.theme === 'amoled'
-                                ? 'bg-black border-purple-500 text-white shadow-[0_0_20px_rgba(168,85,247,0.3)]'
-                                : 'bg-black/30 border-white/5 text-gray-400 hover:text-white'
-                            }`}
-                          >
-                            <div className="p-3 bg-black border border-white/20 rounded-xl text-white">
-                              <Sun size={20} />
-                            </div>
-                            <div>
-                              <h4 className="text-xs font-black uppercase text-white">AMOLED Saf Siyah</h4>
-                              <p className="text-[10px] text-gray-400">OLED ekranlar için ultra pil tasarrufu sağlayan derin siyah</p>
-                            </div>
-                          </button>
-                        </div>
-                      </div>
-
-                      {/* Akıcı Animasyonlar */}
-                      <EpicToggle
-                        icon={Zap}
-                        title="Akıcı Animasyonlar & Efektler"
-                        desc="Sayfa geçişleri, neon parlamaları ve etkileşim animasyonlarını etkinleştirin."
-                        enabled={appearanceSettings.animations}
-                        onToggle={() => setAppearanceSettings(prev => ({ ...prev, animations: !prev.animations }))}
-                      />
-                    </div>
-                  </div>
-                )}
-
-                {/* 5. GİZLİLİK (GÖLGE MODU) */}
-                {activeTab === 'gizlilik' && (
-                  <div className="space-y-8">
-                    <div>
-                      <h2 className="text-2xl font-black text-white uppercase tracking-tight flex items-center gap-2.5">
-                        <Eye className="text-emerald-400" size={24} /> Gölge Modu
-                      </h2>
-                      <p className="text-emerald-400 text-xs font-bold uppercase tracking-widest mt-1">Gizlilik ve Görünürlük Tercihleri</p>
-                    </div>
-
-                    <div className="space-y-4">
-                      <EpicToggle
-                        icon={Eye}
-                        title="Profil Görünürlüğü"
-                        desc="Profilinizin diğer kullanıcılar tarafından incelenmesine ve ziyaret edilmesine izin verin."
-                        enabled={privacySettings.publicProfile}
-                        onToggle={() => setPrivacySettings(prev => ({ ...prev, publicProfile: !prev.publicProfile }))}
-                      />
-                      <EpicToggle
-                        icon={Zap}
-                        title="Aktivite Radarı"
-                        desc="Şu an okuduğunuz serilerin ve listelerinizin profilinizde görünmesini sağlayın."
-                        enabled={privacySettings.showActivity}
-                        onToggle={() => setPrivacySettings(prev => ({ ...prev, showActivity: !prev.showActivity }))}
-                      />
-                    </div>
-                  </div>
-                )}
-
-                {/* 6. MYANIMELIST */}
-                {activeTab === 'mal' && (
-                  <div className="space-y-8">
-                    <div>
-                      <h2 className="text-2xl font-black text-white uppercase tracking-tight flex items-center gap-2.5">
-                        <LinkIcon className="text-blue-400" size={24} /> Veritabanı Bağlantısı
-                      </h2>
-                      <p className="text-blue-400 text-xs font-bold uppercase tracking-widest mt-1">MyAnimeList Entegrasyonu</p>
-                    </div>
-
-                    <div className="p-6 md:p-8 rounded-3xl bg-[#2e51a2]/10 border border-[#2e51a2]/30 space-y-5">
-                      <div className="flex items-center gap-3">
-                        <div className="w-12 h-12 rounded-2xl bg-[#2e51a2] flex items-center justify-center font-black text-xl italic text-white shadow-lg">
-                          MAL
-                        </div>
-                        <div>
-                          <h3 className="font-black text-sm uppercase text-white">Global Senkronizasyon</h3>
-                          <p className="text-[11px] text-gray-400">Okuma listelerinizi MyAnimeList hesabınızla bağlayın</p>
-                        </div>
-                      </div>
-
-                      <div className="space-y-3">
-                        <input
-                          type="text"
-                          placeholder="MyAnimeList Kullanıcı Adınız"
-                          value={malUsername}
-                          onChange={(e) => setMalUsername(e.target.value)}
-                          className="w-full bg-black/50 border border-[#2e51a2]/40 rounded-2xl p-4 text-xs text-white placeholder-gray-600 focus:outline-none focus:border-[#2e51a2] transition"
-                        />
-                        <button
-                          onClick={() => handleSave({ mal_username: malUsername }, 'MyAnimeList Hesabı Bağlandı')}
-                          disabled={isSaving}
-                          className="w-full py-3.5 rounded-2xl bg-[#2e51a2] hover:bg-[#3b64c2] text-white font-bold text-xs uppercase tracking-wider transition shadow-lg"
-                        >
-                          {isSaving ? 'Bağlanıyor...' : 'Bağlantıyı Kaydet'}
-                        </button>
-                      </div>
-                    </div>
-                  </div>
-                )}
-
-                {/* 7. TEHLİKELİ BÖLGE (DANGER ZONE) */}
-                {activeTab === 'danger' && (
-                  <div className="space-y-8">
-                    <div className="flex items-center gap-3">
-                      <div className="p-3 bg-red-500/20 border border-red-500/30 rounded-2xl text-red-400">
-                        <ShieldAlert size={26} />
-                      </div>
-                      <div>
-                        <h2 className="text-2xl font-black text-white uppercase tracking-tight">Tehlikeli Bölge</h2>
-                        <p className="text-red-400 text-xs font-bold uppercase tracking-widest mt-0.5">Kritik ve Geri Alınamaz İşlemler</p>
-                      </div>
-                    </div>
-
-                    <div className="space-y-4">
-                      
-                      {/* Okuma Geçmişini Sıfırla */}
-                      <div className="p-5 rounded-2xl bg-black/40 border border-red-500/20 hover:border-red-500/40 flex flex-col sm:flex-row sm:items-center justify-between gap-4 transition">
-                        <div>
-                          <h4 className="text-xs font-black uppercase text-white">Okuma Geçmişini Sıfırla</h4>
-                          <p className="text-[11px] text-gray-400 mt-1">Okuduğunuz tüm bölümlerin ve serilerin kayıtlarını temizler.</p>
-                        </div>
-                        <button
-                          onClick={() => setDangerModal({ isOpen: true, action: 'clear_history', confirmText: '' })}
-                          className="px-4 py-2 rounded-xl bg-red-600/20 hover:bg-red-600 text-red-200 hover:text-white border border-red-500/30 font-bold text-xs transition shrink-0"
-                        >
-                          Geçmişi Temizle
-                        </button>
-                      </div>
-
-                      {/* Bildirimleri Boşalt */}
-                      <div className="p-5 rounded-2xl bg-black/40 border border-red-500/20 hover:border-red-500/40 flex flex-col sm:flex-row sm:items-center justify-between gap-4 transition">
-                        <div>
-                          <h4 className="text-xs font-black uppercase text-white">Bildirim Kutusunu Boşalt</h4>
-                          <p className="text-[11px] text-gray-400 mt-1">Gelen kutunuzdaki tüm duyuru ve kişisel bildirimleri temizler.</p>
-                        </div>
-                        <button
-                          onClick={() => setDangerModal({ isOpen: true, action: 'clear_notifications', confirmText: '' })}
-                          className="px-4 py-2 rounded-xl bg-red-600/20 hover:bg-red-600 text-red-200 hover:text-white border border-red-500/30 font-bold text-xs transition shrink-0"
-                        >
-                          Bildirimleri Sil
-                        </button>
-                      </div>
-
-                      {/* Önbelleği Temizle */}
-                      <div className="p-5 rounded-2xl bg-black/40 border border-red-500/20 hover:border-red-500/40 flex flex-col sm:flex-row sm:items-center justify-between gap-4 transition">
-                        <div>
-                          <h4 className="text-xs font-black uppercase text-white">Tarayıcı Önbelleğini Boşalt</h4>
-                          <p className="text-[11px] text-gray-400 mt-1">Yerel verileri temizleyip siteyi baştan yükler.</p>
-                        </div>
-                        <button
-                          onClick={() => setDangerModal({ isOpen: true, action: 'clear_cache', confirmText: '' })}
-                          className="px-4 py-2 rounded-xl bg-white/5 hover:bg-white/10 text-gray-300 hover:text-white border border-white/10 font-bold text-xs transition shrink-0"
-                        >
-                          Önbelleği Temizle
-                        </button>
-                      </div>
-
-                      {/* Hesabı Kalıcı Olarak Sil */}
-                      <div className="p-6 rounded-2xl bg-red-950/40 border border-red-500/50 space-y-3">
-                        <div className="flex items-start justify-between gap-4">
-                          <div>
-                            <h4 className="text-sm font-black uppercase text-red-300 flex items-center gap-2">
-                              <AlertOctagon size={16} /> Hesabı Kalıcı Olarak Kapat
-                            </h4>
-                            <p className="text-xs text-gray-400 mt-1 leading-relaxed">
-                              Hesabınız, kayıtlı listeleriniz, yorumlarınız ve tüm verileriniz kalıcı olarak silinir. Bu işlem geri döndürülemez.
-                            </p>
-                          </div>
-                          <button
-                            onClick={() => setDangerModal({ isOpen: true, action: 'delete_account', confirmText: '' })}
-                            className="px-5 py-2.5 rounded-xl bg-red-600 hover:bg-red-700 text-white font-black text-xs uppercase tracking-wider transition shadow-lg shrink-0"
-                          >
-                            Hesabı Sil
-                          </button>
-                        </div>
-                      </div>
-
-                    </div>
-                  </div>
-                )}
-
-              </motion.div>
-            </AnimatePresence>
-          </main>
-        </div>
-      </div>
-    </div>
+          </section>
+        </div>,
+        document.body
+      )}
+    </main>
   );
 }
 
-// ── Yardımcı Toggle Bileşeni ──────────────────────────────────────────────────
-
-function EpicToggle({ icon: Icon, title, desc, enabled, onToggle }) {
+function SettingToggle({ icon: Icon, title, desc, enabled, onToggle, disabled = false }) {
   return (
-    <div className="flex items-center justify-between p-5 rounded-2xl bg-black/40 border border-white/5 hover:border-white/15 transition-all group">
-      <div className="flex items-center gap-4 flex-1 pr-4">
-        <div className={`w-12 h-12 rounded-xl flex items-center justify-center border transition-all ${
-          enabled ? 'bg-purple-600/30 border-purple-500 text-purple-300 shadow-[0_0_15px_rgba(168,85,247,0.2)]' : 'bg-white/5 border-white/10 text-gray-500'
-        }`}>
-          <Icon size={20} strokeWidth={1.75} />
+    <div className="ms-row">
+      <div className="flex items-center gap-3.5 min-w-0 flex-1">
+        <div
+          className={`grid h-10 w-10 shrink-0 place-items-center rounded-xl border transition-colors ${
+            enabled
+              ? 'border-violet-400/35 bg-violet-500/15 text-violet-300'
+              : 'border-white/10 bg-white/[0.03] text-slate-400'
+          }`}
+        >
+          <Icon size={18} strokeWidth={1.8} />
         </div>
-        <div>
-          <h4 className="text-xs font-black uppercase text-white tracking-wide">{title}</h4>
-          <p className="text-[11px] text-gray-400 leading-relaxed mt-0.5">{desc}</p>
+        <div className="min-w-0">
+          <div className="text-sm font-bold text-white">{title}</div>
+          <div className="text-xs text-slate-400 leading-relaxed">{desc}</div>
         </div>
       </div>
 
-      <button 
+      <button
         type="button"
         role="switch"
         aria-label={title}
         aria-checked={Boolean(enabled)}
+        disabled={disabled}
         onClick={onToggle}
-        className={`relative w-14 h-7 rounded-full transition-all duration-300 p-0.5 flex items-center shrink-0 border ${
-          enabled ? 'bg-purple-600 border-purple-400 shadow-[0_0_15px_rgba(168,85,247,0.3)]' : 'bg-zinc-800 border-zinc-700'
-        }`}
+        className="ms-switch"
       >
-        <motion.div 
-          animate={{ x: enabled ? 28 : 0 }}
-          transition={{ type: "spring", stiffness: 450, damping: 28 }}
-          className="w-5 h-5 bg-white rounded-full shadow"
-        />
+        <span className="ms-switch-thumb" />
       </button>
     </div>
   );

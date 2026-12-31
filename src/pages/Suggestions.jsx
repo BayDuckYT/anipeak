@@ -1,165 +1,163 @@
-import { useState } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
-import { Send, CheckCircle2, MessageSquare, Mail, User } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { AlertCircle, CheckCircle2, Mail, MessageSquare, Send, User } from 'lucide-react';
 import { supabase } from '../lib/supabaseClient';
+import { useAuth } from '../context/AuthContext.jsx';
 import { useSEO } from '../hooks/useSEO';
 
 export default function Suggestions() {
+  const { user } = useAuth();
   const [formData, setFormData] = useState({ name: '', email: '', message: '' });
   const [loading, setLoading] = useState(false);
   const [success, setSuccess] = useState(false);
+  const [errorMsg, setErrorMsg] = useState('');
+
+  useEffect(() => {
+    if (!user) return;
+    setFormData((prev) => ({
+      ...prev,
+      name: prev.name || user.username || '',
+      email: prev.email || user.email || '',
+    }));
+  }, [user?.username, user?.email]);
 
   useSEO({
-    title: 'Öneriler',
-    description: 'MahoraPeak için manhwa ve webtoon önerilerinizi gönderin.',
-    url: 'https://mahorapeak.com.tr/oneriler'
+    title: 'Öneriler | MahoraPeak',
+    description: 'MahoraPeak için seri, özellik ve iyileştirme önerilerini doğrudan ekibimize gönder.',
+    url: 'https://mahorapeak.com.tr/oneriler',
   });
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+    setErrorMsg('');
+
+    const payload = {
+      name: formData.name.trim(),
+      email: formData.email.trim(),
+      subject: 'Kullanıcı Önerisi',
+      message: formData.message.trim(),
+    };
+    if (!payload.name || !payload.email || payload.message.length < 5) {
+      setErrorMsg('Lütfen ad, e-posta ve en az 5 karakterli bir öneri yaz.');
+      return;
+    }
+
     setLoading(true);
     try {
-      const { error } = await supabase.from('contact_messages').insert([{
-        name: formData.name,
-        email: formData.email,
-        subject: 'Kullanıcı Önerisi',
-        message: formData.message
-      }]);
-      
-      if (!error) {
-        setSuccess(true);
-        setFormData({ name: '', email: '', message: '' });
-      } else {
-        alert('Veritabanına bağlanılamadı.');
-      }
-    } catch (err) {
-      alert('Sunucu şu an çevrimdışı. Lütfen daha sonra tekrar deneyin!');
+      const { error } = await supabase.from('contact_messages').insert([payload]);
+      if (error) throw error;
+      setSuccess(true);
+      setFormData({
+        name: user?.username || '',
+        email: user?.email || '',
+        message: '',
+      });
+    } catch {
+      setErrorMsg('Önerin şu an kaydedilemedi. Lütfen birazdan tekrar dene.');
     } finally {
       setLoading(false);
     }
   };
 
   return (
-    <div className="min-h-screen bg-[#070511] pt-32 pb-20 px-4 relative overflow-hidden">
-      {/* Background Glows */}
-      <div className="absolute top-0 right-0 w-[500px] h-[500px] bg-purple-600/10 blur-[120px] rounded-full pointer-events-none" />
-      <div className="absolute bottom-0 left-0 w-[500px] h-[500px] bg-blue-600/10 blur-[120px] rounded-full pointer-events-none" />
-
-      <div className="max-w-4xl mx-auto relative z-10">
-        <div className="text-center mb-16">
-          <motion.div
-            initial={{ opacity: 0, scale: 0.5 }}
-            animate={{ opacity: 1, scale: 1 }}
-            className="inline-flex p-3 rounded-2xl bg-purple-500/10 border border-purple-500/20 mb-6"
-          >
-            <MessageSquare className="text-purple-400" size={32} />
-          </motion.div>
-          <motion.h1 
-            initial={{ opacity: 0, y: -20 }}
-            animate={{ opacity: 1, y: 0 }}
-            className="text-4xl md:text-6xl font-black text-white mb-4 uppercase tracking-tighter"
-          >
-            KULLANICI <span className="text-transparent bg-clip-text bg-gradient-to-r from-purple-500 to-blue-500">ÖNERİ</span> HATTI
-          </motion.h1>
-          <p className="text-slate-500 max-w-xl mx-auto font-medium">
-            MahoraPeak'i daha iyi bir yer haline getirmek için fikirlerinize ihtiyacımız var. 
-            <span className="text-white"> Önerinizi gönderin, ekibimizle birlikte değerlendirelim!</span>
+    <main className="min-h-screen bg-[#07060b] pt-24 pb-20 px-4 sm:px-6 text-slate-100">
+      <div className="max-w-3xl mx-auto">
+        <header className="text-center mb-10">
+          <div className="mx-auto mb-4 grid h-14 w-14 place-items-center rounded-2xl border border-violet-400/25 bg-violet-500/10 text-violet-300">
+            <MessageSquare size={26} />
+          </div>
+          <h1 className="text-3xl sm:text-5xl font-black tracking-tight text-white">
+            Kullanıcı <span className="bg-gradient-to-r from-violet-300 to-sky-300 bg-clip-text text-transparent">Öneri</span> Hattı
+          </h1>
+          <p className="mt-3 text-sm sm:text-base text-slate-400 max-w-xl mx-auto">
+            Görmek istediğin yeni serileri veya site geliştirme fikirlerini yaz, Erken Erişim yol haritamıza birlikte yön verelim.
           </p>
-        </div>
+        </header>
 
-        <motion.div
-          initial={{ opacity: 0, y: 20 }}
-          animate={{ opacity: 1, y: 0 }}
-          className="glass border border-white/10 rounded-[2.5rem] p-8 md:p-12 shadow-2xl bg-black/40 backdrop-blur-xl"
-        >
-          <AnimatePresence mode="wait">
-            {success ? (
-              <motion.div 
-                key="success"
-                initial={{ opacity: 0, scale: 0.9 }}
-                animate={{ opacity: 1, scale: 1 }}
-                exit={{ opacity: 0, scale: 0.9 }}
-                className="flex flex-col items-center justify-center text-center py-12"
+        <section className="rounded-3xl border border-white/[0.09] bg-[#0f0d18] p-6 sm:p-10 shadow-2xl">
+          {success ? (
+            <div className="flex flex-col items-center justify-center text-center py-10">
+              <div className="grid h-16 w-16 place-items-center rounded-2xl border border-emerald-400/35 bg-emerald-500/15 text-emerald-300 mb-5">
+                <CheckCircle2 size={34} />
+              </div>
+              <h2 className="text-2xl font-black text-white">Önerin Kaydedildi</h2>
+              <p className="text-sm text-slate-400 mt-2 max-w-sm">
+                Katkın için teşekkürler! Ekibimiz önerini inceleyip değerlendirmeye alacak.
+              </p>
+              <button
+                type="button"
+                onClick={() => setSuccess(false)}
+                className="mt-6 rounded-xl border border-white/15 bg-white/[0.06] px-6 py-2.5 text-xs font-extrabold text-white hover:bg-white/10 transition"
               >
-                <div className="w-24 h-24 rounded-full bg-emerald-500/10 flex items-center justify-center text-emerald-500 mb-8 border border-emerald-500/20 shadow-[0_0_40px_rgba(16,185,129,0.2)]">
-                  <CheckCircle2 size={56} />
+                Yeni Öneri Gönder
+              </button>
+            </div>
+          ) : (
+            <form onSubmit={handleSubmit} className="space-y-5">
+              {errorMsg && (
+                <div role="alert" className="flex items-center gap-2.5 rounded-xl border border-rose-500/35 bg-rose-500/10 px-4 py-3 text-xs font-semibold text-rose-200">
+                  <AlertCircle size={16} className="shrink-0" />
+                  <span>{errorMsg}</span>
                 </div>
-                <h2 className="text-4xl font-black text-white mb-4">BAŞARILI!</h2>
-                <p className="text-slate-400 mb-10 max-w-sm leading-relaxed">
-                  Öneriniz sistemimize başarıyla kaydedildi. İnceleyip en kısa sürede değerlendirmeye alacağız!
-                </p>
-                <button 
-                  onClick={() => setSuccess(false)}
-                  className="px-10 py-4 bg-white/5 border border-white/10 text-white font-black rounded-2xl hover:bg-white/10 transition-all hover:scale-105"
-                >
-                  YENİ ÖNERİ GÖNDER
-                </button>
-              </motion.div>
-            ) : (
-              <form onSubmit={handleSubmit} className="space-y-8">
-                <div className="grid md:grid-cols-2 gap-8">
-                  <div className="space-y-2">
-                    <label className="flex items-center gap-2 text-[10px] font-black text-slate-500 uppercase tracking-widest ml-1">
-                      <User size={12} className="text-purple-400" /> ADINIZ
-                    </label>
-                    <input 
-                      required type="text" value={formData.name} onChange={e => setFormData({...formData, name: e.target.value})}
-                      className="w-full bg-white/5 border border-white/10 rounded-2xl px-6 py-4 text-white focus:border-purple-500 outline-none transition-all placeholder-slate-400"
-                      placeholder="Adınız veya kullanıcı adınız"
-                    />
-                  </div>
-                  <div className="space-y-2">
-                    <label className="flex items-center gap-2 text-[10px] font-black text-slate-500 uppercase tracking-widest ml-1">
-                      <Mail size={12} className="text-blue-400" /> E-POSTA ADRESİNİZ
-                    </label>
-                    <input 
-                      required type="email" value={formData.email} onChange={e => setFormData({...formData, email: e.target.value})}
-                      className="w-full bg-white/5 border border-white/10 rounded-2xl px-6 py-4 text-white focus:border-purple-500 outline-none transition-all placeholder-slate-400"
-                      placeholder="eposta@adresiniz.com"
-                    />
-                    <p className="text-[9px] text-slate-400 ml-1 italic">* Sizinle iletişime geçebilmemiz için gereklidir.</p>
-                  </div>
-                </div>
+              )}
 
+              <div className="grid sm:grid-cols-2 gap-4">
                 <div>
-                  <label className="block text-sm font-bold text-slate-400 mb-2 ml-1">Öneriniz Nedir?</label>
-                  <textarea
+                  <label htmlFor="sug-name" className="flex items-center gap-1.5 text-[11px] font-extrabold text-slate-400 uppercase tracking-wider mb-1.5">
+                    <User size={12} className="text-violet-400" /> Adınız
+                  </label>
+                  <input
+                    id="sug-name"
                     required
-                    value={formData.message}
-                    onChange={(e) => setFormData({...formData, message: e.target.value})}
-                    rows={6}
-                    className="w-full glass border border-white/10 rounded-2xl p-4 text-white placeholder-slate-400 focus:border-purple-500 outline-none transition-all resize-none"
-                    placeholder="MahoraPeak'te hangi özellikleri görmek istersiniz? Fikirlerinizi bizimle paylaşın..."
+                    type="text"
+                    value={formData.name}
+                    onChange={e => setFormData({ ...formData, name: e.target.value })}
+                    className="w-full rounded-xl border border-white/10 bg-[#08070f] px-4 py-3 text-sm text-white placeholder:text-slate-500 focus:border-violet-400/60 focus:outline-none"
+                    placeholder="Adınız veya kullanıcı adınız"
                   />
                 </div>
+                <div>
+                  <label htmlFor="sug-email" className="flex items-center gap-1.5 text-[11px] font-extrabold text-slate-400 uppercase tracking-wider mb-1.5">
+                    <Mail size={12} className="text-sky-400" /> E-posta
+                  </label>
+                  <input
+                    id="sug-email"
+                    required
+                    type="email"
+                    value={formData.email}
+                    onChange={e => setFormData({ ...formData, email: e.target.value })}
+                    className="w-full rounded-xl border border-white/10 bg-[#08070f] px-4 py-3 text-sm text-white placeholder:text-slate-500 focus:border-violet-400/60 focus:outline-none"
+                    placeholder="ornek@eposta.com"
+                  />
+                </div>
+              </div>
 
-                <button 
-                  disabled={loading}
-                  type="submit"
-                  className="w-full py-5 bg-gradient-to-r from-purple-600 to-blue-600 text-white font-black rounded-2xl shadow-[0_0_40px_rgba(147,51,234,0.3)] hover:scale-[1.02] active:scale-[0.98] transition-all flex items-center justify-center gap-3 disabled:opacity-50 text-lg uppercase tracking-tighter"
-                >
-                  {loading ? (
-                    <div className="w-6 h-6 border-4 border-white/30 border-t-white rounded-full animate-spin" />
-                  ) : (
-                    <Send size={24} />
-                  )}
-                  {loading ? 'GÖNDERİLİYOR...' : 'ÖNERİYİ GÖNDER'}
-                </button>
-              </form>
-            )}
-          </AnimatePresence>
-        </motion.div>
+              <div>
+                <label htmlFor="sug-msg" className="block text-[11px] font-extrabold text-slate-400 uppercase tracking-wider mb-1.5">
+                  Öneriniz Nedir?
+                </label>
+                <textarea
+                  id="sug-msg"
+                  required
+                  rows={5}
+                  value={formData.message}
+                  onChange={(e) => setFormData({ ...formData, message: e.target.value })}
+                  className="w-full rounded-xl border border-white/10 bg-[#08070f] px-4 py-3 text-sm text-white placeholder:text-slate-500 focus:border-violet-400/60 focus:outline-none resize-none"
+                  placeholder="Eklenmesini istediğin seri, özellik veya geri bildirimin…"
+                />
+              </div>
 
-        {/* Footer Info */}
-        <div className="mt-12 flex items-center justify-center gap-8 text-slate-400 font-bold text-[10px] uppercase tracking-widest">
-           <div className="flex items-center gap-2">
-              <div className="w-1.5 h-1.5 rounded-full bg-purple-500" /> %100 GÜVENLİ
-           </div>
-           <div className="flex items-center gap-2">
-              <div className="w-1.5 h-1.5 rounded-full bg-blue-500" /> KULLANICI ODAKLI SİSTEM
-           </div>
-        </div>
+              <button
+                disabled={loading}
+                type="submit"
+                className="w-full min-h-12 rounded-xl bg-gradient-to-r from-violet-600 to-indigo-600 hover:brightness-110 text-white font-extrabold text-sm transition flex items-center justify-center gap-2 disabled:opacity-50"
+              >
+                <Send size={16} />
+                {loading ? 'Gönderiliyor…' : 'Öneriyi Gönder'}
+              </button>
+            </form>
+          )}
+        </section>
       </div>
-    </div>
+    </main>
   );
 }

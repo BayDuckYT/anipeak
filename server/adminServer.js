@@ -274,7 +274,35 @@ app.post('/api/admin/update-user', async (req, res) => {
         if (error) {
             return res.status(500).json({ error: error.message });
         }
-        res.json({ success: true, data });
+
+        // XP, seviye veya plan güncellendiyse hedef kullanıcının hak ettiği tüm başarımları anında mühürle
+        let unlockedAchievementsCount = 0;
+        if (data?.[0] && (updates.xp !== undefined || updates.active_plan_id !== undefined || updates.is_elite !== undefined || updates.role !== undefined)) {
+            try {
+                const { evaluateNewUnlocks } = await import('../src/lib/achievementEvaluator.js');
+                const [{ data: allAch }, { data: existingAch }] = await Promise.all([
+                    sbAdmin.from('achievements').select('*'),
+                    sbAdmin.from('user_achievements').select('achievement_id').eq('user_id', target_user_id),
+                ]);
+                const unlockedIds = (existingAch || []).map((r) => String(r.achievement_id));
+                const toInsert = evaluateNewUnlocks(allAch || [], unlockedIds, data[0], target_user_id);
+                if (toInsert.length > 0) {
+                    const { error: upsertErr } = await sbAdmin
+                        .from('user_achievements')
+                        .upsert(toInsert, { onConflict: 'user_id,achievement_id', ignoreDuplicates: true });
+                    if (upsertErr) {
+                        for (const row of toInsert) {
+                            await sbAdmin.from('user_achievements').insert(row);
+                        }
+                    }
+                    unlockedAchievementsCount = toInsert.length;
+                }
+            } catch (achErr) {
+                console.warn('[AdminServer] Başarım eşitleme uyarısı:', achErr.message);
+            }
+        }
+
+        res.json({ success: true, data, unlockedAchievementsCount });
     } catch (err) {
         res.status(500).json({ error: err.message });
     }

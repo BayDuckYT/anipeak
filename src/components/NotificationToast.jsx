@@ -1,7 +1,6 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { motion, AnimatePresence } from 'framer-motion';
-import { X, ExternalLink, ChevronRight } from 'lucide-react';
+import { X, ChevronRight } from 'lucide-react';
 import { useAuth } from '../context/AuthContext.jsx';
 import { useApp } from '../context/AppContext.jsx';
 import {
@@ -95,23 +94,18 @@ export default function NotificationToast() {
 
   return (
     <div className="fixed top-20 sm:top-24 right-3 sm:right-6 z-[150] flex flex-col gap-2.5 max-w-[min(24rem,calc(100vw-1.5rem))] pointer-events-none">
-      <AnimatePresence>
-        {toasts.map((item) => {
-          const meta = getTypeMeta(item.type);
-          const Icon = meta.icon;
-          return (
-            <motion.div
-              key={item.id}
-              initial={{ opacity: 0, y: -20, scale: 0.9, filter: 'blur(8px)' }}
-              animate={{ opacity: 1, y: 0, scale: 1, filter: 'blur(0px)' }}
-              exit={{ opacity: 0, scale: 0.9, x: 40, filter: 'blur(8px)' }}
-              transition={{ type: 'spring', stiffness: 420, damping: 28 }}
-              onClick={() => handleClick(item)}
-              className="pointer-events-auto cursor-pointer group relative overflow-hidden rounded-2xl border border-white/12 bg-[#0c0919]/90 backdrop-blur-2xl p-3.5 shadow-[0_16px_40px_rgba(0,0,0,0.7)] hover:border-white/25 transition-all"
-              style={{
-                boxShadow: `0 8px 32px ${meta.accent}20, 0 16px 48px rgba(0,0,0,0.8)`,
-              }}
-            >
+      {toasts.map((item) => {
+        const meta = getTypeMeta(item.type);
+        const Icon = meta.icon;
+        return (
+          <div
+            key={item.id}
+            onClick={() => handleClick(item)}
+            className="pointer-events-auto cursor-pointer group relative overflow-hidden rounded-2xl border border-white/12 bg-[#0c0919]/90 backdrop-blur-2xl p-3.5 shadow-[0_16px_40px_rgba(0,0,0,0.7)] hover:border-white/25 transition-all duration-200"
+            style={{
+              boxShadow: `0 8px 32px ${meta.accent}20, 0 16px 48px rgba(0,0,0,0.8)`,
+            }}
+          >
               {/* Sol parlak kenar çizgisi */}
               <div
                 className="absolute left-0 top-0 bottom-0 w-1"
@@ -164,10 +158,9 @@ export default function NotificationToast() {
                   </div>
                 </div>
               </div>
-            </motion.div>
+            </div>
           );
         })}
-      </AnimatePresence>
     </div>
   );
 }

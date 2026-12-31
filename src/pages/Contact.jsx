@@ -1,155 +1,204 @@
-import { useState } from 'react';
-import { motion } from 'framer-motion';
-import { Mail, Send, MapPin, Phone, CheckCircle2 } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { AlertCircle, CheckCircle2, Mail, Send, ShieldCheck, Sparkles, Wrench } from 'lucide-react';
 import { supabase } from '../lib/supabaseClient';
+import { useAuth } from '../context/AuthContext.jsx';
 import { useSEO } from '../hooks/useSEO';
 
+const CONTACT_CARDS = [
+  { title: 'Genel İletişim & Destek', desc: 'MahoraPeak İletişim Masası', accent: 'text-sky-300 bg-sky-500/12 border-sky-400/25', icon: Mail },
+  { title: 'Hukuk & DMCA Masası', desc: 'FSEK / 5651 Yasal İnceleme', accent: 'text-violet-300 bg-violet-500/12 border-violet-400/25', icon: ShieldCheck },
+  { title: 'İşbirlikleri & Sponsorluk', desc: 'Partnerlik & Tanıtım', accent: 'text-rose-300 bg-rose-500/12 border-rose-400/25', icon: Sparkles },
+  { title: 'Teknik & Hata Bildirimi', desc: 'Sistem Operasyon Birimi', accent: 'text-amber-300 bg-amber-500/12 border-amber-400/25', icon: Wrench },
+];
+
 export default function Contact() {
+  const { user } = useAuth();
   const [formData, setFormData] = useState({ name: '', email: '', subject: 'Genel İletişim', message: '' });
   const [loading, setLoading] = useState(false);
   const [success, setSuccess] = useState(false);
+  const [errorMsg, setErrorMsg] = useState('');
+
+  useEffect(() => {
+    if (!user) return;
+    setFormData((prev) => ({
+      ...prev,
+      name: prev.name || user.username || '',
+      email: prev.email || user.email || '',
+    }));
+  }, [user?.username, user?.email]);
 
   useSEO({
-    title: 'İletişim',
-    description: 'MahoraPeak ile iletişime geç. Soru, öneri ve geri bildirimlerinizi bizimle paylaşın.',
-    url: 'https://mahorapeak.com.tr/iletisim'
+    title: 'İletişim | MahoraPeak',
+    description: 'MahoraPeak ile iletişime geç. Soru, destek, DMCA ve işbirliği taleplerini doğrudan ilet.',
+    url: 'https://mahorapeak.com.tr/iletisim',
   });
 
   const handleSubmit = async (e) => {
     e.preventDefault();
-    setLoading(true);
+    setErrorMsg('');
 
-    try {
-      const { error } = await supabase.from('contact_messages').insert([formData]);
-      if (!error) {
-        setSuccess(true);
-        setFormData({ name: '', email: '', subject: 'Genel İletişim', message: '' });
-      } else {
-        alert('Bağlantı hatası oluştu. Lütfen tekrar deneyin.');
-      }
-    } catch (err) {
-      alert('Sunucu şu an çevrimdışı. Lütfen daha sonra tekrar deneyin!');
+    const payload = {
+      name: formData.name.trim(),
+      email: formData.email.trim(),
+      subject: formData.subject,
+      message: formData.message.trim(),
+    };
+    if (!payload.name || !payload.email || payload.message.length < 5) {
+      setErrorMsg('Lütfen ad, geçerli e-posta ve en az 5 karakterli bir mesaj gir.');
+      return;
     }
-    
-    setLoading(false);
+
+    setLoading(true);
+    try {
+      const { error } = await supabase.from('contact_messages').insert([payload]);
+      if (error) throw error;
+      setSuccess(true);
+      setFormData({
+        name: user?.username || '',
+        email: user?.email || '',
+        subject: 'Genel İletişim',
+        message: '',
+      });
+    } catch {
+      setErrorMsg('Mesaj şu an iletilemedi. İnternet bağlantını kontrol edip tekrar dene veya Discord üzerinden ulaş.');
+    } finally {
+      setLoading(false);
+    }
   };
 
-  const contactCards = [
-    { title: 'Genel İletişim & Destek', email: 'MahoraPeak İletişim Masası', color: 'from-blue-500 to-cyan-500', icon: <Mail size={24} /> },
-    { title: 'Hukuk & DMCA Masası', email: 'FSEK / 5651 Yasal İnceleme', color: 'from-purple-500 to-indigo-600', icon: <CheckCircle2 size={24} /> },
-    { title: 'İşbirlikleri & Sponsorluk', email: 'Partnerlik & Tanıtım', color: 'from-rose-500 to-orange-500', icon: <Send size={24} /> },
-    { title: 'Teknik & Hata Bildirimi', email: 'Sistem Operasyon Birimi', color: 'from-amber-500 to-red-500', icon: <CheckCircle2 size={24} /> }
-  ];
-
   return (
-    <div className="min-h-screen bg-[#070511] pt-32 pb-20 px-4">
+    <main className="min-h-screen bg-[#07060b] pt-24 pb-20 px-4 sm:px-6 text-slate-100">
       <div className="max-w-6xl mx-auto">
-        <div className="text-center mb-16">
-          <motion.h1 
-            initial={{ opacity: 0, y: -20 }}
-            animate={{ opacity: 1, y: 0 }}
-            className="text-4xl md:text-6xl font-black text-white mb-4 italic uppercase"
-          >
-            İLETİŞİM <span className="text-transparent bg-clip-text bg-gradient-to-r from-purple-500 to-blue-500">MERKEZİ</span>
-          </motion.h1>
-          <p className="text-slate-500 max-w-2xl mx-auto font-medium">
-            MahoraPeak ekibiyle iletişime geçmek için konuyu seçin. 
-            Tüm mesajlarınız doğrudan arka planda otonom olarak bize iletilir.
+        <header className="text-center mb-12">
+          <span className="inline-flex items-center gap-2 rounded-full border border-violet-400/25 bg-violet-500/10 px-3.5 py-1 text-[11px] font-extrabold uppercase tracking-[0.16em] text-violet-200">
+            <Mail size={13} /> MahoraPeak · İletişim Masası
+          </span>
+          <h1 className="mt-4 text-3xl sm:text-5xl font-black tracking-tight text-white">
+            İletişim <span className="bg-gradient-to-r from-violet-300 to-sky-300 bg-clip-text text-transparent">Merkezi</span>
+          </h1>
+          <p className="mt-3 text-slate-400 max-w-xl mx-auto text-sm sm:text-base">
+            Konunu seç ve mesajını bırak. Tüm talepler doğrudan ilgili MahoraPeak birimine aktarılır.
           </p>
-        </div>
+        </header>
 
-        <div className="grid lg:grid-cols-3 gap-8">
-          {/* Contact Info Cards */}
-          <div className="lg:col-span-1 space-y-4">
-            {contactCards.map((card, idx) => (
-              <motion.div
-                key={idx}
-                initial={{ opacity: 0, x: -20 }}
-                animate={{ opacity: 1, x: 0 }}
-                transition={{ delay: idx * 0.1 }}
-                className="glass border border-white/10 rounded-3xl p-6 hover:border-white/20 transition-all group"
-              >
-                <div className={`w-12 h-12 rounded-2xl bg-gradient-to-br ${card.color} flex items-center justify-center mb-4 shadow-lg`}>
-                  <div className="text-white">{card.icon}</div>
+        <div className="grid lg:grid-cols-3 gap-6 items-start">
+          <div className="space-y-3">
+            {CONTACT_CARDS.map((card) => {
+              const Icon = card.icon;
+              return (
+                <div
+                  key={card.title}
+                  className="rounded-2xl border border-white/[0.08] bg-[#0f0d18] p-5 flex items-center gap-4"
+                >
+                  <div className={`grid h-11 w-11 shrink-0 place-items-center rounded-xl border ${card.accent}`}>
+                    <Icon size={20} />
+                  </div>
+                  <div className="min-w-0">
+                    <h2 className="text-sm font-extrabold text-white">{card.title}</h2>
+                    <p className="text-xs text-slate-400 mt-0.5">{card.desc}</p>
+                  </div>
                 </div>
-                <h3 className="text-white font-black text-lg mb-1">{card.title}</h3>
-                <p className="text-slate-400 text-sm">{card.email}</p>
-              </motion.div>
-            ))}
+              );
+            })}
           </div>
 
-          {/* Contact Form */}
-          <motion.div
-            initial={{ opacity: 0, scale: 0.95 }}
-            animate={{ opacity: 1, scale: 1 }}
-            className="lg:col-span-2 glass border border-white/10 rounded-[2.5rem] p-8 md:p-12 shadow-2xl relative"
-          >
+          <section className="lg:col-span-2 rounded-3xl border border-white/[0.09] bg-[#0f0d18] p-6 sm:p-9 shadow-2xl">
             {success ? (
-              <div className="h-full flex flex-col items-center justify-center text-center py-12">
-                <div className="w-24 h-24 rounded-full bg-emerald-500/10 flex items-center justify-center text-emerald-500 mb-6">
-                  <CheckCircle2 size={64} />
+              <div className="flex flex-col items-center justify-center text-center py-10">
+                <div className="grid h-16 w-16 place-items-center rounded-2xl border border-emerald-400/35 bg-emerald-500/15 text-emerald-300 mb-5">
+                  <CheckCircle2 size={34} />
                 </div>
-                <h2 className="text-3xl font-black text-white mb-4">VERİ İLETİLDİ!</h2>
-                <p className="text-slate-400 mb-8 max-w-sm">İletişim merkezimiz mesajınızı ilgili birime ulaştırdı. En kısa sürede dönüş yapılacaktır!</p>
-                <button onClick={() => setSuccess(false)} className="px-8 py-3 bg-white/5 border border-white/10 text-white font-bold rounded-2xl hover:bg-white/10 transition-all">Yeni Veri Gönder</button>
+                <h2 className="text-2xl font-black text-white">Mesajın İletildi</h2>
+                <p className="text-sm text-slate-400 mt-2 max-w-sm">
+                  İletişim ekibimiz talebini aldı. En kısa sürede belirttiğin e-posta adresine dönüş yapılacak.
+                </p>
+                <button
+                  type="button"
+                  onClick={() => setSuccess(false)}
+                  className="mt-6 rounded-xl border border-white/15 bg-white/[0.06] px-6 py-2.5 text-xs font-extrabold text-white hover:bg-white/10 transition"
+                >
+                  Yeni Mesaj Gönder
+                </button>
               </div>
             ) : (
-              <form onSubmit={handleSubmit} className="space-y-6">
-                <div className="grid md:grid-cols-2 gap-6">
+              <form onSubmit={handleSubmit} className="space-y-5">
+                {errorMsg && (
+                  <div role="alert" className="flex items-center gap-2.5 rounded-xl border border-rose-500/35 bg-rose-500/10 px-4 py-3 text-xs font-semibold text-rose-200">
+                    <AlertCircle size={16} className="shrink-0" />
+                    <span>{errorMsg}</span>
+                  </div>
+                )}
+
+                <div className="grid sm:grid-cols-2 gap-4">
                   <div>
-                    <label className="block text-[10px] font-black text-slate-500 uppercase tracking-widest mb-2 ml-1">ADINIZ</label>
-                    <input 
-                      required type="text" value={formData.name} onChange={e => setFormData({...formData, name: e.target.value})}
-                      className="w-full bg-white/5 border border-white/10 rounded-2xl px-6 py-4 text-white focus:border-purple-500 outline-none transition-all placeholder-slate-400"
-                      placeholder="Adınız..."
+                    <label htmlFor="contact-name" className="block text-[11px] font-extrabold text-slate-400 uppercase tracking-wider mb-1.5">Adınız</label>
+                    <input
+                      id="contact-name"
+                      required
+                      type="text"
+                      value={formData.name}
+                      onChange={e => setFormData({ ...formData, name: e.target.value })}
+                      className="w-full rounded-xl border border-white/10 bg-[#08070f] px-4 py-3 text-sm text-white placeholder:text-slate-500 focus:border-violet-400/60 focus:outline-none"
+                      placeholder="Adınız veya kullanıcı adınız"
                     />
                   </div>
                   <div>
-                    <label className="block text-[10px] font-black text-slate-500 uppercase tracking-widest mb-2 ml-1">E-POSTA</label>
-                    <input 
-                      required type="email" value={formData.email} onChange={e => setFormData({...formData, email: e.target.value})}
-                      className="w-full bg-white/5 border border-white/10 rounded-2xl px-6 py-4 text-white focus:border-purple-500 outline-none transition-all placeholder-slate-400"
-                      placeholder="ornek@mail.com"
+                    <label htmlFor="contact-email" className="block text-[11px] font-extrabold text-slate-400 uppercase tracking-wider mb-1.5">E-posta</label>
+                    <input
+                      id="contact-email"
+                      required
+                      type="email"
+                      value={formData.email}
+                      onChange={e => setFormData({ ...formData, email: e.target.value })}
+                      className="w-full rounded-xl border border-white/10 bg-[#08070f] px-4 py-3 text-sm text-white placeholder:text-slate-500 focus:border-violet-400/60 focus:outline-none"
+                      placeholder="ornek@eposta.com"
                     />
                   </div>
                 </div>
 
                 <div>
-                  <label className="block text-[10px] font-black text-slate-500 uppercase tracking-widest mb-2 ml-1">KONU</label>
-                  <select 
-                    value={formData.subject} onChange={e => setFormData({...formData, subject: e.target.value})}
-                    className="w-full bg-white/5 border border-white/10 rounded-2xl px-6 py-4 text-white focus:border-purple-500 outline-none transition-all cursor-pointer"
+                  <label htmlFor="contact-subject" className="block text-[11px] font-extrabold text-slate-400 uppercase tracking-wider mb-1.5">Konu</label>
+                  <select
+                    id="contact-subject"
+                    value={formData.subject}
+                    onChange={e => setFormData({ ...formData, subject: e.target.value })}
+                    className="w-full rounded-xl border border-white/10 bg-[#08070f] px-4 py-3 text-sm text-white focus:border-violet-400/60 focus:outline-none"
                   >
-                    <option value="Genel İletişim" className="bg-[#0a0a14]">Genel İletişim</option>
-                    <option value="DMCA & Telif Hakkı Bildirimi" className="bg-[#0a0a14]">⚖️ DMCA & Telif Hakkı Bildirimi</option>
-                    <option value="Yasal & Hukuki Tebligat" className="bg-[#0a0a14]">🏛️ Yasal & Hukuki Tebligat</option>
-                    <option value="Teknik Destek & Hata" className="bg-[#0a0a14]">Teknik Destek & Hata</option>
-                    <option value="Öneri & Geri Bildirim" className="bg-[#0a0a14]">Öneri & Geri Bildirim</option>
-                    <option value="İşbirlikleri & Sponsorluk" className="bg-[#0a0a14]">İşbirlikleri & Sponsorluk</option>
+                    <option value="Genel İletişim">Genel İletişim</option>
+                    <option value="DMCA & Telif Hakkı Bildirimi">DMCA &amp; Telif Hakkı Bildirimi</option>
+                    <option value="Yasal & Hukuki Tebligat">Yasal &amp; Hukuki Tebligat</option>
+                    <option value="Teknik Destek & Hata">Teknik Destek &amp; Hata</option>
+                    <option value="Öneri & Geri Bildirim">Öneri &amp; Geri Bildirim</option>
+                    <option value="İşbirlikleri & Sponsorluk">İşbirlikleri &amp; Sponsorluk</option>
                   </select>
                 </div>
 
                 <div>
-                  <label className="block text-[10px] font-black text-slate-500 uppercase tracking-widest mb-2 ml-1">MESAJINIZ</label>
-                  <textarea 
-                    required rows={6} value={formData.message} onChange={e => setFormData({...formData, message: e.target.value})}
-                    className="w-full bg-white/5 border border-white/10 rounded-2xl px-6 py-4 text-white focus:border-purple-500 outline-none transition-all resize-none placeholder-slate-400"
-                    placeholder="İletmek istediğiniz mesaj..."
+                  <label htmlFor="contact-message" className="block text-[11px] font-extrabold text-slate-400 uppercase tracking-wider mb-1.5">Mesajınız</label>
+                  <textarea
+                    id="contact-message"
+                    required
+                    rows={5}
+                    value={formData.message}
+                    onChange={e => setFormData({ ...formData, message: e.target.value })}
+                    className="w-full rounded-xl border border-white/10 bg-[#08070f] px-4 py-3 text-sm text-white placeholder:text-slate-500 focus:border-violet-400/60 focus:outline-none resize-none"
+                    placeholder="İletmek istediğiniz mesajı yazın…"
                   />
                 </div>
 
-                <button 
+                <button
                   disabled={loading}
                   type="submit"
-                  className="w-full py-4 bg-gradient-to-r from-purple-600 to-blue-600 text-white font-black rounded-2xl shadow-neon-purple hover:scale-[1.01] active:scale-[0.99] transition-all flex items-center justify-center gap-3 disabled:opacity-50"
+                  className="w-full min-h-12 rounded-xl bg-gradient-to-r from-violet-600 to-indigo-600 hover:brightness-110 text-white font-extrabold text-sm transition flex items-center justify-center gap-2 disabled:opacity-50"
                 >
-                  <Send size={20} /> {loading ? 'MESAJ İLETİLİYOR...' : 'MESAJI GÖNDER'}
+                  <Send size={16} />
+                  {loading ? 'Gönderiliyor…' : 'Mesajı Gönder'}
                 </button>
               </form>
             )}
-          </motion.div>
+          </section>
         </div>
       </div>
-    </div>
+    </main>
   );
 }

@@ -21,10 +21,10 @@ export default function Footer() {
           <div className="col-span-2 md:col-span-1 flex flex-col gap-3">
             <Link to="/" aria-label="Ana Sayfa" className="w-fit">
               <img
-                src="/mahorapeak-noel-wordmark.webp?v=1"
+                src="/mahorapeak-noel-wordmark-480.webp?v=1"
                 alt="MahoraPeak"
-                width="480"
-                height="160"
+                width="360"
+                height="120"
                 loading="lazy"
                 className="h-14 sm:h-16 w-auto max-w-[210px] object-contain origin-left drop-shadow-[0_0_16px_rgba(168,85,247,0.48)]"
               />
@@ -37,9 +37,9 @@ export default function Footer() {
           {/* Hızlı Erişim */}
           <nav aria-label="Hızlı erişim" className="flex flex-col gap-2.5">
             <h2 className="text-white font-bold text-sm mb-1">Hızlı Erişim</h2>
-            <Link to="/karsilama" className={linkCls}>Karşılama</Link>
-            <Link to="/all-series" className={linkCls}>Keşfet</Link>
             <Link to="/kutuphane" className={linkCls}>Kütüphane</Link>
+            <Link to="/popular" className={linkCls}>Popüler Seriler</Link>
+            <Link to="/market" className={`${linkCls} text-fuchsia-300 font-semibold`}>Aura Market</Link>
             <Link to="/rehber" className={`${linkCls} text-emerald-300 font-semibold`}>Rehber &amp; XP</Link>
             <Link to="/achievements" className={linkCls}>Başarımlar</Link>
             <Link to="/takvim" className={linkCls}>Takvim</Link>

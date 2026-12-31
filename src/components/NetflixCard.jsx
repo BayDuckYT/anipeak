@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 import { Star } from 'lucide-react';
 import { handleImageError, getOptimizedImage } from '../utils/imageOpt.js';
 
-export default function NetflixCard({ item, type = 'trending', rank, chapters }) {
+export default React.memo(function NetflixCard({ item, type = 'trending', rank, chapters }) {
   const isTrending = type === 'trending';
   const chapterData = chapters ? (chapters[String(item.id)]?.[0]?.number || '?') : '?';
 
@@ -56,4 +56,4 @@ export default function NetflixCard({ item, type = 'trending', rank, chapters })
       </article>
     </Link>
   );
-}
+});

@@ -18,6 +18,45 @@ async function fetchAllRows(makeQuery) {
     if (error) throw error;
     if (!data?.length) return rows;
     rows.push(...data);
+    // Sayfa tam dolmadıysa gereksiz 2. roundtrip yapma (~790ms tasarruf)
+    if (data.length < 1000) return rows;
+  }
+}
+
+const SERIES_SWR_KEY = 'mp_series_swr_v1';
+
+function readCachedSeries() {
+  try {
+    const raw = sessionStorage.getItem(SERIES_SWR_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
+function writeCachedSeries(list) {
+  try {
+    const compact = list.slice(0, 200).map((s) => ({
+      id: s.id,
+      slug: s.slug,
+      title: s.title,
+      cover: s.cover,
+      hero_bg: s.hero_bg,
+      genre: s.genre,
+      status: s.status,
+      rating: s.rating,
+      reads_num: s.reads_num,
+      description: s.description ? String(s.description).slice(0, 220) : '',
+      summary: s.summary ? String(s.summary).slice(0, 220) : '',
+      created_at: s.created_at,
+      updated_at: s.updated_at,
+      is_deleted: s.is_deleted,
+    }));
+    sessionStorage.setItem(SERIES_SWR_KEY, JSON.stringify(compact));
+  } catch {
+    // sessionStorage quota/disabled
   }
 }
 
@@ -34,9 +73,10 @@ async function withChapterMetadata(run) {
 const AppContext = createContext(null);
 
 export function AppProvider({ children }) {
-  const [loading,         setLoading]         = useState(true);
+  const initialCachedSeries = useMemo(() => readCachedSeries(), []);
+  const [loading,         setLoading]         = useState(() => initialCachedSeries.length === 0);
   const [catalogError, setCatalogError] = useState(false);
-  const [series, setSeries] = useState([]);
+  const [series, setSeries] = useState(initialCachedSeries);
   const [chapters,        setChapters]        = useState(() => {
     try {
       // Eski devasa 10MB önbelleği temizle (Mobile TBT kurtarma)
@@ -64,6 +104,7 @@ export function AppProvider({ children }) {
     const data = await fetchAllRows(() => supabase.from('series').select('*').order('id'));
     const uniqueData = Array.from(new Map(data.map(item => [item.id, item])).values());
     setSeries(uniqueData);
+    writeCachedSeries(uniqueData);
     // Avoid writing the entire catalogue to synchronous localStorage.
     localStorage.removeItem('mahorapeak_series_cache');
   }, []);
@@ -188,65 +229,94 @@ export function AppProvider({ children }) {
       }
     };
 
+    let cancelled = false;
+    let secondaryTimer = null;
+    let realtimeTimer = null;
+    let channel = null;
+
     const boot = async () => {
-      setLoading(true);
-      // Only the catalogue blocks the home page. Other data loads independently.
-      fetchWithRetry(loadAnnouncements);
+      if (initialCachedSeries.length === 0) setLoading(true);
+      // Kritik ilk yol: yalnızca maintenance + katalog (diğer sorgular LCP sonrası açılır)
       fetchWithRetry(loadMaintenance);
-      fetchWithRetry(loadPlans);
       try {
         await loadSeries();
-        setCatalogError(false);
+        if (!cancelled) setCatalogError(false);
       } catch (error) {
         console.warn('[AppCtx] Katalog yüklenemedi:', error.message);
-        setCatalogError(true);
+        if (!cancelled && initialCachedSeries.length === 0) setCatalogError(true);
       } finally {
-        setLoading(false);
+        if (!cancelled) setLoading(false);
       }
-      loadChapters();
-      loadChapterCounts().catch(error => console.warn('[AppCtx] Bölüm sayıları yüklenemedi:', error.message));
+
+      // İkincil veriler (bölüm sayıları, duyurular, planlar) ilk boyamayı bloklamadan boşta çekilir
+      const runSecondary = () => {
+        if (cancelled) return;
+        loadChapters();
+        loadChapterCounts().catch(error => console.warn('[AppCtx] Bölüm sayıları yüklenemedi:', error.message));
+        fetchWithRetry(loadAnnouncements);
+        fetchWithRetry(loadPlans);
+      };
+      if (typeof window !== 'undefined' && typeof window.requestIdleCallback === 'function') {
+        secondaryTimer = window.requestIdleCallback(runSecondary, { timeout: 1800 });
+      } else {
+        secondaryTimer = window.setTimeout(runSecondary, 900);
+      }
     };
 
     boot();
 
-    // ── Real-time channels ─────────────────────────────────────────────
-    const channel = supabase
-      .channel('mahorapeak-global')
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'series' }, payload => {
-        setSeries(prev => {
-          if (payload.eventType === 'DELETE') return prev.filter(s => s.id !== payload.old.id);
-          const row = payload.new;
-          if (!row?.id) return prev;
-          return prev.some(s => s.id === row.id)
-            ? prev.map(s => s.id === row.id ? { ...s, ...row } : s)
-            : [...prev, row];
-        });
-      })
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'chapters' }, payload => {
-        loadChapters();
-        loadChapterCounts().catch(error => console.warn('[AppCtx]', error.message));
-        const key = String(payload.new?.series_id || payload.old?.series_id || '');
-        if (fullChapterLists.current.has(key)) {
-          fullChapterLists.current.delete(key);
-          loadSeriesChaptersRef.current?.(key);
-        }
-      })
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'announcements' },
-        () => loadAnnouncements())
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'pricing_plans' },
-        () => loadPlans())
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'site_config' },
-        (payload) => {
-          if (payload.new?.key === 'maintenance') {
-            const isEnabled = !!payload.new.value?.enabled;
-            setMaintenanceMode(isEnabled);
-            localStorage.setItem('mahorapeak_maintenance_mode', String(isEnabled));
+    // Real-time WebSocket kanalını LCP sonrası başlat (mobilde ilk yükleme bant genişliğini korur)
+    realtimeTimer = window.setTimeout(() => {
+      if (cancelled) return;
+      channel = supabase
+        .channel('mahorapeak-global')
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'series' }, payload => {
+          setSeries(prev => {
+            if (payload.eventType === 'DELETE') return prev.filter(s => s.id !== payload.old.id);
+            const row = payload.new;
+            if (!row?.id) return prev;
+            return prev.some(s => s.id === row.id)
+              ? prev.map(s => s.id === row.id ? { ...s, ...row } : s)
+              : [...prev, row];
+          });
+        })
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'chapters' }, payload => {
+          loadChapters();
+          loadChapterCounts().catch(error => console.warn('[AppCtx]', error.message));
+          const key = String(payload.new?.series_id || payload.old?.series_id || '');
+          if (fullChapterLists.current.has(key)) {
+            fullChapterLists.current.delete(key);
+            loadSeriesChaptersRef.current?.(key);
           }
         })
-      .subscribe();
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'announcements' },
+          () => loadAnnouncements())
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'pricing_plans' },
+          () => loadPlans())
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'site_config' },
+          (payload) => {
+            if (payload.new?.key === 'maintenance') {
+              const isEnabled = !!payload.new.value?.enabled;
+              setMaintenanceMode(isEnabled);
+              localStorage.setItem('mahorapeak_maintenance_mode', String(isEnabled));
+            }
+          })
+        .subscribe();
+    }, 2200);
 
-    return () => { supabase.removeChannel(channel); };
-  }, [loadSeries, loadChapters, loadChapterCounts, loadAnnouncements, loadMaintenance, loadPlans]);
+    return () => {
+      cancelled = true;
+      if (secondaryTimer !== null) {
+        if (typeof window !== 'undefined' && typeof window.cancelIdleCallback === 'function') {
+          window.cancelIdleCallback(secondaryTimer);
+        } else {
+          window.clearTimeout(secondaryTimer);
+        }
+      }
+      if (realtimeTimer !== null) window.clearTimeout(realtimeTimer);
+      if (channel) supabase.removeChannel(channel);
+    };
+  }, [initialCachedSeries.length, loadSeries, loadChapters, loadChapterCounts, loadAnnouncements, loadMaintenance, loadPlans]);
 
   // ── Maintenance ──────────────────────────────────────────────────────
   const toggleMaintenance = useCallback(async (enabled) => {

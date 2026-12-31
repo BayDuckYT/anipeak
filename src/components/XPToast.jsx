@@ -1,5 +1,4 @@
 import React, { useEffect, useState } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
 import { Zap, ChevronUp } from 'lucide-react';
 
 export default function XPToast() {
@@ -36,21 +35,19 @@ export default function XPToast() {
     return () => window.removeEventListener('xp-gained', handleXPGain);
   }, []);
 
+  if (toasts.length === 0) return null;
+
   return (
     <div className="fixed bottom-6 left-6 z-[9999] flex flex-col gap-3 pointer-events-none">
-      <AnimatePresence>
-        {toasts.map((toast) => (
-          <motion.div
-            key={toast.id}
-            initial={{ opacity: 0, x: -50, scale: 0.8 }}
-            animate={{ opacity: 1, x: 0, scale: 1 }}
-            exit={{ opacity: 0, scale: 0.8, y: -20 }}
-            className={`relative overflow-hidden rounded-lg border ${
-              toast.levelUp 
-              ? 'bg-gradient-to-r from-blue-900/90 to-cyan-900/90 border-cyan-400 shadow-[0_0_20px_rgba(34,211,238,0.5)]' 
-              : 'bg-black/80 border-slate-700 shadow-lg'
-            } backdrop-blur-md p-4 min-w-[280px] flex items-center gap-4`}
-          >
+      {toasts.map((toast) => (
+        <div
+          key={toast.id}
+          className={`relative overflow-hidden rounded-lg border transition-all duration-300 ${
+            toast.levelUp 
+            ? 'bg-gradient-to-r from-blue-900/90 to-cyan-900/90 border-cyan-400 shadow-[0_0_20px_rgba(34,211,238,0.5)]' 
+            : 'bg-black/80 border-slate-700 shadow-lg'
+          } backdrop-blur-md p-4 min-w-[280px] flex items-center gap-4`}
+        >
             {/* Solo Leveling Style Scanline / Glitch Effect (CSS defined in index.css) */}
             <div className="absolute inset-0 bg-[linear-gradient(transparent_50%,rgba(0,0,0,0.1)_50%)] bg-[length:100%_4px] pointer-events-none opacity-20"></div>
 
@@ -84,15 +81,11 @@ export default function XPToast() {
             </div>
             
             {/* Animated Glow Line at the bottom */}
-            <motion.div 
-              initial={{ width: 0 }}
-              animate={{ width: '100%' }}
-              transition={{ duration: 2.8, ease: "linear" }}
-              className={`absolute bottom-0 left-0 h-0.5 ${toast.levelUp ? 'bg-cyan-400' : 'bg-amber-400'}`}
+            <div
+              className={`absolute bottom-0 left-0 h-0.5 w-full ${toast.levelUp ? 'bg-cyan-400' : 'bg-amber-400'}`}
             />
-          </motion.div>
+          </div>
         ))}
-      </AnimatePresence>
     </div>
   );
 }

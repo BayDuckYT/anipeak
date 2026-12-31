@@ -1,4 +1,4 @@
-import readerAi4kManifest from './readerAi4kManifest.json';
+import readerAi4kManifest from './readerAi4kManifest.json' with { type: 'json' };
 
 const SOURCE_HOST = 'pub-56389f4fc14f4af4b80a25136a28126e.r2.dev';
 const MEDIA_ORIGIN = 'https://media.mahorapeak.com.tr';

@@ -1,20 +1,21 @@
-import DiscoverySearch from './DiscoverySearch.jsx';
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useRef, lazy, Suspense } from 'react';
 import { Link, useNavigate, useLocation } from 'react-router-dom';
 import { createPortal } from 'react-dom';
-import { motion, AnimatePresence } from 'framer-motion';
 import {
-  BookOpen, Compass, TrendingUp, Shield, LogIn, UserPlus,
+  BookOpen, Compass, Shield,
   Menu, X, Bell, Search, User, Settings, LogOut, Library,
-  ChevronDown, ChevronRight, Crown, CheckCheck, SendHorizontal, Award, Calendar, Star, Sparkles, Gem, Wallet, ShoppingCart,
+  ChevronDown, Crown, Award, Calendar, Star, Sparkles, Gem, Wallet, ShoppingCart,
   Smartphone, HelpCircle
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext.jsx';
 import { useApp } from '../context/AppContext.jsx';
-import AnimeAvatar from './AnimeAvatar.jsx';
-import NotificationCenter from './NotificationCenter.jsx';
-import effectsData from '../data/effects.json';
+import { getNameFontStyle } from '../data/nameFonts.js';
 import { getOptimizedImage, handleImageError } from '../utils/imageOpt.js';
+
+// Yalnızca etkileşimde / oturum açıldığında yüklenen bileşenler (ilk boyamada 0ms TBT)
+const DiscoverySearch = lazy(() => import('./DiscoverySearch.jsx'));
+const NotificationCenter = lazy(() => import('./NotificationCenter.jsx'));
+const AnimeAvatar = lazy(() => import('./AnimeAvatar.jsx'));
 
 export default function Header({ onAuthOpen }) {
   const [scrolled, setScrolled] = useState(false);
@@ -34,8 +35,17 @@ export default function Header({ onAuthOpen }) {
   const searchInputRef = useRef(null);
 
   useEffect(() => {
-    const onScroll = () => setScrolled(window.scrollY > 20);
-    window.addEventListener('scroll', onScroll);
+    let ticking = false;
+    const onScroll = () => {
+      if (ticking) return;
+      ticking = true;
+      requestAnimationFrame(() => {
+        const next = window.scrollY > 20;
+        setScrolled(prev => (prev === next ? prev : next));
+        ticking = false;
+      });
+    };
+    window.addEventListener('scroll', onScroll, { passive: true });
     return () => window.removeEventListener('scroll', onScroll);
   }, []);
 
@@ -120,18 +130,41 @@ export default function Header({ onAuthOpen }) {
   };
 
   const avatarLetter = user?.username?.[0]?.toUpperCase() || 'U';
-  
+  const [effectsList, setEffectsList] = useState([]);
+
+  const activeAvatarEffectId = user?.active_mix?.avatar || user?.active_decoration;
+  const nameEffectId = user?.active_mix?.nametag || user?.active_name_effect;
+  const needsEffects = Boolean(
+    (activeAvatarEffectId && activeAvatarEffectId !== 'none') ||
+    (nameEffectId && nameEffectId !== 'none')
+  );
+
+  // 68 KB effects.json + AnimeAvatar yalnızca profil menüsü açıldığında yüklenir (0 KB başlangıç yükü)
+  useEffect(() => {
+    if (!profileOpen || !needsEffects || effectsList.length > 0) return undefined;
+    let alive = true;
+    import('../data/effects.json')
+      .then((mod) => {
+        if (alive) setEffectsList(mod.default || []);
+      })
+      .catch(() => {});
+    return () => { alive = false; };
+  }, [profileOpen, needsEffects, effectsList.length]);
+
   // Bulunabilen aktif efekti getir
-  const userEffect = (user?.active_mix?.avatar || user?.active_decoration) && (user?.active_mix?.avatar !== 'none' && user?.active_decoration !== 'none')
-    ? effectsData.find(e => e.id === (user?.active_mix?.avatar || user?.active_decoration)) 
+  const userEffect = activeAvatarEffectId && activeAvatarEffectId !== 'none'
+    ? effectsList.find(e => e.id === activeAvatarEffectId) || null
     : null;
 
   // Bulunabilen aktif isim efekti (nametag)
-  const nameEffectId = user?.active_mix?.nametag || user?.active_name_effect;
   const userNameEffect = nameEffectId && nameEffectId !== 'none'
-    ? effectsData.find(e => e.id === nameEffectId)
+    ? effectsList.find(e => e.id === nameEffectId) || null
     : null;
   const nameTagHue = user?.active_mix?.nametagHue || 0;
+  const userNameFont = getNameFontStyle(
+    user?.active_mix,
+    userNameEffect ? { backgroundImage: `url(${userNameEffect.url})`, filter: `hue-rotate(${nameTagHue}deg)` } : {}
+  );
 
   // Bulunabilen aktif isimlik (nameplate video)
   const rawNameplate = user?.active_mix?.nameplate;
@@ -149,10 +182,7 @@ export default function Header({ onAuthOpen }) {
   };
 
   return (
-    <motion.header
-      initial={{ y: -80 }}
-      animate={{ y: 0 }}
-      transition={{ duration: 0.5, ease: 'easeOut' }}
+    <header
       className="fixed top-0 left-0 right-0 z-[100] flex flex-col items-center pointer-events-none"
     >
       {/* Dynamic Header Capsule Bar */}
@@ -171,9 +201,9 @@ export default function Header({ onAuthOpen }) {
           aria-label="Ana Sayfa"
         >
           <picture className="relative flex items-center">
-            <source media="(max-width: 639px)" srcSet="/mahorapeak-noel-emblem.webp?v=1" />
+            <source media="(max-width: 639px)" srcSet="/mahorapeak-noel-emblem-96.webp?v=1" />
             <img
-              src="/mahorapeak-noel-wordmark.webp?v=1"
+              src="/mahorapeak-noel-wordmark-480.webp?v=1"
               alt="MahoraPeak"
               width="480"
               height="160"
@@ -188,7 +218,7 @@ export default function Header({ onAuthOpen }) {
         </Link>
 
         {/* Center: Desktop Navigation with Icons, Generous Spacing & Glowing Active Underline */}
-        <nav className="hidden lg:flex items-center gap-7 xl:gap-11" aria-label="Ana navigasyon">
+        <nav className="hidden lg:flex items-center gap-4 xl:gap-7 2xl:gap-9" aria-label="Ana navigasyon">
           {[
             { label: 'Ana Sayfa', path: '/', icon: Compass, iconColor: 'text-red-500', isActive: location.pathname === '/' && !location.hash, onClick: () => window.scrollTo({ top: 0, behavior: 'smooth' }) },
             { label: 'Kütüphane', path: '/kutuphane', icon: BookOpen, iconColor: 'text-purple-400', isActive: location.pathname === '/kutuphane' || location.pathname === '/all-series' },
@@ -214,10 +244,8 @@ export default function Header({ onAuthOpen }) {
                   </span>
                 </div>
                 {item.isActive && (
-                  <motion.div
-                    layoutId="header-active-line"
-                    className="absolute -bottom-1.5 w-7 h-[2.5px] bg-[#e50914] rounded-full shadow-[0_0_10px_#e50914]"
-                    transition={{ type: 'spring', stiffness: 380, damping: 28 }}
+                  <div
+                    className="absolute -bottom-1.5 w-7 h-[2.5px] bg-[#e50914] rounded-full shadow-[0_0_10px_#e50914] transition-all duration-300"
                   />
                 )}
               </Link>
@@ -238,8 +266,10 @@ export default function Header({ onAuthOpen }) {
               <Search size={17} />
             </button>
 
-            {createPortal(
-              <AnimatePresence>{searchOpen && <DiscoverySearch inputRef={searchInputRef} onClose={closeSearch} onSelect={handleSelect} />}</AnimatePresence>,
+            {searchOpen && createPortal(
+              <Suspense fallback={null}>
+                <DiscoverySearch inputRef={searchInputRef} onClose={closeSearch} onSelect={handleSelect} />
+              </Suspense>,
               document.body
             )}
           </div>
@@ -269,21 +299,18 @@ export default function Header({ onAuthOpen }) {
                 </span>
               )}
             </button>
-            <AnimatePresence>
-              {notifOpen && (
-                <motion.div
-                  initial={{ opacity: 0, y: 8, scale: 0.95 }}
-                  animate={{ opacity: 1, y: 0, scale: 1 }}
-                  exit={{ opacity: 0, y: 8, scale: 0.95 }}
-                  className="absolute right-0 top-full mt-3 z-50 shadow-2xl"
-                >
+            {notifOpen && (
+              <div
+                className="absolute right-0 top-full mt-3 z-50 shadow-2xl transition-all duration-150"
+              >
+                <Suspense fallback={null}>
                   <NotificationCenter
                     onClose={() => setNotifOpen(false)}
                     onAuthOpen={onAuthOpen}
                   />
-                </motion.div>
-              )}
-            </AnimatePresence>
+                </Suspense>
+              </div>
+            )}
           </div>
 
           {/* User Profile or Auth Buttons */}
@@ -309,24 +336,26 @@ export default function Header({ onAuthOpen }) {
                   className="flex items-center gap-1.5 p-1 pr-2 sm:pr-2.5 rounded-full hover:bg-white/10 border border-white/10 hover:border-purple-500/40 bg-white/5 transition-all active:scale-95 flex-shrink-0"
                   aria-label="Profil menüsünü aç"
                 >
-                  <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-full bg-gradient-to-br from-red-600 via-purple-600 to-indigo-600 flex items-center justify-center text-white text-xs sm:text-sm font-bold relative flex-shrink-0 shadow-md">
-                    <AnimeAvatar 
-                      src={user.avatar_url ? getOptimizedImage(user.avatar_url, 100) : null} 
-                      effect={userEffect}
-                      size="w-8 h-8 sm:w-9 sm:h-9"
-                      forcePlay={true}
-                    />
-                    {!user.avatar_url && !userEffect && <span className="absolute z-10">{avatarLetter}</span>}
+                  <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-full bg-gradient-to-br from-red-600 via-purple-600 to-indigo-600 flex items-center justify-center text-white text-xs sm:text-sm font-bold relative flex-shrink-0 shadow-md overflow-hidden">
+                    {user.avatar_url ? (
+                      <img
+                        src={getOptimizedImage(user.avatar_url, 80)}
+                        alt={user.username || 'Profil'}
+                        width="36"
+                        height="36"
+                        decoding="async"
+                        onError={handleImageError}
+                        className="w-full h-full object-cover rounded-full"
+                      />
+                    ) : (
+                      <span>{avatarLetter}</span>
+                    )}
                   </div>
                   <ChevronDown size={14} className={`text-slate-400 group-hover:text-white transition-transform duration-200 ${profileOpen ? 'rotate-180 text-purple-400' : ''}`} />
                 </button>
 
-                <AnimatePresence>
-                  {profileOpen && (
-                    <motion.div
-                      initial={{ opacity: 0, y: 8, scale: 0.95 }}
-                      animate={{ opacity: 1, y: 0, scale: 1 }}
-                      exit={{ opacity: 0, y: 8, scale: 0.95 }}
+                {profileOpen && (
+                    <div
                       className="absolute right-0 top-full mt-3 w-64 sm:w-72 bg-[#0e0a1f] border border-purple-500/25 rounded-3xl overflow-hidden z-50 shadow-[0_20px_60px_rgba(0,0,0,0.95)]"
                     >
                       {/* User info header */}
@@ -344,12 +373,14 @@ export default function Header({ onAuthOpen }) {
                         <div className="relative z-10 flex items-center justify-between gap-3">
                           <div className="flex items-center gap-3 min-w-0">
                             <div className="w-11 h-11 rounded-full bg-gradient-to-br from-red-600 via-purple-600 to-indigo-600 flex items-center justify-center text-white font-bold flex-shrink-0 shadow-lg relative">
-                              <AnimeAvatar 
-                                src={user.avatar_url ? getOptimizedImage(user.avatar_url, 100) : null} 
-                                effect={userEffect}
-                                size="w-11 h-11"
-                                forcePlay={true}
-                              />
+                              <Suspense fallback={<span>{avatarLetter}</span>}>
+                                <AnimeAvatar 
+                                  src={user.avatar_url ? getOptimizedImage(user.avatar_url, 100) : null} 
+                                  effect={userEffect}
+                                  size="w-11 h-11"
+                                  forcePlay={true}
+                                />
+                              </Suspense>
                               {!user.avatar_url && !userEffect && <span className="absolute z-10">{avatarLetter}</span>}
                             </div>
                             <div className="min-w-0">
@@ -362,8 +393,8 @@ export default function Header({ onAuthOpen }) {
                                     : user.baseRank === 'Mahora Hükümdarı' 
                                     ? 'rank-glow-purple' 
                                     : 'text-white'
-                                }`}
-                                style={userNameEffect ? { backgroundImage: `url(${userNameEffect.url})`, filter: `hue-rotate(${nameTagHue}deg)` } : {}}
+                                } ${userNameFont.className}`}
+                                style={userNameFont.style}
                               >
                                 {user.username}
                               </p>
@@ -386,10 +417,9 @@ export default function Header({ onAuthOpen }) {
                         {/* XP Progress Bar */}
                         <div className="relative z-10 mt-3">
                           <div className="h-1.5 w-full bg-white/10 rounded-full overflow-hidden">
-                             <motion.div 
-                               initial={{ width: 0 }}
-                               animate={{ width: `${Math.min(Math.max(((user.xp || 0) % 1000) / 10, 8), 100)}%` }}
-                               className="h-full bg-gradient-to-r from-red-500 via-purple-500 to-indigo-500 rounded-full shadow-[0_0_10px_rgba(168,85,247,0.7)]"
+                             <div
+                               style={{ width: `${Math.min(Math.max(((user.xp || 0) % 1000) / 10, 8), 100)}%` }}
+                               className="h-full bg-gradient-to-r from-red-500 via-purple-500 to-indigo-500 rounded-full shadow-[0_0_10px_rgba(168,85,247,0.7)] transition-all duration-500"
                              />
                           </div>
                         </div>
@@ -461,23 +491,22 @@ export default function Header({ onAuthOpen }) {
                           Çıkış Yap
                         </button>
                       </div>
-                    </motion.div>
+                    </div>
                   )}
-                </AnimatePresence>
               </div>
             </>
           ) : (
-            <div className="hidden sm:flex items-center gap-2 sm:gap-3">
+            <div className="hidden sm:flex items-center gap-2 flex-shrink-0">
               <button
                 onClick={() => onAuthOpen('login')}
-                className="hidden md:inline-flex text-sm font-bold text-slate-200 hover:text-white px-3 py-2 transition-colors"
+                className="hidden md:inline-flex items-center whitespace-nowrap flex-shrink-0 text-sm font-bold text-slate-200 hover:text-white px-2.5 py-2 transition-colors"
                 aria-label="Giriş yap"
               >
                 Giriş Yap
               </button>
               <button
                 onClick={() => onAuthOpen('register')}
-                className="px-5 sm:px-6 py-2.5 rounded-full text-sm font-bold bg-[#e50914] hover:bg-[#ff1a26] text-white shadow-[0_0_20px_rgba(229,9,20,0.5)] hover:shadow-[0_0_25px_rgba(229,9,20,0.7)] transition-all active:scale-95 flex items-center gap-1.5"
+                className="px-4 xl:px-5 py-2 rounded-full text-sm font-bold whitespace-nowrap flex-shrink-0 bg-[#e50914] hover:bg-[#ff1a26] text-white shadow-[0_0_20px_rgba(229,9,20,0.5)] hover:shadow-[0_0_25px_rgba(229,9,20,0.7)] transition-all active:scale-95 flex items-center gap-1.5"
                 aria-label="Üye ol"
               >
                 <span>Üye Ol</span>
@@ -485,7 +514,7 @@ export default function Header({ onAuthOpen }) {
               <Link
                 to="/elite-upgrade"
                 onClick={handlePremiumClick}
-                className="px-4 py-2 rounded-full text-sm font-bold border border-amber-500/50 bg-black/40 hover:bg-amber-500/15 text-amber-300 shadow-[0_0_15px_rgba(245,158,11,0.2)] hover:shadow-[0_0_20px_rgba(245,158,11,0.35)] transition-all active:scale-95 flex items-center gap-1.5"
+                className="px-3.5 py-2 rounded-full text-sm font-bold whitespace-nowrap flex-shrink-0 border border-amber-500/50 bg-black/40 hover:bg-amber-500/15 text-amber-300 shadow-[0_0_15px_rgba(245,158,11,0.2)] hover:shadow-[0_0_20px_rgba(245,158,11,0.35)] transition-all active:scale-95 flex items-center gap-1.5"
               >
                 <Star size={14} className="text-amber-400 fill-amber-400" />
                 <span>Premium</span>
@@ -506,13 +535,8 @@ export default function Header({ onAuthOpen }) {
       </div>
 
       {/* Floating Mobile Menu Dropdown */}
-      <AnimatePresence>
-        {mobileOpen && (
-          <motion.div
-            initial={{ opacity: 0, y: -10, scale: 0.98 }}
-            animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={{ opacity: 0, y: -10, scale: 0.98 }}
-            transition={{ duration: 0.2 }}
+      {mobileOpen && (
+          <div
             className="pointer-events-auto lg:hidden w-[95%] max-w-md mt-2 rounded-3xl bg-[#080614]/95 backdrop-blur-2xl border border-white/15 shadow-[0_20px_60px_rgba(0,0,0,0.9)] p-4 space-y-2 max-h-[80dvh] overflow-y-auto overscroll-contain touch-pan-y"
           >
             {/* Mobile search */}
@@ -587,9 +611,8 @@ export default function Header({ onAuthOpen }) {
                 </button>
               </div>
             )}
-          </motion.div>
+          </div>
         )}
-      </AnimatePresence>
-    </motion.header>
+    </header>
   );
 }

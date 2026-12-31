@@ -11,6 +11,7 @@ import { Send, MessageSquare, Heart, Trash2, Clock, AlertTriangle, ChevronDown, 
 import AnimeAvatar from './AnimeAvatar';
 import UserBadges from './UserBadges';
 import effectsData from '../data/effects.json';
+import { getNameFontStyle, getCommentTextFontStyle } from '../data/nameFonts.js';
 
 // ─── @Mention renderer ──────────────────────────────
 function RenderText({ text, navigate }) {
@@ -429,6 +430,13 @@ export default function CommentSystem({ seriesId, chapterNum }) {
     } : {};
 
     const combinedStyle = isReply ? {} : { ...aetheStyle, ...customColorStyle };
+    const nameFont = getNameFontStyle(
+      mix,
+      mix.nametag && mix.nametag !== 'none'
+        ? { backgroundImage: `url(${effectsData.find(e => e.id === mix.nametag)?.url})`, filter: `hue-rotate(${mix.hue || 0}deg)` }
+        : {}
+    );
+    const commentBodyFont = getCommentTextFontStyle(mix);
 
     return (
       <div key={comment.id} style={combinedStyle} className={`relative transition-all duration-300 mt-2 ${isReply ? 'rounded-2xl' : 'rounded-[2.5rem] shadow-2xl'} w-full group ${isReply ? 'bg-white/[0.02] border border-white/5' : (!mix.commentColor || mix.commentColor === 'none' ? s.card : '')}`}>
@@ -452,8 +460,8 @@ export default function CommentSystem({ seriesId, chapterNum }) {
                 <div className="flex items-center gap-2 flex-wrap">
                   <span 
                     onClick={() => navigate(`/profil/${prof?.username || comment.username}`)} 
-                    className={`font-black ${isReply ? 'text-sm' : 'text-lg md:text-xl'} italic tracking-tight uppercase truncate cursor-pointer hover:underline ${s.name} ${mix.nametag && mix.nametag !== 'none' ? 'name-effect-text' : ''}`}
-                    style={mix.nametag && mix.nametag !== 'none' ? { backgroundImage: `url(${effectsData.find(e => e.id === mix.nametag)?.url})`, filter: `hue-rotate(${mix.hue || 0}deg)` } : {}}
+                    className={`font-black ${isReply ? 'text-sm' : 'text-lg md:text-xl'} italic tracking-tight uppercase truncate cursor-pointer hover:underline ${s.name} ${mix.nametag && mix.nametag !== 'none' ? 'name-effect-text' : ''} ${nameFont.className}`}
+                    style={nameFont.style}
                   >
                     {prof?.username || comment.username || 'Gezgin'}
                   </span>
@@ -485,7 +493,10 @@ export default function CommentSystem({ seriesId, chapterNum }) {
 
             {/* Text */}
             <div className="relative mt-3">
-              <p className={`text-slate-200 ${isReply ? 'text-sm' : 'text-[15px] md:text-base'} leading-relaxed font-medium whitespace-pre-wrap ${comment.is_spoiler && !revealedSpoilers.has(comment.id) ? 'blur-2xl opacity-5 select-none' : ''}`}>
+              <p
+                className={`text-slate-200 ${isReply ? 'text-sm' : 'text-[15px] md:text-base'} leading-relaxed font-medium whitespace-pre-wrap ${commentBodyFont.className} ${comment.is_spoiler && !revealedSpoilers.has(comment.id) ? 'blur-2xl opacity-5 select-none' : ''}`}
+                style={commentBodyFont.style}
+              >
                 <RenderText text={comment.text} navigate={navigate} />
               </p>
               {comment.is_spoiler && !revealedSpoilers.has(comment.id) && (

@@ -1,6 +1,6 @@
 import { createContext, useContext, useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { supabase } from '../lib/supabaseClient';
-import { trackActivity } from '../lib/achievementService';
+import { syncAllAchievements, trackActivity } from '../lib/achievementService';
 import { getLevelInfo } from '../lib/gamification';
 import { isLocalPreview, readLocalPreviewActiveMix, saveLocalPreviewActiveMix } from '../lib/localPreview.js';
 import { useApp } from './AppContext.jsx';
@@ -116,6 +116,17 @@ export function AuthProvider({ children }) {
 
       if (requestId !== profileRequestRef.current) return null;
       setUser(merged);
+
+      // Hak edilen seviye/rütbe/üyelik başarımlarını arka planda sessizce eşitle (LCP'yi etkilemez)
+      const runBgAchSync = () => {
+        if (requestId !== profileRequestRef.current) return;
+        void syncAllAchievements(authUser.id, data || merged).catch(() => {});
+      };
+      if (typeof window !== 'undefined' && typeof window.requestIdleCallback === 'function') {
+        window.requestIdleCallback(runBgAchSync, { timeout: 2500 });
+      } else {
+        setTimeout(runBgAchSync, 1400);
+      }
       
       // Fetch reading history silently
       supabase.from('reading_history').select('*').eq('user_id', authUser.id).order('updated_at', { ascending: false }).then(({ data: histData, error: histError }) => {
@@ -281,43 +292,54 @@ export function AuthProvider({ children }) {
     }
   }, [user?.id]);
 
-  // İlk yükleme + realtime abonelik (yalnızca kullanıcı değişince yeniden kurulur)
+  // İlk yükleme + realtime abonelik: ilk boyama/LCP sonrası boşta başlatılır
   useEffect(() => {
-    if (!user?.id) return;
-    fetchNotifications();
+    if (!user?.id) return undefined;
+    let cancelled = false;
+    let channel = null;
+    let refresh = null;
 
-    const channel = supabase
-      .channel(`notif-center-${user.id}`)
-      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'announcements' }, (p) => {
-        setRawAnnouncements(prev => [p.new, ...prev.filter(a => a.id !== p.new.id)].slice(0, 60));
-      })
-      .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'announcements' }, (p) => {
-        setRawAnnouncements(prev => prev.map(a => (a.id === p.new.id ? { ...a, ...p.new } : a)));
-      })
-      .on('postgres_changes', { event: 'DELETE', schema: 'public', table: 'announcements' }, (p) => {
-        setRawAnnouncements(prev => prev.filter(a => a.id !== p.old?.id));
-      })
-      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'notifications', filter: `user_id=eq.${user.id}` }, (p) => {
-        setRawPersonal(prev => [p.new, ...prev.filter(n => n.id !== p.new.id)].slice(0, 80));
-      })
-      .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'notifications', filter: `user_id=eq.${user.id}` }, (p) => {
-        setRawPersonal(prev => prev.map(n => (n.id === p.new.id ? { ...n, ...p.new } : n)));
-      })
-      .on('postgres_changes', { event: 'DELETE', schema: 'public', table: 'notifications', filter: `user_id=eq.${user.id}` }, (p) => {
-        setRawPersonal(prev => prev.filter(n => n.id !== p.old?.id));
-      })
-      .subscribe();
+    const start = () => {
+      if (cancelled) return;
+      fetchNotifications();
+
+      channel = supabase
+        .channel(`notif-center-${user.id}`)
+        .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'announcements' }, (p) => {
+          setRawAnnouncements(prev => [p.new, ...prev.filter(a => a.id !== p.new.id)].slice(0, 60));
+        })
+        .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'announcements' }, (p) => {
+          setRawAnnouncements(prev => prev.map(a => (a.id === p.new.id ? { ...a, ...p.new } : a)));
+        })
+        .on('postgres_changes', { event: 'DELETE', schema: 'public', table: 'announcements' }, (p) => {
+          setRawAnnouncements(prev => prev.filter(a => a.id !== p.old?.id));
+        })
+        .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'notifications', filter: `user_id=eq.${user.id}` }, (p) => {
+          setRawPersonal(prev => [p.new, ...prev.filter(n => n.id !== p.new.id)].slice(0, 80));
+        })
+        .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'notifications', filter: `user_id=eq.${user.id}` }, (p) => {
+          setRawPersonal(prev => prev.map(n => (n.id === p.new.id ? { ...n, ...p.new } : n)));
+        })
+        .on('postgres_changes', { event: 'DELETE', schema: 'public', table: 'notifications', filter: `user_id=eq.${user.id}` }, (p) => {
+          setRawPersonal(prev => prev.filter(n => n.id !== p.old?.id));
+        })
+        .subscribe();
+
+      refresh = setInterval(fetchNotifications, 90_000);
+    };
+
+    const bootTimer = setTimeout(start, 2000);
 
     // Sekmeye geri dönünce tazele (realtime kopmuş olabilir)
     const onVisible = () => { if (document.visibilityState === 'visible') fetchNotifications(); };
     document.addEventListener('visibilitychange', onVisible);
-    // Realtime bağlantısı kesilirse açık sekmeler de bildirimleri alabilsin.
-    const refresh = setInterval(fetchNotifications, 90_000);
 
     return () => {
-      supabase.removeChannel(channel);
+      cancelled = true;
+      clearTimeout(bootTimer);
+      if (channel) supabase.removeChannel(channel);
       document.removeEventListener('visibilitychange', onVisible);
-      clearInterval(refresh);
+      if (refresh) clearInterval(refresh);
     };
   }, [user?.id, fetchNotifications]);
 

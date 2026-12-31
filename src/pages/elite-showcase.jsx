@@ -1,86 +1,236 @@
 import { useState } from 'react';
-import { motion, AnimatePresence, useReducedMotion } from 'framer-motion';
-import { ArrowRight, Crown, Sparkles, Gem, Layers, Image, Type, Frame, Orbit } from 'lucide-react';
+import {
+  ArrowRight, Crown, Sparkles, Gem, Layers, Image, Type, Frame, Flame, ShieldCheck
+} from 'lucide-react';
 import AnimeAvatar from '../components/AnimeAvatar';
 import effects from '../data/effects.json';
 import nameplates from '../data/nameplates.json';
+import { NAME_FONTS, getNameFontStyle } from '../data/nameFonts.js';
 import './elite-showcase.css';
 
-const categories = [
-  { id: 'decorations', title: 'Avatar dekorları', icon: Frame },
-  { id: 'plates', title: 'İsim plakaları', icon: Layers },
-  { id: 'name_effects', title: 'İsim efektleri', icon: Type },
-  { id: 'profile_effects', title: 'Görsel efektler', icon: Image },
+const ATELIER_CATEGORIES = [
+  { id: 'decorations', title: 'Avatar Dekorları', icon: Frame },
+  { id: 'plates', title: 'İsim Plakaları', icon: Layers },
+  { id: 'name_effects', title: 'İsim Efektleri', icon: Sparkles },
+  { id: 'name_fonts', title: 'Özel Yazı Tipleri', icon: Type },
+  { id: 'profile_effects', title: 'Görsel Efektler', icon: Image },
 ];
 
 export function EliteHero({ plans }) {
-  const [index, setIndex] = useState(2);
-  const reduced = useReducedMotion();
-  const plan = plans[index];
-  return <section className="mp-elite-hero" style={{ '--elite-accent': plan.colorHex }}>
-    <div className="mp-elite-hero-grid" aria-hidden="true" />
-    <div className="mp-elite-hero-copy">
-      <div className="mp-elite-eyebrow"><Crown size={15} /> MAHORA / ELITE</div>
-      <h1>Elite koleksiyonu<span>Sana özel ayrıcalıklar.</span></h1>
-      <p>Okuma deneyimini yükselt. Paketleri keşfet, hareketli dekorları incele ve tarzına uygun koleksiyonu seç.</p>
-      <div className="mp-elite-hero-actions">
-        <button className="mp-elite-primary" onClick={() => document.getElementById('plans-section')?.scrollIntoView({ behavior: 'smooth' })}>Paketleri incele <ArrowRight size={17} /></button>
-        <button className="mp-elite-secondary" onClick={() => document.getElementById('kozmetik-vitrin')?.scrollIntoView({ behavior: 'smooth' })}><Sparkles size={17} /> Kozmetikleri keşfet</button>
+  const [index, setIndex] = useState(2); // Varsayılan: HÜKÜMDAR
+  const plan = plans[index] || plans[0];
+  const emblemSrc =
+    plan.id === 'aethe'
+      ? '/plans/aethe-emblem.webp'
+      : `/plans/${plan.id}.webp`;
+
+  return (
+    <section
+      className="mpe-hero"
+      aria-label="MahoraPeak Elite koleksiyonu"
+      style={{ '--tier-accent': plan.colorHex, '--tier-glow': plan.bgGlow }}
+    >
+      <div className="mpe-shell">
+        <div className="mpe-hero-grid">
+          <div>
+            <div className="mpe-crest-pill">
+              <Crown size={14} />
+              <span>MahoraPeak Sovereign • Elite Koleksiyonu</span>
+            </div>
+
+            <h1 className="mpe-hero-title">
+              Ayrıcalığın <span className="mpe-gold-text">Zirvesi.</span>
+            </h1>
+
+            <p className="mpe-hero-desc">
+              Okuma deneyimini reklamsız, ultra akıcı ve tamamen sana özel hâle getir. +387 hareketli efekt, 12 özel Türkçe yazı tipi ve ömür boyu statülerle profilini efsaneleştir.
+            </p>
+
+            <div className="mpe-hero-chips">
+              <span className="mpe-chip"><Sparkles size={14} /> +387 Kozmetik &amp; Efekt</span>
+              <span className="mpe-chip"><Type size={14} /> 12 Özel Yazı Tipi</span>
+              <span className="mpe-chip"><ShieldCheck size={14} /> Ömür Boyu Paketler</span>
+            </div>
+
+            <div className="mpe-hero-actions">
+              <button
+                type="button"
+                className="mpe-btn-gold"
+                onClick={() => document.getElementById('plans-section')?.scrollIntoView({ behavior: 'smooth' })}
+              >
+                <span>Paketleri İncele</span>
+                <ArrowRight size={16} />
+              </button>
+              <button
+                type="button"
+                className="mpe-btn-outline"
+                onClick={() => document.getElementById('kozmetik-vitrin')?.scrollIntoView({ behavior: 'smooth' })}
+              >
+                <Gem size={16} />
+                <span>Kozmetik Vitrini</span>
+              </button>
+            </div>
+          </div>
+
+          {/* Interactive Royal Medallion Pedestal */}
+          <div className="mpe-pedestal">
+            <div className="mpe-pedestal-stage">
+              <div className="mpe-orbit-ring" aria-hidden="true" />
+              <div className="mpe-orbit-ring mpe-orbit-ring--inner" aria-hidden="true" />
+              <img
+                key={plan.id}
+                src={emblemSrc}
+                alt={`${plan.name} amblemi`}
+                width="168"
+                height="168"
+                fetchPriority="high"
+                className="mpe-emblem-img"
+                decoding="async"
+              />
+            </div>
+
+            <h2 className="mpe-pedestal-tier">{plan.name}</h2>
+            <div className="mpe-pedestal-meta">
+              <span><strong>{plan.basePrice.toLocaleString('tr-TR')} TL</strong> · {plan.duration}</span>
+              <span>•</span>
+              <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+                <Flame size={13} style={{ color: plan.colorHex }} /> {plan.aura} Aura/Ay
+              </span>
+            </div>
+
+            <div className="mpe-tier-switcher" role="group" aria-label="Paket amblemi seç">
+              {plans.map((p, i) => (
+                <button
+                  key={p.id}
+                  type="button"
+                  className="mpe-tier-pill"
+                  aria-pressed={index === i}
+                  onClick={() => setIndex(i)}
+                  style={{ '--pill-bg': p.bgGlow, '--pill-border': p.colorHex }}
+                >
+                  {p.shortName || p.name}
+                </button>
+              ))}
+            </div>
+          </div>
+        </div>
       </div>
-    </div>
-    <div className="mp-elite-hero-art">
-      <div className="mp-elite-sparks" aria-hidden="true">{Array.from({ length: 12 }, (_, i) => <i key={i} style={{ '--i': i }} />)}</div>
-      <div className="mp-elite-orbit orbit-one" aria-hidden="true" />
-      <div className="mp-elite-orbit orbit-two" aria-hidden="true" />
-      <div className="mp-elite-orbit orbit-three" aria-hidden="true" />
-      <AnimatePresence mode="wait">
-        <motion.img key={plan.id} className={plan.id === 'aethe' ? 'mp-aethe-emblem' : ''} src={plan.id === 'aethe' ? '/plans/aethe-emblem.png' : plan.id === 'ruler' ? '/plans/ruler.png' : '/plans/' + plan.id + '.png'} alt={plan.name + ' amblemi'}
-          initial={reduced ? false : { opacity: 0, scale: .88, y: 8 }} animate={{ opacity: 1, scale: 1, y: 0 }} exit={{ opacity: 0, scale: .94 }}
-          transition={{ duration: .25 }} />
-      </AnimatePresence>
-      <div className="mp-elite-art-caption"><span>KOLEKSİYON</span><strong>{plan.name}</strong></div>
-      <div className="mp-elite-plan-switch" aria-label="Amblem seçimi">{plans.map((p, i) =>
-        <button key={p.id} type="button" aria-label={p.name + ' amblemini göster'} aria-pressed={index === i} onClick={() => setIndex(i)} style={{ '--dot-color': p.colorHex }} />
-      )}</div>
-    </div>
-  </section>;
+    </section>
+  );
 }
 
 export function CosmeticShowcase() {
   const [category, setCategory] = useState('decorations');
   const [selected, setSelected] = useState(0);
-  const reduced = useReducedMotion();
-  const items = category === 'plates'
-    ? nameplates.slice(0, 6).map((file, i) => ({ id: file, label: 'İsim Plakası ' + (i + 1), url: '/nameplates/' + file }))
-    : effects.filter(e => e.category === category && e.url).slice(0, 6);
+
+  const items =
+    category === 'plates'
+      ? nameplates.slice(0, 6).map((file, i) => ({ id: file, label: `İsim Plakası ${i + 1}`, url: `/nameplates/${file}` }))
+      : category === 'name_fonts'
+        ? [...NAME_FONTS].reverse().slice(0, 6).map((f) => ({ id: f.id, label: f.label, fontKey: f.id, desc: f.previewNote }))
+        : effects.filter((e) => e.category === category && e.url).slice(0, 6);
+
   const item = items[selected] || items[0];
   const avatar = '/elite-preview-avatar.webp';
-  return <section id="kozmetik-vitrin" className="mp-cosmetic-showcase">
-    <div className="mp-elite-section-heading">
-      <div className="mp-elite-eyebrow"><Gem size={15} /> KOLEKSİYON VİTRİNİ</div>
-      <h2>Kozmetikleri keşfet</h2>
-      <p>Örnekleri seçerek hareketli görünümleri önizle. Erişim pakete ve ürün koşullarına bağlıdır.</p>
-    </div>
-    <div className="mp-cosmetic-tabs" aria-label="Kozmetik kategorileri">{categories.map(({ id, title, icon: Icon }) =>
-      <button type="button" key={id} aria-pressed={category === id} onClick={() => { setCategory(id); setSelected(0); }}><Icon size={16} />{title}</button>
-    )}</div>
-    {item && <div className="mp-cosmetic-stage">
-      <div className={'mp-cosmetic-preview preview-' + category}>
-        {category === 'decorations' ? <div className="mp-preview-avatar"><img src={avatar} alt="" /><AnimeAvatar effect={item} size="w-32 h-32 sm:w-40 sm:h-40" className="mp-cosmetic-avatar-overlay" forcePlay={!reduced} eager /></div> :
-          category === 'plates' ? <div className="mp-plate-preview">
-            <video key={item.url} src={item.url} autoPlay={!reduced} controls={reduced} muted loop playsInline preload="metadata" />
-            <strong>Mahora Okuru</strong>
-          </div> : category === 'name_effects' ? <strong className="mp-name-preview" style={{ backgroundImage: 'url("' + item.url + '")' }}>Mahora Okuru</strong> :
-            <img key={item.url} className="mp-effect-preview" src={item.url} alt={item.label} />}
+
+  return (
+    <section className="mpe-section" aria-label="Canlı kozmetik vitrini">
+      <div className="mpe-shell">
+        <div className="mpe-sec-head">
+          <span className="mpe-sec-kicker"><Gem size={14} /> Canlı Koleksiyon Atölyesi</span>
+          <h2 className="mpe-sec-title">Kozmetikleri Canlı Önizle</h2>
+          <p className="mpe-sec-sub">
+            Avatar dekorları, animasyonlu isim plakaları, isim efektleri ve 12 özel Türkçe yazı tipini satın almadan önce anında dene.
+          </p>
+        </div>
+
+        <div className="mpe-atelier-tabs" role="tablist" aria-label="Kozmetik kategorileri">
+          {ATELIER_CATEGORIES.map(({ id, title, icon: Icon }) => (
+            <button
+              type="button"
+              key={id}
+              role="tab"
+              className="mpe-atelier-tab"
+              aria-selected={category === id}
+              onClick={() => {
+                setCategory(id);
+                setSelected(0);
+              }}
+            >
+              <Icon size={15} />
+              <span>{title}</span>
+            </button>
+          ))}
+        </div>
+
+        {item && (
+          <div className="mpe-atelier-stage">
+            <div className="mpe-preview-box">
+              {category === 'decorations' ? (
+                <div className="mpe-preview-avatar">
+                  <img src={avatar} alt="Önizleme avatarı" decoding="async" />
+                  <AnimeAvatar effect={item} size="w-36 h-36" className="mpe-avatar-overlay" forcePlay eager />
+                </div>
+              ) : category === 'plates' ? (
+                <div className="mpe-plate-box">
+                  <video key={item.url} src={item.url} autoPlay muted loop playsInline preload="metadata" />
+                  <img className="mpe-plate-av" src={avatar} alt="" width="34" height="34" decoding="async" />
+                  <strong>Mahora Okuru</strong>
+                </div>
+              ) : category === 'name_effects' ? (
+                <strong
+                  className="mpe-name-effect-sample"
+                  style={{ backgroundImage: `url("${item.url}")` }}
+                >
+                  Mahora Okuru
+                </strong>
+              ) : category === 'name_fonts' ? (
+                <div className="mpe-font-sample-wrap">
+                  <strong
+                    className={`mpe-font-sample-name ${getNameFontStyle({ name_font: item.fontKey }).className || ''}`}
+                    style={getNameFontStyle({ name_font: item.fontKey }).style}
+                  >
+                    Mahora Okuru • Şampiyon
+                  </strong>
+                  <span className="mpe-font-sample-sub">
+                    Yorumlarda, canlı sohbette ve profil başlığında aktif olur
+                  </span>
+                </div>
+              ) : (
+                <div className="mpe-effect-frame">
+                  <img key={item.url} className="mpe-effect-img" src={item.url} alt={item.label} decoding="async" />
+                  <div className="mpe-effect-mock" aria-hidden="true">
+                    <img src={avatar} alt="" width="38" height="38" />
+                    <span>Mahora Okuru</span>
+                  </div>
+                </div>
+              )}
+            </div>
+
+            <div className="mpe-atelier-picker">
+              <div>
+                <span className="mpe-sec-kicker" style={{ marginBottom: 4 }}>Seçili Önizleme</span>
+                <h3>{item.label}</h3>
+                <p>{item.desc || 'Aşağıdaki örneklerden birine tıklayarak canlı önizlemeyi değiştir.'}</p>
+              </div>
+
+              <div className="mpe-option-grid">
+                {items.map((entry, i) => (
+                  <button
+                    key={entry.id}
+                    type="button"
+                    className="mpe-option-btn"
+                    aria-pressed={i === selected}
+                    onClick={() => setSelected(i)}
+                  >
+                    {entry.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+          </div>
+        )}
       </div>
-      <div className="mp-cosmetic-options">
-        <div className="mp-cosmetic-selected"><Orbit size={18} /><span>ÖNİZLEME</span></div>
-        <h3>{item.label}</h3>
-        <p>Bir örnek seçerek vitrini değiştir.</p>
-        <div className="mp-cosmetic-list">{items.map((entry, i) =>
-          <button type="button" key={entry.id} aria-pressed={i === selected} onClick={() => setSelected(i)}>{entry.label}</button>
-        )}</div>
-      </div>
-    </div>}
-  </section>;
+    </section>
+  );
 }

@@ -179,11 +179,25 @@ export default defineConfig({
         },
         chunkFileNames: 'assets/js/[name]-[hash].js',
         entryFileNames: 'assets/js/[name]-[hash].js',
-        manualChunks: {
-          'mp-runtime': ['react', 'react-dom', 'react-router-dom'],
-          'mp-motion': ['framer-motion'],
-          'mp-data': ['@supabase/supabase-js'],
-          'mp-icons': ['lucide-react'],
+        manualChunks(id) {
+          if (id.includes('node_modules/framer-motion') || id.includes('node_modules/motion-dom') || id.includes('node_modules/motion-utils')) {
+            return 'mp-motion';
+          }
+          if (id.includes('node_modules/@supabase')) {
+            return 'mp-data';
+          }
+          if (id.includes('node_modules/lucide-react')) {
+            return 'mp-icons';
+          }
+          if (
+            id.includes('node_modules/react/') ||
+            id.includes('node_modules/react-dom/') ||
+            id.includes('node_modules/react-router') ||
+            id.includes('node_modules/scheduler/')
+          ) {
+            return 'mp-runtime';
+          }
+          return undefined;
         },
       },
     },

@@ -1,0 +1,14 @@
+{
+  "pasli bicak": {
+    "provider": "webtoon",
+    "url": "https://www.webtoons.com/id/action/rust/list?title_no=8293",
+    "englishTitle": "RUST"
+  },
+  "gunduz gezen": {
+    "provider": "webtoon",
+    "url": "https://www.webtoons.com/th/fantasy/daywalker/list?title_no=7298",
+    "englishTitle": "Daywalker",
+    "coverUrl": "https://image-comic.pstatic.net/webtoon/828880/thumbnail/thumbnail_IMAG21_ab6b0add-d6ee-427c-b779-73cd4e4efe14.jpg",
+    "coverReferer": "https://comic.naver.com/"
+  }
+}

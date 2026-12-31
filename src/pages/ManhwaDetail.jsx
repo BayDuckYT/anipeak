@@ -1,41 +1,64 @@
-import '../styles/reading-experience.css';
 import '../styles/series-detail-page.css';
-import { useState, useMemo, useEffect } from 'react';
+import { useState, useMemo, useEffect, useRef, useCallback, lazy, Suspense } from 'react';
 import { createPortal } from 'react-dom';
 import { useParams, Link, useNavigate } from 'react-router-dom';
-import { motion, AnimatePresence } from 'framer-motion';
 import {
-  Eye, EyeOff, BookOpen, ArrowLeft, Heart, Bookmark,
-  Clock, CheckCircle, Play, ChevronRight, Calendar, User,
-  Flame, Lock, Sparkles, Search, SortAsc, Star, ListPlus, Plus, X, Trash2,
-  Share2, MessageCircle, ChevronDown, ChevronUp
+  Eye, EyeOff, BookOpen, ArrowLeft, Heart,
+  CheckCircle, Play, ChevronRight, Calendar, User,
+  Lock, Sparkles, Search, ArrowUpDown, Star, Plus, X,
+  Share2, MessageCircle, ChevronDown, ChevronUp, Flame, Check
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext.jsx';
 import { useApp } from '../context/AppContext.jsx';
-import Loader from '../components/Loader.jsx';
 import { supabase } from '../lib/supabaseClient';
 import StarRating from '../components/StarRating.jsx';
-import CommentSystem from '../components/CommentSystem.jsx';
+import ViewportWindow from '../components/ViewportWindow.jsx';
 import { useSEO } from '../hooks/useSEO.js';
 import { getOptimizedImage, handleImageError } from '../utils/imageOpt.js';
 
+// CommentSystem (26 KB + framer-motion 114 KB) yalnızca yorumlara inildiğinde yüklenir (0ms başlangıç TBT)
+const CommentSystem = lazy(() => import('../components/CommentSystem.jsx'));
+
+const FEATURED_ART = {
+  'one-piece': { src: '/featured/one-piece.webp', mobileSrc: '/welcome/one-piece-960.webp' },
+  'jujutsu-kaisen': { src: '/featured/jujutsu-kaisen.webp', mobileSrc: '/welcome/jujutsu-kaisen-960.webp' },
+  'solo-leveling': { src: '/featured/solo-leveling.webp', mobileSrc: '/welcome/solo-leveling-banner.webp' },
+  'coffee-thief': { src: '/featured/coffee-thief.webp', mobileSrc: '/welcome/coffee-thief-banner.webp' },
+};
+
+const CHAPTER_CHUNK_SIZE = 12;
+
 function formatNum(n) {
-  if (n >= 1000000) return (n / 1000000).toFixed(1) + 'M';
-  if (n >= 1000) return (n / 1000).toFixed(0) + 'K';
-  return n?.toString() || '0';
+  const num = Number(n) || 0;
+  if (num >= 1000000) return `${(num / 1000000).toFixed(1)}M`;
+  if (num >= 1000) return `${(num / 1000).toFixed(0)}K`;
+  return String(num);
+}
+
+function formatChapterDate(iso) {
+  if (!iso) return '';
+  const ts = Date.parse(iso);
+  if (!Number.isFinite(ts)) return '';
+  const diffDays = Math.floor((Date.now() - ts) / 86400000);
+  if (diffDays <= 0) return 'Bugün';
+  if (diffDays === 1) return 'Dün';
+  if (diffDays < 30) return `${diffDays} gün önce`;
+  return new Date(ts).toLocaleDateString('tr-TR', { day: '2-digit', month: 'short' });
 }
 
 export default function ManhwaDetail({ onAuthOpen }) {
-  const { slug }     = useParams();
-  const navigate     = useNavigate();
+  const { slug } = useParams();
+  const navigate = useNavigate();
   const { user, readingHistory } = useAuth();
-  const { sortedSeries, getChapters, loadSeriesChapters, loading: appLoading } = useApp();
+  const { sortedSeries, getChapters, loadSeriesChapters, chapterCounts, loading: appLoading } = useApp();
 
-  // Find series from AppContext (dynamic data)
+  const isMobile = typeof window !== 'undefined' && window.innerWidth <= 768;
+
   const manhwa = useMemo(
     () => sortedSeries.find((m) => m.slug === slug),
     [sortedSeries, slug]
   );
+
   const genres = useMemo(() => {
     if (!manhwa) return [];
     const values = Array.isArray(manhwa.genre) ? manhwa.genre : manhwa.genre ? [manhwa.genre] : [];
@@ -43,15 +66,14 @@ export default function ManhwaDetail({ onAuthOpen }) {
   }, [manhwa]);
 
   useSEO({
-    title: manhwa ? `${manhwa.title} Oku` : 'Yükleniyor...',
-    description: manhwa ? manhwa.description : 'MahoraPeak - Premium Manhwa ve Webtoon okuma platformu. En popüler manga,manhwa,manhua ve webtoonları keşfet, oku ve eğlen.',
-    image: manhwa ? manhwa.cover : '',
-    url: window.location.href
+    title: manhwa ? `${manhwa.title} Oku` : 'Seri Detayı',
+    description: manhwa?.description || 'MahoraPeak - 4K AI destekli manga, manhwa ve webtoon okuma platformu.',
+    image: manhwa?.cover || '',
+    url: typeof window !== 'undefined' ? window.location.href : '',
   });
 
-  // All chapters from AppContext
   const allChapters = useMemo(
-    () => getChapters(manhwa?.id),
+    () => getChapters(manhwa?.id) || [],
     [getChapters, manhwa?.id]
   );
 
@@ -61,78 +83,185 @@ export default function ManhwaDetail({ onAuthOpen }) {
     }
   }, [manhwa?.id, loadSeriesChapters]);
 
-  const [bookmarked, setBookmarked]   = useState(false);
-  const [liked, setLiked]             = useState(false);
-  const [search, setSearch]           = useState('');
-  const [sortDesc, setSortDesc]       = useState(false); // oldest first (1'den başla)
+  const [liked, setLiked] = useState(false);
+  const [search, setSearch] = useState('');
+  const [sortDesc, setSortDesc] = useState(true); // En yeni bölümler üstte (okuyucu dostu)
+  const [activeRange, setActiveRange] = useState('all');
+  const [showFullDesc, setShowFullDesc] = useState(false);
+  const [visibleChapters, setVisibleChapters] = useState(() => (isMobile ? 24 : 48));
+  const [toastMsg, setToastMsg] = useState('');
+
   const [showListModal, setShowListModal] = useState(false);
   const [userLists, setUserLists] = useState([]);
   const [listLoading, setListLoading] = useState(false);
   const [newListName, setNewListName] = useState('');
   const [newListIsPublic, setNewListIsPublic] = useState(true);
   const [showCreateInput, setShowCreateInput] = useState(false);
+  const [ratingsMap, setRatingsMap] = useState({});
 
-  const history         = readingHistory?.find((h) => String(h.manhwaId) === String(manhwa?.id));
-  const continueChapter = history?.lastChapter;
-  const firstChapter = useMemo(() => allChapters.reduce((first, chapter) => {
-    if (chapter.number == null || !Number.isFinite(Number(chapter.number))) return first;
-    return first == null || Number(chapter.number) < Number(first.number) ? chapter : first;
-  }, null), [allChapters]);
+  const loadMoreRef = useRef(null);
 
-  // Filter + sort
-  const [ratingsMap, setRatingsMap]  = useState({});
+  const flashToast = useCallback((msg) => {
+    setToastMsg(msg);
+    window.clearTimeout(flashToast._t);
+    flashToast._t = window.setTimeout(() => setToastMsg(''), 2600);
+  }, []);
 
-  // Filter + sort
+  // Reset per-series UI state on slug switch
+  useEffect(() => {
+    setSearch('');
+    setActiveRange('all');
+    setShowFullDesc(false);
+    setVisibleChapters(window.innerWidth <= 768 ? 24 : 48);
+  }, [slug]);
+
+  const history = readingHistory?.find((h) => String(h.manhwaId) === String(manhwa?.id));
+  const continueChapter = history?.lastChapter ?? null;
+
+  const { firstChapter, latestChapter } = useMemo(() => {
+    let first = null;
+    let latest = null;
+    for (const ch of allChapters) {
+      const n = Number(ch.number);
+      if (!Number.isFinite(n)) continue;
+      if (!first || n < Number(first.number)) first = ch;
+      if (!latest || n > Number(latest.number)) latest = ch;
+    }
+    return { firstChapter: first, latestChapter: latest };
+  }, [allChapters]);
+
+  const totalChapterCount = Math.max(
+    allChapters.length,
+    Number(chapterCounts?.[String(manhwa?.id)] || 0)
+  );
+
+  const progressPct = useMemo(() => {
+    if (continueChapter == null || totalChapterCount <= 0) return 0;
+    return Math.max(4, Math.min(100, Math.round((Number(continueChapter) / totalChapterCount) * 100)));
+  }, [continueChapter, totalChapterCount]);
+
+  // Quick range tabs for long series (> 80 chapters, e.g., One Piece)
+  const rangeBuckets = useMemo(() => {
+    if (allChapters.length <= 80) return [];
+    const maxNum = Number(latestChapter?.number || allChapters.length);
+    const step = maxNum > 400 ? 200 : 100;
+    const buckets = [{ id: 'all', label: 'Tümü' }];
+    for (let start = 1; start <= maxNum; start += step) {
+      const end = Math.min(maxNum, start + step - 1);
+      buckets.push({ id: `${start}-${end}`, label: `${start}–${end}`, min: start, max: end });
+    }
+    return buckets;
+  }, [allChapters.length, latestChapter]);
+
+  // Filtered + sorted chapters
   const filteredChapters = useMemo(() => {
-    let list = [...allChapters];
+    let list = allChapters;
+    if (activeRange !== 'all') {
+      const bucket = rangeBuckets.find((b) => b.id === activeRange);
+      if (bucket) {
+        list = list.filter((ch) => {
+          const n = Number(ch.number);
+          return n >= bucket.min && n <= bucket.max;
+        });
+      }
+    }
     if (search.trim()) {
-      const q = search.toLowerCase();
+      const q = search.trim().toLocaleLowerCase('tr-TR');
       list = list.filter(
         (ch) =>
           String(ch.number).includes(q) ||
-          (ch.title && ch.title.toLowerCase().includes(q))
+          (ch.title && String(ch.title).toLocaleLowerCase('tr-TR').includes(q))
       );
     }
-    list.sort((a, b) =>
-      sortDesc ? b.number - a.number : a.number - b.number
-    );
-    return list;
-  }, [allChapters, search, sortDesc]);
+    return [...list].sort((a, b) => (sortDesc ? Number(b.number) - Number(a.number) : Number(a.number) - Number(b.number)));
+  }, [allChapters, activeRange, rangeBuckets, search, sortDesc]);
 
-  // Fetch all chapter ratings for this series
+  // Chunked chapters for bidirectional ViewportWindow virtualization
+  const chapterChunks = useMemo(() => {
+    const slice = filteredChapters.slice(0, visibleChapters);
+    const chunks = [];
+    for (let i = 0; i < slice.length; i += CHAPTER_CHUNK_SIZE) {
+      chunks.push(slice.slice(i, i + CHAPTER_CHUNK_SIZE));
+    }
+    return chunks;
+  }, [filteredChapters, visibleChapters]);
+
+  // Auto infinite-load chapters as user scrolls near bottom of chapter list
   useEffect(() => {
-    const fetchChapterRatings = async () => {
-      if (!manhwa?.id) return;
-      const { data } = await supabase
-        .from('chapter_ratings')
-        .select('chapter_num, value')
-        .eq('series_id', manhwa.id);
-      
-      if (data) {
-        const map = {};
+    const node = loadMoreRef.current;
+    if (!node || visibleChapters >= filteredChapters.length || typeof IntersectionObserver === 'undefined') {
+      return undefined;
+    }
+    const io = new IntersectionObserver(
+      (entries) => {
+        if (entries[0]?.isIntersecting) {
+          setVisibleChapters((prev) => Math.min(filteredChapters.length, prev + (window.innerWidth <= 768 ? 24 : 48)));
+        }
+      },
+      { rootMargin: '320px 0px' }
+    );
+    io.observe(node);
+    return () => io.disconnect();
+  }, [visibleChapters, filteredChapters.length]);
+
+  // Related series by shared genres
+  const relatedSeries = useMemo(() => {
+    if (!manhwa || !sortedSeries.length) return [];
+    const baseGenres = new Set(genres.map((g) => g.toLocaleLowerCase('tr-TR')));
+    return sortedSeries
+      .filter((s) => !s.is_deleted && s.id !== manhwa.id)
+      .map((s) => {
+        const sGenres = Array.isArray(s.genre) ? s.genre : s.genre ? [s.genre] : [];
+        const overlap = sGenres.reduce((acc, g) => acc + (baseGenres.has(String(g).toLocaleLowerCase('tr-TR')) ? 1 : 0), 0);
+        return { series: s, score: overlap * 10 + (Number(s.rating) || 0) };
+      })
+      .filter((x) => x.score > 0)
+      .sort((a, b) => b.score - a.score)
+      .slice(0, 10)
+      .map((x) => x.series);
+  }, [manhwa, sortedSeries, genres]);
+
+  // Deferred chapter ratings fetch (after initial paint so LCP isn't blocked)
+  useEffect(() => {
+    if (!manhwa?.id) return undefined;
+    let alive = true;
+    const timer = window.setTimeout(async () => {
+      try {
+        const { data } = await supabase
+          .from('chapter_ratings')
+          .select('chapter_num, value')
+          .eq('series_id', manhwa.id);
+        if (!alive || !data?.length) return;
         const sums = {};
         const counts = {};
-
-        data.forEach(r => {
-          sums[r.chapter_num] = (sums[r.chapter_num] || 0) + r.value;
+        for (const r of data) {
+          sums[r.chapter_num] = (sums[r.chapter_num] || 0) + Number(r.value || 0);
           counts[r.chapter_num] = (counts[r.chapter_num] || 0) + 1;
-        });
-
-        Object.keys(sums).forEach(num => {
-          map[num] = (sums[num] / counts[num]) * 2; // Scale to 10
-        });
+        }
+        const map = {};
+        for (const num of Object.keys(sums)) {
+          map[num] = ((sums[num] / counts[num]) * 2).toFixed(1);
+        }
         setRatingsMap(map);
+      } catch {
+        // optional telemetry
       }
+    }, 600);
+    return () => {
+      alive = false;
+      window.clearTimeout(timer);
     };
-    fetchChapterRatings();
   }, [manhwa?.id]);
 
-  const handleReadChapter = (chNum) => {
-    if (chNum == null) return;
-    navigate(`/manga/${manhwa.slug}/bolum-${chNum}`);
-  };
+  const handleReadChapter = useCallback(
+    (chNum) => {
+      if (chNum == null || !manhwa?.slug) return;
+      navigate(`/manga/${manhwa.slug}/bolum-${chNum}`);
+    },
+    [navigate, manhwa?.slug]
+  );
 
-  const fetchUserLists = async () => {
+  const fetchUserLists = useCallback(async () => {
     if (!user?.id) return;
     setListLoading(true);
     try {
@@ -142,447 +271,732 @@ export default function ManhwaDetail({ onAuthOpen }) {
         .eq('user_id', user.id);
       setUserLists(data || []);
     } catch (err) {
-      console.error("Fetch lists error:", err);
+      console.error('Fetch lists error:', err);
     } finally {
       setListLoading(false);
     }
-  };
+  }, [user?.id]);
 
   const handleAddToList = async (listId) => {
     try {
       const { error } = await supabase
         .from('custom_list_items')
-        .insert({
-          list_id: listId,
-          series_id: manhwa.id
-        });
-      
+        .insert({ list_id: listId, series_id: manhwa.id });
       if (error) throw error;
-      
-      // Update local state
-      setUserLists(prev => prev.map(l => 
-        l.id === listId 
-          ? { ...l, custom_list_items: [...(l.custom_list_items || []), { series_id: manhwa.id }] }
-          : l
-      ));
-    } catch (err) {
-      console.error("Add to list error:", err);
-      alert("Bu seri zaten listede olabilir!");
+      setUserLists((prev) =>
+        prev.map((l) =>
+          l.id === listId
+            ? { ...l, custom_list_items: [...(l.custom_list_items || []), { series_id: manhwa.id }] }
+            : l
+        )
+      );
+      flashToast('Seri listeye eklendi ✓');
+    } catch {
+      flashToast('Bu seri seçilen listede zaten var.');
     }
   };
 
   const handleCreateList = async () => {
-    if (!newListName.trim()) return;
+    if (!newListName.trim() || !user?.id) return;
     try {
       const { data, error } = await supabase
         .from('custom_lists')
-        .insert({
-          user_id: user.id,
-          name: newListName.trim(),
-          is_public: newListIsPublic
-        })
+        .insert({ user_id: user.id, name: newListName.trim(), is_public: newListIsPublic })
         .select()
         .single();
-      
       if (error) throw error;
-      setUserLists(prev => [...prev, { ...data, custom_list_items: [] }]);
+      setUserLists((prev) => [...prev, { ...data, custom_list_items: [] }]);
       setNewListName('');
       setNewListIsPublic(true);
       setShowCreateInput(false);
+      flashToast('Yeni liste oluşturuldu ✓');
     } catch (err) {
-      console.error("Create list error:", err);
+      console.error('Create list error:', err);
     }
   };
 
   useEffect(() => {
     if (showListModal) fetchUserLists();
+  }, [showListModal, fetchUserLists]);
+
+  useEffect(() => {
+    if (!showListModal) return undefined;
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    const onKey = (e) => {
+      if (e.key === 'Escape') setShowListModal(false);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => {
+      document.body.style.overflow = prev;
+      window.removeEventListener('keydown', onKey);
+    };
   }, [showListModal]);
 
-  const [showFullDesc, setShowFullDesc] = useState(false);
-  const [visibleChapters, setVisibleChapters] = useState(28);
-
-  if (appLoading || sortedSeries.length === 0) {
+  // Zero-CLS skeleton while catalogue boots
+  if (appLoading && sortedSeries.length === 0) {
     return (
-      <div className="min-h-screen bg-[#070511] pt-24 pb-12 flex flex-col items-center justify-center text-white">
-        <Loader fullScreen={false} text="Seri Yükleniyor..." />
-      </div>
+      <main className="mpd-page" aria-busy="true">
+        <section className="mpd-hero">
+          <div className="mpd-hero-scrim" aria-hidden="true" />
+          <div className="mpd-shell">
+            <div className="mpd-hero-grid">
+              <div className="mpd-poster-wrap">
+                <div className="mpd-poster-frame mpd-skeleton-block" />
+              </div>
+              <div className="mpd-dossier" style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+                <div className="mpd-skeleton-block" style={{ width: 220, height: 24 }} />
+                <div className="mpd-skeleton-block" style={{ width: '78%', height: 54 }} />
+                <div className="mpd-skeleton-block" style={{ width: '92%', height: 68 }} />
+                <div className="mpd-skeleton-block" style={{ width: 260, height: 48 }} />
+              </div>
+            </div>
+          </div>
+        </section>
+      </main>
     );
   }
 
   if (!manhwa) {
     return (
-      <div className="min-h-screen bg-[#070511] pt-24 pb-12 flex flex-col items-center justify-center text-white">
-        <h2 className="text-2xl font-bold mb-4">404 - Seri Bulunamadı</h2>
-        <p className="text-slate-400">Bu seri silinmiş veya adresi değişmiş olabilir.</p>
-        <Link to="/" className="mt-6 px-6 py-2 bg-purple-600 rounded-lg hover:bg-purple-500 font-bold transition-all">Ana Sayfaya Dön</Link>
-      </div>
+      <main className="mpd-page" style={{ display: 'grid', placeItems: 'center', paddingTop: 120, textAlign: 'center' }}>
+        <div className="mpd-shell" style={{ maxWidth: 460 }}>
+          <h1 className="mpd-title" style={{ fontSize: 34 }}>Seri Bulunamadı</h1>
+          <p className="mpd-synopsis" style={{ marginInline: 'auto' }}>
+            Aradığın seri silinmiş veya adresi değişmiş olabilir.
+          </p>
+          <div style={{ marginTop: 22 }}>
+            <Link to="/kutuphane" className="mpd-btn-primary" style={{ textDecoration: 'none' }}>
+              <ArrowLeft size={16} /> Kütüphaneye Dön
+            </Link>
+          </div>
+        </div>
+      </main>
     );
   }
 
+  const featArt = FEATURED_ART[manhwa.slug];
+  const hasDedicatedHero = Boolean(featArt || manhwa.hero_bg);
+  const desktopHeroSrc = featArt?.src || getOptimizedImage(manhwa.hero_bg || manhwa.cover, 1400);
+  const mobileHeroSrc = featArt?.mobileSrc || getOptimizedImage(manhwa.hero_bg || manhwa.cover, 640);
+  const posterSrc = getOptimizedImage(manhwa.cover, isMobile ? 320 : 520);
+  const primaryChapterNum = continueChapter ?? firstChapter?.number ?? latestChapter?.number;
+  const descText = manhwa.description || 'Bu serinin evrenine adım at ve yüksek çözünürlüklü 4K AI okuma deneyimini keşfet.';
+  const isLongDesc = descText.length > 210;
+
   return (
-    <motion.main
-      initial={{ opacity: 0 }}
-      animate={{ opacity: 1 }}
-      exit={{ opacity: 0 }}
-      transition={{ duration: 0.3 }}
-      className="mp-detail series-detail-page min-h-screen bg-[#070511]"
-    >
-      {/* ── HERO ── */}
-      <div className="mp-detail-hero series-detail-hero relative w-full overflow-hidden min-h-[60vh] lg:min-h-[80vh] flex items-end">
-        {/* Full width edge-to-edge background */}
-        <div
-          className={`absolute inset-0 bg-cover bg-center transition-all duration-1000 ${manhwa.hero_bg ? 'opacity-60 lg:opacity-80 object-top' : 'blur-xl opacity-30 scale-110'}`}
-          style={{ backgroundImage: `url(${({
-            'one-piece': '/featured/one-piece.webp',
-            'jujutsu-kaisen': '/featured/jujutsu-kaisen.webp',
-            'solo-leveling': '/featured/solo-leveling.webp',
-            'coffee-thief': '/featured/coffee-thief.webp',
-          })[manhwa.slug] || manhwa.hero_bg || manhwa.cover})` }}
-        />
-        <div className="absolute inset-0 bg-gradient-to-t from-[#070511] via-[#070511]/80 to-transparent" />
-        <div className="absolute inset-0 bg-gradient-to-r from-[#070511] via-[#070511]/80 to-transparent lg:w-[75%]" />
-        <div className="absolute bottom-0 left-0 right-0 h-32 bg-gradient-to-t from-[#070511] to-transparent z-10" />
-
-        <div className="relative z-20 w-full max-w-[1400px] mx-auto px-4 sm:px-6 lg:px-12 pt-28 pb-12 flex flex-col lg:flex-row gap-8 lg:gap-16 items-center lg:items-end">
-          
-          <Link to="/kutuphane" className="series-back-link absolute top-6 left-4 sm:left-6 lg:left-8 inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-black/40 backdrop-blur-md text-slate-300 hover:text-white border border-white/10 hover:border-white/30 text-sm transition-all group">
-            <ArrowLeft size={16} className="group-hover:-translate-x-1 transition-transform" /> Kütüphaneye dön
-          </Link>
-
-          {/* Left Poster */}
-          <motion.div
-            initial={{ opacity: 0, y: 30 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.6, ease: 'easeOut' }}
-            className="series-detail-poster flex-shrink-0 w-48 sm:w-64 lg:w-72 relative group mt-12 lg:mt-0"
-          >
-            <div className="absolute -inset-4 bg-gradient-to-t from-purple-600/30 to-blue-600/30 blur-2xl opacity-50 group-hover:opacity-80 transition-opacity rounded-3xl" />
+    <main className="mpd-page" id="series-top">
+      {/* ── 1. FULL-BLEED OLED CINEMA HERO ── */}
+      <section className="mpd-hero" aria-label={`${manhwa.title} özeti`}>
+        <div className="mpd-hero-media" aria-hidden="true">
+          <picture>
+            <source media="(max-width: 768px)" srcSet={mobileHeroSrc} />
             <img
-              src={getOptimizedImage(manhwa?.cover, 600)}
-              alt={manhwa?.title}
-              onError={handleImageError}
-              width={288}
-              height={432}
-              fetchpriority="high"
+              src={desktopHeroSrc}
+              alt=""
+              width="1280"
+              height="720"
+              fetchPriority="high"
               decoding="async"
-              className="series-detail-cover w-full aspect-[2/3] rounded-2xl object-cover shadow-[0_20px_50px_rgba(0,0,0,0.8)] border border-white/10 relative z-10"
+              onError={handleImageError}
+              className={`mpd-hero-bg-img ${hasDedicatedHero ? '' : 'mpd-hero-bg-img--blur'}`}
             />
-            {/* Hover Play Button */}
-            <div className="absolute inset-0 z-20 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-all bg-black/40 backdrop-blur-sm rounded-2xl cursor-pointer" onClick={() => handleReadChapter(continueChapter ?? firstChapter?.number)}>
-              <div className="w-16 h-16 rounded-full bg-purple-600 flex items-center justify-center shadow-[0_0_30px_rgba(168,85,247,0.6)] hover:scale-110 transition-transform">
-                <Play size={24} className="text-white ml-1 fill-white" />
-              </div>
-            </div>
-          </motion.div>
-
-          {/* Right Info */}
-          <motion.div
-            initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.6, delay: 0.2 }}
-            className="series-detail-info flex-1 min-w-0 w-full text-center lg:text-left"
-          >
-            <div className="series-detail-overline"><Sparkles size={14} /> MAHORAPEAK / SERİ DETAYI</div>
-            {/* Tags */}
-            <div className="series-detail-tags flex flex-wrap items-center justify-center lg:justify-start gap-2 mb-4">
-              <span className="px-3 py-1 rounded-full text-[10px] font-black uppercase tracking-widest text-amber-400 bg-amber-400/10 border border-amber-400/20 flex items-center gap-1">
-                <Star size={12} className="fill-amber-400" /> {manhwa.rating || '0.0'}
-              </span>
-              <span className={`px-3 py-1 rounded-full text-[10px] font-black uppercase tracking-widest border ${
-                  manhwa.status === 'Devam Ediyor' ? 'text-emerald-400 bg-emerald-400/10 border-emerald-400/20' : 'text-blue-400 bg-blue-400/10 border-blue-400/20'
-                }`}>
-                {manhwa.status}
-              </span>
-              {manhwa.year && (
-                <span className="px-3 py-1 rounded-full text-[10px] font-bold text-slate-300 bg-white/5 border border-white/10 tracking-widest">
-                  {manhwa.year}
-                </span>
-              )}
-              {genres.slice(0, 3).map(g => (
-                <span key={g} className="px-3 py-1 rounded-sm text-[10px] font-bold text-slate-300 border border-slate-600 uppercase tracking-wider">{g}</span>
-              ))}
-            </div>
-
-            <h1 className="mp-detail-title series-detail-title text-4xl sm:text-6xl lg:text-7xl font-black text-white mb-4 tracking-tighter leading-none drop-shadow-2xl" style={{ textShadow: '2px 4px 10px rgba(0,0,0,0.8)' }}>
-              {manhwa.title}
-            </h1>
-            
-            <p className={`series-detail-description ${showFullDesc ? 'is-expanded' : ''} text-slate-300 text-sm sm:text-base leading-relaxed mb-6 max-w-3xl mx-auto lg:mx-0 drop-shadow-md`}>
-              {showFullDesc ? manhwa.description : `${manhwa.description?.substring(0, 200) || ''}... `}
-              {manhwa.description?.length > 200 && (
-                <button onClick={() => setShowFullDesc(!showFullDesc)} className="text-purple-400 hover:text-purple-300 font-bold ml-1 transition-colors">
-                  {showFullDesc ? 'Daha az göster' : 'Daha fazla göster'}
-                </button>
-              )}
-            </p>
-
-            <div className="series-detail-actions flex flex-wrap items-center justify-center lg:justify-start gap-4 mt-8">
-              <button
-                onClick={() => handleReadChapter(continueChapter ?? firstChapter?.number)}
-                className="series-read-button w-full sm:w-auto px-10 py-4 bg-white text-black font-black text-lg rounded-md hover:bg-white/80 transition-all flex items-center justify-center gap-3 active:scale-95 shadow-[0_0_30px_rgba(255,255,255,0.2)]"
-              >
-                <BookOpen size={20} className="text-black" />
-                {continueChapter ? (
-                  <span className="series-read-label"><strong>KALDIĞIN YERDEN DEVAM ET</strong><small>Bölüm {continueChapter}</small></span>
-                ) : 'OKUMAYA BAŞLA'}
-              </button>
-
-              <button
-                onClick={() => user ? setShowListModal(true) : onAuthOpen('login')}
-                className="flex items-center justify-center gap-2 px-6 py-4 rounded-md bg-[#2a2a2a]/80 backdrop-blur-md text-white hover:bg-[#3a3a3a] transition-all font-bold text-sm active:scale-95 shadow-lg border border-white/10"
-              >
-                <Plus size={20} /> <span className="hidden sm:inline">Listeye Ekle</span>
-              </button>
-
-              <button
-                onClick={() => user ? setLiked(!liked) : onAuthOpen('login')}
-                className={`flex items-center justify-center gap-2 px-5 py-3.5 rounded-xl backdrop-blur-md border transition-all font-bold text-sm active:scale-95 whitespace-nowrap ${liked ? 'bg-pink-600/20 border-pink-500 text-pink-400' : 'bg-white/10 border-white/20 text-white hover:bg-white/20'}`}
-              >
-                <Heart size={18} className={liked ? 'fill-pink-400' : ''} /> <span className="hidden sm:inline">Beğen</span>
-              </button>
-              
-              <button
-                onClick={() => {
-                  navigator.clipboard.writeText(window.location.href);
-                  alert("Bağlantı kopyalandı!");
-                }}
-                className="flex items-center justify-center gap-2 px-5 py-3.5 rounded-xl bg-white/10 backdrop-blur-md border border-white/20 text-white hover:bg-white/20 transition-all font-bold text-sm active:scale-95 whitespace-nowrap"
-              >
-                <Share2 size={18} /> <span className="hidden sm:inline">Paylaş</span>
-              </button>
-              
-              <button
-                onClick={() => {
-                  document.getElementById('comments-section')?.scrollIntoView({ behavior: 'smooth' });
-                }}
-                className="flex items-center justify-center gap-2 px-5 py-3.5 rounded-xl bg-[#2A2D43]/80 backdrop-blur-md border border-[#3E4366] text-white hover:bg-[#3E4366] transition-all font-bold text-sm active:scale-95 whitespace-nowrap"
-              >
-                <MessageCircle size={18} /> <span className="hidden sm:inline">Yorumlar</span>
-              </button>
-            </div>
-          </motion.div>
+          </picture>
         </div>
-      </div>
+        <div className="mpd-hero-scrim" aria-hidden="true" />
+        <div className="mpd-hero-glow" aria-hidden="true" />
 
-      <nav className="mp-detail-nav series-detail-nav" aria-label="Seri bölümleri">
-        <a href="#seri-bilgileri">Seri bilgileri</a>
-        <a href="#bolumler">Bölümler</a>
-        <a href="#comments-section">Yorumlar</a>
-      </nav>
-      {/* ── STATS ROW ── */}
-      <div id="seri-bilgileri" className="mp-detail-facts series-detail-facts max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 relative z-20">
-        <div className="grid grid-cols-2 md:grid-cols-5 gap-3 sm:gap-4">
-          {/* Puan Kutusu (StarRating ile) */}
-          <motion.div 
-            initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.4, delay: 0.3 }}
-            className="bg-[#0f111a] border border-[#1f2233] rounded-xl p-4 sm:p-5 flex flex-col justify-center hover:border-purple-500/30 transition-colors group col-span-2 sm:col-span-1"
-          >
-            <div className="flex justify-between items-start mb-2">
-              <div className="text-[10px] sm:text-xs font-black text-slate-500 uppercase tracking-widest">PUAN</div>
-              <div className="flex items-center gap-1.5">
-                 <Star size={14} className="text-amber-400 fill-amber-400" />
-                 <span className="text-sm sm:text-base font-bold text-amber-400">{manhwa.rating || '0.0'}</span>
+        <div className="mpd-shell">
+          <div className="mpd-crumb-row">
+            <Link to="/kutuphane" className="mpd-back-btn">
+              <ArrowLeft size={15} />
+              <span>Kütüphane</span>
+            </Link>
+            <span className="mpd-crumb-tag">
+              <span className="mpd-live-dot" aria-hidden="true" />
+              4K AI Arşiv
+            </span>
+          </div>
+
+          <div className="mpd-hero-grid">
+            {/* Sculpted Collector Poster */}
+            <div className="mpd-poster-wrap">
+              <div className="mpd-poster-aura" aria-hidden="true" />
+              <div className="mpd-poster-frame">
+                <span className="mpd-poster-badge">4K AI</span>
+                <img
+                  src={posterSrc}
+                  alt={manhwa.title}
+                  width="260"
+                  height="390"
+                  fetchPriority="high"
+                  decoding="async"
+                  onError={handleImageError}
+                  className="mpd-poster-img"
+                />
+                {primaryChapterNum != null && (
+                  <button
+                    type="button"
+                    className="mpd-poster-play"
+                    onClick={() => handleReadChapter(primaryChapterNum)}
+                    aria-label={`${manhwa.title} okumaya başla`}
+                  >
+                    <span className="mpd-poster-play-circle">
+                      <Play size={24} fill="currentColor" style={{ marginLeft: 2 }} />
+                    </span>
+                  </button>
+                )}
               </div>
+            </div>
+
+            {/* Right Editorial Dossier */}
+            <div className="mpd-dossier">
+              <div className="mpd-meta-chips">
+                <span className="mpd-chip mpd-chip--gold">
+                  <Star size={12} fill="currentColor" /> {manhwa.rating ? Number(manhwa.rating).toFixed(1) : 'Yeni'}
+                </span>
+                <span className={`mpd-chip ${manhwa.status === 'Devam Ediyor' ? 'mpd-chip--live' : 'mpd-chip--done'}`}>
+                  {manhwa.status || 'Devam Ediyor'}
+                </span>
+                {totalChapterCount > 0 && (
+                  <span className="mpd-chip">{totalChapterCount} Bölüm</span>
+                )}
+                {manhwa.year && <span className="mpd-chip">{manhwa.year}</span>}
+                {genres.slice(0, 3).map((g) => (
+                  <span key={g} className="mpd-chip mpd-chip--genre">{g}</span>
+                ))}
+              </div>
+
+              <h1 className="mpd-title">{manhwa.title}</h1>
+
+              <p className="mpd-synopsis">
+                {showFullDesc || !isLongDesc ? descText : `${descText.slice(0, 210).trim()}…`}
+                {isLongDesc && (
+                  <button
+                    type="button"
+                    className="mpd-synopsis-toggle"
+                    onClick={() => setShowFullDesc((v) => !v)}
+                  >
+                    {showFullDesc ? 'Kısalt' : 'Devamını oku'}
+                  </button>
+                )}
+              </p>
+
+              <div className="mpd-actions">
+                <button
+                  type="button"
+                  disabled={primaryChapterNum == null}
+                  onClick={() => handleReadChapter(primaryChapterNum)}
+                  className="mpd-btn-primary"
+                >
+                  <Play size={17} fill="currentColor" />
+                  {continueChapter != null ? (
+                    <span className="mpd-btn-primary-text">
+                      <span>Kaldığın Yerden Devam Et</span>
+                      <small>Bölüm {continueChapter} · %{progressPct}</small>
+                    </span>
+                  ) : (
+                    <span>Okumaya Başla {firstChapter ? `· Böl. ${firstChapter.number}` : ''}</span>
+                  )}
+                </button>
+
+                {latestChapter && Number(latestChapter.number) !== Number(primaryChapterNum) && (
+                  <button
+                    type="button"
+                    onClick={() => handleReadChapter(latestChapter.number)}
+                    className="mpd-btn-secondary"
+                  >
+                    <Flame size={15} />
+                    <span>Son Bölüm · {latestChapter.number}</span>
+                  </button>
+                )}
+
+                <button
+                  type="button"
+                  onClick={() => (user ? setShowListModal(true) : onAuthOpen('login'))}
+                  className="mpd-btn-icon"
+                >
+                  <Plus size={16} />
+                  <span>Listeye Ekle</span>
+                </button>
+
+                <button
+                  type="button"
+                  aria-pressed={liked}
+                  onClick={() => {
+                    if (!user) return onAuthOpen('login');
+                    setLiked((v) => {
+                      const next = !v;
+                      flashToast(next ? 'Favorilerine işaretlendi ♥' : 'Beğeni kaldırıldı');
+                      return next;
+                    });
+                  }}
+                  className={`mpd-btn-icon ${liked ? 'is-active' : ''}`}
+                >
+                  <Heart size={16} fill={liked ? 'currentColor' : 'none'} />
+                  <span>{liked ? 'Beğenildi' : 'Beğen'}</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    navigator.clipboard?.writeText(window.location.href).catch(() => {});
+                    flashToast('Seri bağlantısı kopyalandı ✓');
+                  }}
+                  className="mpd-btn-icon"
+                >
+                  <Share2 size={15} />
+                  <span>Paylaş</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => document.getElementById('comments-section')?.scrollIntoView({ behavior: 'smooth' })}
+                  className="mpd-btn-icon"
+                >
+                  <MessageCircle size={15} />
+                  <span>Yorumlar</span>
+                </button>
+              </div>
+
+              {toastMsg && (
+                <div className="mpd-toast" role="status" aria-live="polite">
+                  <Check size={14} />
+                  <span>{toastMsg}</span>
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <div className="mpd-shell">
+        {/* ── 2. STICKY NAVIGATION PILL ── */}
+        <div className="mpd-subnav-wrap">
+          <nav className="mpd-subnav" aria-label="Seri bölümleri">
+            <a href="#seri-bilgileri">Seri Künyesi</a>
+            <a href="#bolumler">Bölümler ({totalChapterCount})</a>
+            {relatedSeries.length > 0 && <a href="#benzer-seriler">Benzer Seriler</a>}
+            <a href="#comments-section">Yorumlar</a>
+          </nav>
+        </div>
+
+        {/* ── 3. TELEMETRY FACTS BAR ── */}
+        <section id="seri-bilgileri" className="mpd-facts-grid" aria-label="Seri künyesi">
+          <div className="mpd-fact-card mpd-fact-card--rating">
+            <div className="mpd-fact-label">
+              <span>Okur Puanı</span>
+              <span style={{ color: '#f4d671', display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+                <Star size={12} fill="currentColor" /> {manhwa.rating ? Number(manhwa.rating).toFixed(1) : '0.0'}
+              </span>
             </div>
             <StarRating seriesId={manhwa.id} initialRating={manhwa.rating} />
-          </motion.div>
+          </div>
 
-          {/* Diğer Kutular */}
-          {[
-            { label: 'BÖLÜM', value: allChapters.length, icon: BookOpen, color: 'text-blue-400' },
-            { label: 'YIL', value: manhwa.year || '2024', icon: Calendar, color: 'text-slate-300' },
-            { label: 'DURUM', value: manhwa.status, icon: Sparkles, color: manhwa.status === 'Devam Ediyor' ? 'text-emerald-400' : 'text-blue-400' },
-            { label: 'YAZAR/STÜDYO', value: manhwa.author || 'Bilinmiyor', icon: User, color: 'text-purple-400' }
-          ].map((stat, i) => (
-            <motion.div 
-              key={i}
-              initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.4, delay: 0.4 + (i * 0.1) }}
-              className="bg-[#0f111a] border border-[#1f2233] rounded-xl p-4 sm:p-5 flex flex-col justify-center hover:border-purple-500/30 transition-colors group"
-            >
-              <div className="text-[10px] sm:text-xs font-black text-slate-500 uppercase tracking-widest mb-1.5">{stat.label}</div>
-              <div className="flex items-center gap-2">
-                 <stat.icon size={14} className={`${stat.color} group-hover:scale-110 transition-transform`} />
-                 <span className="text-sm sm:text-base font-bold text-white truncate">{stat.value}</span>
-              </div>
-            </motion.div>
-          ))}
-        </div>
-      </div>
-
-      {/* ── CHAPTERS GRID & COMMENTS ── */}
-      <div className="mp-detail-content series-detail-content max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-16">
-        {continueChapter != null && (
-          <section className="series-resume-card" aria-label="Okumaya devam et">
-            <span className="series-resume-icon"><BookOpen size={20} /></span>
-            <div className="series-resume-copy">
-              <small>OKUMA GEÇMİŞİN</small>
-              <strong>Kaldığın yerden devam et</strong>
-              <span>{manhwa.title} <i>·</i> Bölüm {continueChapter}</span>
+          <div className="mpd-fact-card">
+            <span className="mpd-fact-label">Toplam Bölüm</span>
+            <div className="mpd-fact-val">
+              <BookOpen size={16} style={{ color: '#60a5fa', flexShrink: 0 }} />
+              <span>{totalChapterCount} Bölüm</span>
             </div>
-            <button onClick={() => handleReadChapter(continueChapter)}>
-              Devam et <ChevronRight size={17} />
+          </div>
+
+          <div className="mpd-fact-card">
+            <span className="mpd-fact-label">Yayın Durumu</span>
+            <div className="mpd-fact-val">
+              <Sparkles size={16} style={{ color: manhwa.status === 'Devam Ediyor' ? '#34d399' : '#93c5fd', flexShrink: 0 }} />
+              <span>{manhwa.status || 'Devam Ediyor'}</span>
+            </div>
+          </div>
+
+          <div className="mpd-fact-card">
+            <span className="mpd-fact-label">Yazar / Stüdyo</span>
+            <div className="mpd-fact-val">
+              <User size={16} style={{ color: '#c4b5fd', flexShrink: 0 }} />
+              <span>{manhwa.author || 'Belirtilmedi'}</span>
+            </div>
+          </div>
+
+          <div className="mpd-fact-card">
+            <span className="mpd-fact-label">{manhwa.reads_num ? 'Okunma' : 'Yayın Yılı'}</span>
+            <div className="mpd-fact-val">
+              <Calendar size={16} style={{ color: '#f4d671', flexShrink: 0 }} />
+              <span>{manhwa.reads_num ? formatNum(manhwa.reads_num) : (manhwa.year || 'Güncel')}</span>
+            </div>
+          </div>
+        </section>
+
+        {/* ── 4. RESUME READING CARD ── */}
+        {continueChapter != null && (
+          <section className="mpd-resume-card" aria-label="Okumaya devam et">
+            <span className="mpd-resume-icon" aria-hidden="true">
+              <BookOpen size={20} />
+            </span>
+            <div className="mpd-resume-body">
+              <div className="mpd-resume-kicker">
+                <span>Okuma Geçmişin</span>
+                <span>•</span>
+                <span>%{progressPct} Tamamlandı</span>
+              </div>
+              <div className="mpd-resume-title">
+                {manhwa.title} — Bölüm {continueChapter}
+              </div>
+              <div className="mpd-resume-bar" aria-hidden="true">
+                <span style={{ width: `${progressPct}%` }} />
+              </div>
+            </div>
+            <button
+              type="button"
+              className="mpd-resume-btn"
+              onClick={() => handleReadChapter(continueChapter)}
+            >
+              <span>Bölüm {continueChapter}’e Dön</span>
+              <ChevronRight size={16} />
             </button>
           </section>
         )}
-        <div id="bolumler" className="mp-chapter-section series-chapter-section mb-16">
-          <div className="series-chapter-heading flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 mb-8 pb-4 border-b border-white/5">
-            <h2 className="text-2xl font-black text-white flex items-center gap-3 tracking-tight">
-              Bölümler <span className="text-sm font-bold text-slate-500 bg-white/5 px-3 py-1 rounded-full">{filteredChapters.length} Bölüm</span>
-            </h2>
 
-            <div className="flex items-center gap-2 w-full sm:w-auto">
-              <div className="relative flex-1 sm:flex-none">
-                <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-500" />
+        {/* ── 5. VIRTUALIZED CHAPTER BROWSER ── */}
+        <section id="bolumler" className="mpd-chapters-box" aria-label="Bölüm listesi">
+          <div className="mpd-chapters-head">
+            <div className="mpd-sec-title-row">
+              <span className="mpd-sec-bar" aria-hidden="true" />
+              <h2 className="mpd-sec-title">Bölümler</h2>
+              <span className="mpd-count-pill">{filteredChapters.length}</span>
+            </div>
+
+            <div className="mpd-chapters-controls">
+              <div className="mpd-search-box">
+                <Search size={14} aria-hidden="true" />
                 <input
+                  id="chapter-search"
+                  name="chapter-search"
                   type="text"
                   value={search}
-                  onChange={(e) => setSearch(e.target.value)}
-                  placeholder="Bölüm ara..."
-                  className="w-full sm:w-48 bg-[#0f111a] border border-[#1f2233] rounded-xl pl-9 pr-4 py-2.5 text-sm text-white focus:outline-none focus:border-purple-500/50 transition-all"
+                  onChange={(e) => {
+                    setSearch(e.target.value);
+                    setVisibleChapters(isMobile ? 24 : 48);
+                  }}
+                  placeholder="Bölüm no veya başlık..."
+                  aria-label="Bölüm ara"
+                  className="mpd-search-input"
                 />
               </div>
+
               <button
-                onClick={() => setSortDesc(!sortDesc)}
-                className="p-2.5 rounded-xl bg-[#0f111a] border border-[#1f2233] text-slate-400 hover:text-white transition-all flex-shrink-0"
-                aria-label="Sırala"
+                type="button"
+                className="mpd-sort-btn"
+                onClick={() => setSortDesc((v) => !v)}
               >
-                <SortAsc size={18} className={sortDesc ? 'rotate-180' : ''} />
+                <ArrowUpDown size={14} aria-hidden="true" />
+                <span>{sortDesc ? 'En Yeni' : 'İlk Bölümden'}</span>
               </button>
             </div>
           </div>
 
-          {/* Grid View for Chapters */}
-          <div className="mp-chapter-grid">
-            <AnimatePresence mode="popLayout">
-              {filteredChapters.slice(0, visibleChapters).map((ch) => (
-                <motion.div key={ch.id} layout initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
-                  <Link className="mp-chapter-link" to={`/manga/${manhwa.slug}/bolum-${ch.number}`}>
-                    <span className="mp-chapter-icon"><BookOpen size={17} /></span>
-                    <span className="min-w-0"><strong>Bölüm {ch.number}</strong>{ch.title && <small>{ch.title}</small>}</span>
-                    <ChevronRight size={16} className="ml-auto shrink-0" />
-                  </Link>
-                </motion.div>
+          {rangeBuckets.length > 0 && !search.trim() && (
+            <div className="mpd-range-bar" role="group" aria-label="Bölüm aralığı">
+              {rangeBuckets.map((b) => (
+                <button
+                  key={b.id}
+                  type="button"
+                  className="mpd-range-chip"
+                  aria-pressed={activeRange === b.id}
+                  onClick={() => {
+                    setActiveRange(b.id);
+                    setVisibleChapters(isMobile ? 24 : 48);
+                  }}
+                >
+                  {b.label}
+                </button>
               ))}
-            </AnimatePresence>
-          </div>
-
-          {filteredChapters.length === 0 && (
-            <div className="series-chapter-empty">
-              <BookOpen size={25} />
-              <strong>{search ? 'Bu aramayla bölüm bulunamadı' : 'Bölümler henüz eklenmedi'}</strong>
-              <span>{search ? 'Bölüm numarasını ya da başlığını değiştirebilirsin.' : 'Yeni bölümler eklendiğinde burada görünecek.'}</span>
             </div>
           )}
 
-          {/* Show More / Show Less Buttons */}
-          <div className="mt-8 flex flex-wrap justify-center gap-4">
-            {filteredChapters.length > visibleChapters && (
-              <button 
-                onClick={() => setVisibleChapters(prev => prev + 28)}
-                className="flex items-center gap-2 px-8 py-3 rounded-full border border-[#1f2233] bg-[#0f111a] text-slate-400 hover:text-white hover:border-white/20 transition-all text-sm font-bold active:scale-95"
-              >
-                Daha Fazla Göster <ChevronDown size={16} />
-              </button>
-            )}
-            {visibleChapters > 28 && (
-              <button 
-                onClick={() => setVisibleChapters(prev => Math.max(28, prev - 28))}
-                className="flex items-center gap-2 px-8 py-3 rounded-full border border-[#1f2233] bg-[#0f111a] text-slate-400 hover:text-white hover:border-white/20 transition-all text-sm font-bold active:scale-95"
-              >
-                Daha Az Göster <ChevronUp size={16} />
-              </button>
-            )}
-          </div>
-        </div>
+          {chapterChunks.length > 0 ? (
+            <div className="mpd-chapters-chunks">
+              {chapterChunks.map((chunk, chunkIdx) => (
+                <ViewportWindow
+                  key={`ch-chunk-${chunkIdx}-${chunk[0]?.id ?? chunkIdx}-${sortDesc ? 'd' : 'a'}-${activeRange}`}
+                  estimatedHeight={isMobile ? 420 : 250}
+                  eager={chunkIdx === 0}
+                  recycle={true}
+                >
+                  <div className="mpd-chapter-grid">
+                    {chunk.map((ch) => {
+                      const num = Number(ch.number);
+                      const isCurrent = continueChapter != null && num === Number(continueChapter);
+                      const isRead = continueChapter != null && num < Number(continueChapter);
+                      const chScore = ratingsMap[ch.number];
+                      const relDate = formatChapterDate(ch.created_at);
 
-        {/* BOTTOM: Comments */}
-        <div id="comments-section" className="max-w-4xl mx-auto pt-8 border-t border-[#1f2233] scroll-mt-24">
-           <CommentSystem seriesId={manhwa.id} />
-        </div>
+                      return (
+                        <Link
+                          key={ch.id}
+                          to={`/manga/${manhwa.slug}/bolum-${ch.number}`}
+                          className={`mpd-chapter-card ${isCurrent ? 'is-current' : ''} ${isRead ? 'is-read' : ''}`}
+                        >
+                          <span className="mpd-chapter-num">#{ch.number}</span>
+                          <span className="mpd-chapter-info">
+                            <span className="mpd-chapter-head">
+                              <strong>Bölüm {ch.number}</strong>
+                              {isCurrent && <span className="mpd-chapter-tag mpd-chapter-tag--now">Buradasın</span>}
+                              {ch.is_premium && (
+                                <span className="mpd-chapter-tag mpd-chapter-tag--pro">
+                                  <Lock size={9} /> Erken
+                                </span>
+                              )}
+                            </span>
+                            <span className="mpd-chapter-sub">
+                              <span>{ch.title || relDate || '4K AI Okuma'}</span>
+                              {chScore && (
+                                <span className="mpd-chapter-rating">
+                                  <Star size={10} fill="currentColor" /> {chScore}
+                                </span>
+                              )}
+                            </span>
+                          </span>
+                          <ChevronRight size={15} className="mpd-chapter-arrow" aria-hidden="true" />
+                        </Link>
+                      );
+                    })}
+                  </div>
+                </ViewportWindow>
+              ))}
+            </div>
+          ) : (
+            <div className="mpd-chapters-empty">
+              <BookOpen size={24} style={{ color: '#c4b5fd' }} />
+              <strong>{search ? 'Bu aramayla eşleşen bölüm yok' : 'Bölümler hazırlanıyor'}</strong>
+              <span>
+                {search
+                  ? 'Bölüm numarasını veya arama ifadesini temizleyip tekrar deneyebilirsin.'
+                  : 'Yeni bölümler eklendiğinde burada anında listelenecek.'}
+              </span>
+            </div>
+          )}
+
+          {/* Auto infinite-load sentinel + manual fallback */}
+          <div ref={loadMoreRef} style={{ height: 1 }} aria-hidden="true" />
+          {(filteredChapters.length > visibleChapters || visibleChapters > (isMobile ? 24 : 48)) && (
+            <div className="mpd-load-more-wrap">
+              {filteredChapters.length > visibleChapters && (
+                <button
+                  type="button"
+                  className="mpd-load-more-btn"
+                  onClick={() => setVisibleChapters((prev) => prev + (isMobile ? 24 : 48))}
+                >
+                  <span>Daha Fazla Bölüm ({filteredChapters.length - visibleChapters} kaldı)</span>
+                  <ChevronDown size={15} />
+                </button>
+              )}
+              {visibleChapters > (isMobile ? 24 : 48) && (
+                <button
+                  type="button"
+                  className="mpd-sort-btn"
+                  onClick={() => setVisibleChapters(isMobile ? 24 : 48)}
+                >
+                  <span>Listeyi Daralt</span>
+                  <ChevronUp size={15} />
+                </button>
+              )}
+            </div>
+          )}
+        </section>
+
+        {/* ── 6. RELATED SERIES DISCOVERY RAIL (VIRTUALIZED) ── */}
+        {relatedSeries.length > 0 && (
+          <ViewportWindow id="benzer-seriler" estimatedHeight={320} recycle={true}>
+            <section className="mpd-related-sec" aria-label="Benzer seriler">
+              <div className="mpd-related-head">
+                <div className="mpd-sec-title-row">
+                  <span className="mpd-sec-bar" aria-hidden="true" />
+                  <h2 className="mpd-sec-title">Benzer Seriler</h2>
+                </div>
+                <Link to="/kutuphane" className="mpd-back-btn">
+                  <span>Tüm Kütüphane</span>
+                  <ChevronRight size={14} />
+                </Link>
+              </div>
+              <div className="mpd-related-rail">
+                {relatedSeries.map((rel) => {
+                  const relGenre = Array.isArray(rel.genre) ? rel.genre[0] : rel.genre;
+                  return (
+                    <Link key={rel.id} to={`/manga/${rel.slug}`} className="mpd-rel-card">
+                      <div className="mpd-rel-poster">
+                        <img
+                          src={getOptimizedImage(rel.cover, 240)}
+                          alt={rel.title}
+                          width="162"
+                          height="243"
+                          loading="lazy"
+                          decoding="async"
+                          onError={handleImageError}
+                        />
+                        {rel.rating && (
+                          <span className="mpd-rel-score">
+                            <Star size={10} fill="currentColor" /> {Number(rel.rating).toFixed(1)}
+                          </span>
+                        )}
+                      </div>
+                      <h3 className="mpd-rel-title">{rel.title}</h3>
+                      <span className="mpd-rel-genre">{relGenre || 'Manga'}</span>
+                    </Link>
+                  );
+                })}
+              </div>
+            </section>
+          </ViewportWindow>
+        )}
+
+        {/* ── 7. LAZY-LOADED VIRTUALIZED COMMENTS (0 KB ON INITIAL LOAD) ── */}
+        <ViewportWindow id="comments-section" estimatedHeight={480} recycle={false}>
+          <section className="mpd-comments-wrap" aria-label="Okur yorumları">
+            <div className="mpd-comments-inner">
+              <Suspense
+                fallback={
+                  <div className="mpd-chapters-empty" style={{ minHeight: 140 }}>
+                    <span>Yorumlar yükleniyor…</span>
+                  </div>
+                }
+              >
+                <CommentSystem seriesId={manhwa.id} />
+              </Suspense>
+            </div>
+          </section>
+        </ViewportWindow>
       </div>
 
-      {/* ── ADD TO LIST MODAL ── */}
-      {createPortal(
-        <AnimatePresence>
-        {showListModal && (
-          <div className="fixed inset-0 z-[100] flex items-center justify-center p-4">
-            <motion.div 
-              initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
-              onClick={() => setShowListModal(false)}
-              className="absolute inset-0 bg-black/90 backdrop-blur-md" 
-            />
-            <motion.div 
-              initial={{ scale: 0.9, opacity: 0, y: 20 }} animate={{ scale: 1, opacity: 1, y: 0 }} exit={{ scale: 0.9, opacity: 0, y: 20 }}
-              className="relative w-full max-w-md bg-[#0D1117] border border-white/10 rounded-[2.5rem] p-8 shadow-2xl"
-            >
-              <div className="flex items-center justify-between mb-8">
-                <h3 className="text-xl font-black text-white uppercase tracking-tight">Listeye Ekle</h3>
-                <button onClick={() => setShowListModal(false)} className="p-2 rounded-xl bg-white/5 text-slate-400 hover:text-white transition-all">
-                  <X size={20} />
+      {/* ── 8. PORTALED PURE-CSS ADD-TO-LIST MODAL ── */}
+      {showListModal &&
+        createPortal(
+          <div
+            className="mpd-modal-backdrop"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="mpd-list-modal-title"
+            onClick={(e) => {
+              if (e.target === e.currentTarget) setShowListModal(false);
+            }}
+          >
+            <div className="mpd-modal">
+              <div className="mpd-modal-head">
+                <h3 id="mpd-list-modal-title">Listeye Ekle</h3>
+                <button
+                  type="button"
+                  className="mpd-modal-close"
+                  onClick={() => setShowListModal(false)}
+                  aria-label="Kapat"
+                >
+                  <X size={18} />
                 </button>
               </div>
 
-              <div className="space-y-3 mb-8 max-h-[40vh] overflow-y-auto custom-scrollbar pr-2">
+              <div className="mpd-list-stack">
                 {listLoading ? (
-                  <div className="py-10 text-center text-slate-500 text-xs font-bold uppercase animate-pulse">Listeler Yükleniyor...</div>
+                  <div style={{ padding: '24px 0', textAlign: 'center', color: '#9b97ad', fontSize: 12 }}>
+                    Listeler yükleniyor…
+                  </div>
                 ) : userLists.length > 0 ? (
-                  userLists.map(list => {
-                    const isInList = list.custom_list_items?.some(i => String(i.series_id) === String(manhwa.id));
+                  userLists.map((list) => {
+                    const isInList = list.custom_list_items?.some((i) => String(i.series_id) === String(manhwa.id));
                     return (
                       <button
                         key={list.id}
+                        type="button"
                         disabled={isInList}
                         onClick={() => handleAddToList(list.id)}
-                        className={`w-full flex items-center justify-between p-4 rounded-2xl border transition-all ${
-                          isInList 
-                            ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-400 cursor-default' 
-                            : 'bg-white/5 border-white/5 text-slate-400 hover:border-purple-500/50 hover:text-white hover:bg-white/10'
-                        }`}
+                        className={`mpd-list-row ${isInList ? 'is-added' : ''}`}
                       >
-                        <span className="text-sm font-bold">{list.name}</span>
-                        {isInList ? <CheckCircle size={18} /> : <Plus size={18} />}
+                        <span>{list.name}</span>
+                        {isInList ? <CheckCircle size={17} /> : <Plus size={17} />}
                       </button>
                     );
                   })
                 ) : (
-                  <div className="py-10 text-center text-slate-400 text-xs italic">Henüz bir listen yok.</div>
+                  <div style={{ padding: '20px 0', textAlign: 'center', color: '#9b97ad', fontSize: 13 }}>
+                    Henüz bir listen yok. Aşağıdan hemen oluşturabilirsin.
+                  </div>
                 )}
               </div>
 
               {showCreateInput ? (
-                <div className="space-y-4">
-                  <input 
-                    type="text" 
-                    placeholder="Liste Adı..." 
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                  <input
+                    type="text"
+                    placeholder="Liste adı…"
                     autoFocus
                     value={newListName}
-                    onChange={e => setNewListName(e.target.value)}
-                    className="w-full bg-black/40 border border-white/10 rounded-xl py-3 px-4 text-sm text-white focus:border-purple-500 outline-none"
+                    onChange={(e) => setNewListName(e.target.value)}
+                    className="mpd-search-input"
+                    style={{ paddingLeft: 14 }}
                   />
-                  <div className="flex items-center justify-between px-2 bg-black/20 py-2 rounded-xl border border-white/5">
-                     <div className="flex items-center gap-2 text-xs font-black uppercase text-slate-400">
-                        {newListIsPublic ? <Eye size={14} className="text-green-400"/> : <EyeOff size={14} className="text-red-400"/>}
-                        <span className={newListIsPublic ? 'text-green-400' : 'text-red-400'}>{newListIsPublic ? 'Herkese Açık' : 'Gizli'}</span>
-                     </div>
-                     <button type="button" onClick={() => setNewListIsPublic(!newListIsPublic)} className={`relative w-10 h-5 rounded-full transition-colors duration-300 ${newListIsPublic ? 'bg-green-500' : 'bg-zinc-700'}`}>
-                        <div className={`absolute top-0.5 w-4 h-4 rounded-full bg-white transition-all duration-300 ${newListIsPublic ? 'left-5' : 'left-1'}`} />
-                     </button>
+                  <div
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'space-between',
+                      padding: '8px 12px',
+                      borderRadius: 12,
+                      border: '1px solid rgba(255,255,255,0.08)',
+                      background: 'rgba(255,255,255,0.03)',
+                    }}
+                  >
+                    <span
+                      style={{
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: 6,
+                        fontSize: 12,
+                        fontWeight: 750,
+                        color: newListIsPublic ? '#34d399' : '#f87171',
+                      }}
+                    >
+                      {newListIsPublic ? <Eye size={14} /> : <EyeOff size={14} />}
+                      {newListIsPublic ? 'Herkese Açık' : 'Gizli Liste'}
+                    </span>
+                    <button
+                      type="button"
+                      className="mpd-sort-btn"
+                      style={{ minHeight: 32, padding: '0 10px' }}
+                      onClick={() => setNewListIsPublic((v) => !v)}
+                    >
+                      Değiştir
+                    </button>
                   </div>
-                  <div className="flex gap-2">
-                    <button onClick={() => setShowCreateInput(false)} className="flex-1 py-3 rounded-xl bg-white/5 text-slate-400 text-xs font-black uppercase transition-colors hover:bg-white/10 hover:text-white">İptal</button>
-                    <button onClick={handleCreateList} className="flex-1 py-3 rounded-xl bg-purple-600 text-white text-xs font-black uppercase shadow-lg shadow-purple-600/30 hover:bg-purple-500 transition-colors">Oluştur</button>
+                  <div style={{ display: 'flex', gap: 8 }}>
+                    <button
+                      type="button"
+                      className="mpd-sort-btn"
+                      style={{ flex: 1, justifyContent: 'center' }}
+                      onClick={() => setShowCreateInput(false)}
+                    >
+                      İptal
+                    </button>
+                    <button
+                      type="button"
+                      className="mpd-resume-btn"
+                      style={{ flex: 1, justifyContent: 'center' }}
+                      onClick={handleCreateList}
+                    >
+                      Oluştur
+                    </button>
                   </div>
                 </div>
               ) : (
-                <button 
+                <button
+                  type="button"
                   onClick={() => setShowCreateInput(true)}
-                  className="w-full py-4 border border-dashed border-white/10 rounded-2xl text-[10px] font-black uppercase text-slate-500 hover:text-white hover:border-white/30 transition-all flex items-center justify-center gap-2"
+                  className="mpd-load-more-btn"
+                  style={{ width: '100%', justifyContent: 'center', borderStyle: 'dashed' }}
                 >
-                  <Plus size={14} /> Yeni Liste Oluştur
+                  <Plus size={15} /> Yeni Liste Oluştur
                 </button>
               )}
-            </motion.div>
-          </div>
+            </div>
+          </div>,
+          document.body
         )}
-      </AnimatePresence>,
-      document.body
-      )}
-    </motion.main>
+    </main>
   );
 }

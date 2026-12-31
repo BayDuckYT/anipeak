@@ -15,18 +15,17 @@ const supabase = createClient(supabaseUrl, supabaseAnonKey);
 
 const staticRoutes = [
   '/',
-  '/all-series',
+  '/kutuphane',
   '/takvim',
   '/popular',
   '/oracle',
-  '/aethe-sanctuary',
-  '/haneler',
+  '/rehber',
+  '/indir',
+  '/elite-upgrade',
   '/achievements',
   '/iletisim',
   '/oneriler',
-  '/auth',
-  '/market',
-  '/cuzdan'
+  '/market'
 ];
 
 async function generateSitemap() {

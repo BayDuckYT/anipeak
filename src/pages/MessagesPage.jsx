@@ -54,12 +54,14 @@ const decryptMsg = (text) => {
 
 // --- SUB-COMPONENT: Message Item ---
 import { Link, useSearchParams } from 'react-router-dom';
+import { getNameFontStyle } from '../data/nameFonts.js';
 
 // --- SUB-COMPONENT: Anime Nameplate (Discord Style) ---
 const AnimeNameplate = ({ username, role, mix }) => {
   const nametagEffect = mix?.nametag || 'none';
   const nameplateFile = mix?.nameplate || 'none';
   const isAdmin = ['Baş Admin', 'Yönetici', 'Admin Yardımcısı'].includes(role);
+  const nameFont = getNameFontStyle(mix);
   
   const isMalevolent = nametagEffect === 'malevolent-shrine';
   const isVoid = nametagEffect === 'unlimited-void';
@@ -106,9 +108,13 @@ const AnimeNameplate = ({ username, role, mix }) => {
         )}
         
         {/* Username */}
-        <span className={`relative z-10 text-[10px] font-black uppercase tracking-tight transition-all duration-300 truncate max-w-[80px]
-          ${nametagEffect !== 'none' ? `nametag-effect-${nametagEffect}` : 'text-slate-300 group-hover:text-white'}
-        `}>
+        <span
+          className={`relative z-10 text-[10px] font-black uppercase tracking-tight transition-all duration-300 truncate max-w-[80px]
+            ${nametagEffect !== 'none' ? `nametag-effect-${nametagEffect}` : 'text-slate-300 group-hover:text-white'}
+            ${nameFont.className}
+          `}
+          style={nameFont.style}
+        >
           {username}
         </span>
 

@@ -11,6 +11,7 @@
 
 import effectsDataRaw from './effects.json';
 import nameplatesDataRaw from './nameplates.json';
+import { NAME_FONTS, isFontUnlockedForUser } from './nameFonts.js';
 
 export const RARITY_CONFIG = {
   common: {
@@ -227,6 +228,14 @@ export function buildMarketItems(effectsData, nameplatesData = []) {
     });
   }
 
+  // Özel Yazı Tipleri (Font Efektleri)
+  for (const font of NAME_FONTS) {
+    items.push({
+      ...font,
+      rarityConfig: RARITY_CONFIG[font.rarity],
+    });
+  }
+
   return items;
 }
 
@@ -235,6 +244,7 @@ export function buildMarketItems(effectsData, nameplatesData = []) {
  */
 export const MARKET_CATEGORIES = [
   { id: 'all', label: 'Tümü', icon: '✨' },
+  { id: 'name_fonts', label: 'Yazı Tipleri', icon: '🔤' },
   { id: 'profile_effects', label: 'Profil Efektleri', icon: '🌟' },
   { id: 'decorations', label: 'Avatar Çerçeveleri', icon: '🖼️' },
   { id: 'name_effects', label: 'İsim Efektleri', icon: '💫' },
@@ -261,5 +271,8 @@ export const RARITY_FILTERS = [
  */
 export function canUseEffect(effectId, user) {
   if (!user) return false;
-  return Array.isArray(user.unlocked_effects) && user.unlocked_effects.includes(effectId);
+  if (Array.isArray(user.unlocked_effects) && user.unlocked_effects.includes(effectId)) {
+    return true;
+  }
+  return isFontUnlockedForUser(effectId, user);
 }

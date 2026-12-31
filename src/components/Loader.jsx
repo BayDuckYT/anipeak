@@ -27,7 +27,9 @@ export default function Loader({ text = 'Sayfa yükleniyor…', fullScreen = tru
         <div className="mp-loader__logo-window">
           <img
             className="mp-loader__logo"
-            src="/mahorapeak-noel-wordmark.webp?v=1"
+            src="/mahorapeak-noel-wordmark-480.webp?v=1"
+            width="360"
+            height="120"
             alt="MahoraPeak"
             onError={(event) => {
               event.currentTarget.style.display = 'none';

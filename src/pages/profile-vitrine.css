@@ -15,7 +15,7 @@
   position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none;
 }
 .profile-vitrine-art {
-  background: url('/tokyo-night-4k.jpg') center 47% / cover no-repeat;
+  background: url('/tokyo-night-mobile.webp') center 47% / cover no-repeat;
   z-index: -3;
 }
 .profile-vitrine-effect { object-fit: cover; mix-blend-mode: screen; opacity: .78; z-index: -2; }

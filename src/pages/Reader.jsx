@@ -17,6 +17,7 @@ import ChapterRating from '../components/ChapterRating.jsx';
 import ReportIssueModal from '../components/ReportIssueModal.jsx';
 import LiveChatPanel from '../components/LiveChatPanel.jsx';
 import { useSEO } from '../hooks/useSEO';
+import ViewportWindow from '../components/ViewportWindow.jsx';
 import Loader from '../components/Loader.jsx';
 import { useImagePreloader } from '../hooks/useImagePreloader';
 import { getChapterNeighbors, parseChapterSlug } from '../lib/readerUtils.js';
@@ -617,14 +618,28 @@ export default function Reader() {
               </Link>
             </div>
           ) : (
-            chapterData.pages.map((p, idx) => (
-              (readingMode === 'scroll' || idx === Math.min(pageIndex, pageCount - 1)) &&
-              <ReaderImage key={`${chapter}-${idx}`} src={activeQuality === 'ai4k' && sampleUrls ? sampleUrls[idx] : p}
-                fallbackSrc={activeQuality === 'ai4k' && sampleUrls ? p : undefined} idx={idx}
-                sampleColorBoost={activeQuality === 'ai4k' && Boolean(sampleUrls)}
-                quality={activeQuality === 'ai4k' ? 'original' : readingMode === 'page' || Math.abs(idx - currentScrollPage) <= 2 ? activeQuality : 'original'}
-                readingMode={readingMode} direction={direction} onNavigate={navigateReader} />
-            ))
+            chapterData.pages.map((p, idx) => {
+              if (readingMode !== 'scroll' && idx !== Math.min(pageIndex, pageCount - 1)) return null;
+              const imgNode = (
+                <ReaderImage key={`${chapter}-${idx}`} src={activeQuality === 'ai4k' && sampleUrls ? sampleUrls[idx] : p}
+                  fallbackSrc={activeQuality === 'ai4k' && sampleUrls ? p : undefined} idx={idx}
+                  sampleColorBoost={activeQuality === 'ai4k' && Boolean(sampleUrls)}
+                  quality={activeQuality === 'ai4k' ? 'original' : readingMode === 'page' || Math.abs(idx - currentScrollPage) <= 2 ? activeQuality : 'original'}
+                  readingMode={readingMode} direction={direction} onNavigate={navigateReader} />
+              );
+              if (readingMode !== 'scroll') return imgNode;
+              return (
+                <ViewportWindow
+                  key={`vp-${chapter}-${idx}`}
+                  estimatedHeight={980}
+                  rootMargin="1100px 0px 1400px 0px"
+                  eager={idx < 3}
+                  recycle={true}
+                >
+                  {imgNode}
+                </ViewportWindow>
+              );
+            })
           )}
         </div>
 

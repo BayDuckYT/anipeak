@@ -1,12 +1,13 @@
 {
   "name": "mahorapeak-scraper",
-  "version": "1.1.0",
-  "description": "MahoraPeak scraper with safe preview mode and guarded publishing",
-  "main": "v63_pipeline.js",
+  "version": "1.2.0",
+  "description": "MahoraPeak v65 scraper with MAL artwork matching and guarded publishing",
+  "main": "v65_pipeline.js",
   "type": "module",
   "scripts": {
-    "start": "node v63_pipeline.js",
-    "v63": "node v63_pipeline.js"
+    "start": "node v65_pipeline.js",
+    "v65": "node v65_pipeline.js",
+    "v63": "node v65_pipeline.js"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1045.0",

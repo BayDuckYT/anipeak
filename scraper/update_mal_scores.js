@@ -21,14 +21,15 @@ const supabase = createClient(process.env.SUPABASE_URL, process.env.SUPABASE_SER
 
 const delay = (ms) => new Promise(r => setTimeout(r, ms));
 
-async function fetchMALScore(title) {
+async function fetchMALScore(title, attempt = 0) {
   try {
     const res = await fetch(`https://api.jikan.moe/v4/manga?q=${encodeURIComponent(title.trim())}&limit=1`);
-    if (res.status === 429) {
+    if (res.status === 429 && attempt < 4) {
       console.log(`  [RATE LIMIT] Jikan API limiti, 2 saniye bekleniyor...`);
-      await delay(2000);
-      return fetchMALScore(title); // Tekrar dene
+      await delay(2000 * (attempt + 1));
+      return fetchMALScore(title, attempt + 1);
     }
+    if (!res.ok) throw new Error(`Jikan HTTP ${res.status}`);
     const json = await res.json();
     if (json?.data?.[0]?.score) {
       return parseFloat(json.data[0].score);
@@ -84,14 +85,8 @@ async function main() {
       console.log(`[OK] ${s.title} — MAL: ${malScore} | Hybrid: ${hybridRating}`);
       updated++;
     } else {
-      // MAL'da bulunamadiysa makul bir puan ver
-      const fallback = parseFloat((Math.random() * (8.5 - 7.0) + 7.0).toFixed(1));
-      await supabase.from('series').update({
-        global_rating: fallback,
-        rating: s.rating > 0 ? s.rating : fallback
-      }).eq('id', s.id);
-
-      console.log(`[FALLBACK] ${s.title} — MAL'da bulunamadi, atanan: ${fallback}`);
+      // Never invent a rating. Keep the existing local score unchanged.
+      console.log(`[ATLA] ${s.title} — güvenilir MAL puanı bulunamadı; veritabanı değiştirilmedi.`);
       failed++;
     }
 

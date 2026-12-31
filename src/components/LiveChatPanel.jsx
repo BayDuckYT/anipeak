@@ -6,6 +6,7 @@ import { useAuth } from '../context/AuthContext';
 import UserBadges from './UserBadges';
 import AnimeAvatar from './AnimeAvatar';
 import effectsData from '../data/effects.json';
+import { getNameFontStyle, getCommentTextFontStyle } from '../data/nameFonts.js';
 
 // Mock messages for simulation
 const MOCK_MESSAGES = [
@@ -75,6 +76,13 @@ export default function LiveChatPanel({ isOpen, onClose }) {
               const isMe = user && (msg.user === user.username || msg.user === 'Misafir');
               const avatarId = msg.active_mix?.avatar || msg.active_decoration || 'none';
               const nameplateId = msg.active_mix?.nameplate || 'none';
+              const msgNameFont = getNameFontStyle(
+                msg.active_mix,
+                msg.active_mix?.nametag && msg.active_mix.nametag !== 'none'
+                  ? { backgroundImage: `url(${effectsData.find(e => e.id === msg.active_mix.nametag)?.url})`, filter: `hue-rotate(${msg.active_mix.hue || 0}deg)` }
+                  : {}
+              );
+              const msgBodyFont = getCommentTextFontStyle(msg.active_mix);
               
               return (
                 <motion.div
@@ -120,8 +128,8 @@ export default function LiveChatPanel({ isOpen, onClose }) {
                       <span 
                         className={`text-[11px] font-black uppercase tracking-tighter drop-shadow-[0_2px_8px_rgba(0,0,0,1)] ${
                           msg.isElite ? 'rank-glow-gold text-amber-100' : 'text-slate-300'
-                        } ${msg.active_mix?.nametag && msg.active_mix.nametag !== 'none' ? 'name-effect-text' : ''}`}
-                        style={msg.active_mix?.nametag && msg.active_mix.nametag !== 'none' ? { backgroundImage: `url(${effectsData.find(e => e.id === msg.active_mix.nametag)?.url})`, filter: `hue-rotate(${msg.active_mix.hue || 0}deg)` } : {}}
+                        } ${msg.active_mix?.nametag && msg.active_mix.nametag !== 'none' ? 'name-effect-text' : ''} ${msgNameFont.className}`}
+                        style={msgNameFont.style}
                       >
                         {msg.user}
                       </span>
@@ -129,11 +137,14 @@ export default function LiveChatPanel({ isOpen, onClose }) {
                       <span className="text-[8px] text-slate-500/60 font-bold">{msg.time}</span>
                     </div>
 
-                    <div className={`px-4 py-2.5 rounded-2xl text-[13px] leading-relaxed font-medium transition-all ${
-                      isMe 
-                        ? 'bg-purple-600/20 text-white border border-purple-500/20 shadow-neon-purple/20' 
-                        : 'bg-white/5 border border-white/5 text-slate-200 shadow-xl'
-                    }`}>
+                    <div
+                      className={`px-4 py-2.5 rounded-2xl text-[13px] leading-relaxed font-medium transition-all ${msgBodyFont.className} ${
+                        isMe 
+                          ? 'bg-purple-600/20 text-white border border-purple-500/20 shadow-neon-purple/20' 
+                          : 'bg-white/5 border border-white/5 text-slate-200 shadow-xl'
+                      }`}
+                      style={msgBodyFont.style}
+                    >
                       {msg.text}
                     </div>
                   </div>

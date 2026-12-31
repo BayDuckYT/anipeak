@@ -61,6 +61,8 @@ export default function StarRating({ seriesId, initialRating }) {
         {[1, 2, 3, 4, 5].map((star) => (
           <button
             key={star}
+            type="button"
+            aria-label={`${star} yıldız ver`}
             disabled={!user}
             onMouseEnter={() => setHover(star)}
             onMouseLeave={() => setHover(0)}

@@ -89,10 +89,28 @@
 
   <link rel="dns-prefetch" href="//pub-56389f4fc14f4af4b80a25136a28126e.r2.dev" />
 
-  <!-- Preconnect: kritik bağlantılar önce kurulsun (Görsel ve Veri CDN'leri) -->
+  <!-- Preconnect: yalnızca en kritik 2 kaynak (Lighthouse <= 4 preconnect kuralı) -->
   <link rel="preconnect" href="https://wsrv.nl" crossorigin />
-  <link rel="preconnect" href="https://pub-56389f4fc14f4af4b80a25136a28126e.r2.dev" crossorigin />
-  <link rel="preconnect" href="https://yrcrgkdikkaeccikdzvw.supabase.co" crossorigin>
+  <link rel="preconnect" href="https://yrcrgkdikkaeccikdzvw.supabase.co" crossorigin />
+
+  <!-- LCP Hızlandırma: Yalnızca ana sayfada (/) Hero görselini ilk milisaniyede önyükle -->
+  <script>
+    if (location.pathname === '/') {
+      var l = document.createElement('link');
+      l.rel = 'preload';
+      l.as = 'image';
+      l.fetchPriority = 'high';
+      l.href = window.innerWidth <= 768 ? '/welcome/one-piece-960.webp' : '/featured/one-piece.webp';
+      document.head.appendChild(l);
+    }
+    // Kozmetik özel yazı tipleri ilk boyamadan sonra boşta yüklenir (0ms render-block)
+    (window.requestIdleCallback || function (cb) { setTimeout(cb, 1800); })(function () {
+      var f = document.createElement('link');
+      f.rel = 'stylesheet';
+      f.href = 'https://fonts.googleapis.com/css2?family=Bangers&family=Caveat:wght@600;700&family=Chakra+Petch:wght@600;700&family=Cinzel:wght@600;700&family=Cinzel+Decorative:wght@700;900&family=Grenze+Gotisch:wght@600;800&family=Marck+Script&family=Orbitron:wght@700;900&family=Rubik+Glitch&family=Rubik+Wet+Paint&family=Silkscreen:wght@400;700&family=Syncopate:wght@700&display=swap';
+      document.head.appendChild(f);
+    });
+  </script>
 
   <!-- 4. Kritik Satır İçi CSS (Critical CSS) — İlk ekran "beyaz flash" olmadan yüklensin -->
   <style>
@@ -327,7 +345,7 @@
       <span class="mp-loader__spark" aria-hidden="true"></span>
       <section class="mp-loader__card" aria-label="MahoraPeak yükleniyor">
         <div class="mp-loader__logo-window">
-          <img class="mp-loader__logo" src="/mahorapeak-noel-wordmark.webp?v=1" alt="MahoraPeak" onerror="this.style.display='none';this.nextElementSibling.style.display='flex'" />
+          <img class="mp-loader__logo" src="/mahorapeak-noel-wordmark-480.webp?v=1" width="320" height="106" alt="MahoraPeak" onerror="this.style.display='none';this.nextElementSibling.style.display='flex'" />
           <div class="mp-loader__fallback-logo" aria-hidden="true">MAHORA<span>PEAK</span></div>
         </div>
         <p class="mp-loader__eyebrow">Manga · Anime · Keşif</p>

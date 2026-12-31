@@ -1,10 +1,11 @@
 import ProfileHero from './ProfileHero';
 import './profile-vitrine.css';
+import { NAME_FONTS } from '../data/nameFonts.js';
 import React, { useState, useEffect, useRef, useMemo, useCallback } from 'react';
 import { createPortal } from 'react-dom';
 import { useParams, Navigate, useLocation, Link, useNavigate } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
-import aetheIconV2 from '../assets/aetheiconv2.png';
+import aetheIconV2 from '../assets/aetheiconv2.webp';
 import { 
   Zap, 
   BookOpen, 
@@ -52,7 +53,11 @@ import {
   Gem,
   Ghost,
   Trophy,
+  Search,
+  SlidersHorizontal,
+  RotateCcw,
 } from 'lucide-react';
+import ViewportWindow from '../components/ViewportWindow.jsx';
 import { useAuth, getLevelInfo } from '../context/AuthContext.jsx';
 import { supabase } from '../lib/supabaseClient';
 import { useApp } from '../context/AppContext.jsx';
@@ -61,6 +66,7 @@ import UserBadges from '../components/UserBadges';
 import { getOptimizedImage } from '../utils/imageOpt.js';
 import effectsData from '../data/effects.json';
 import nameplatesData from '../data/nameplates.json';
+import marketThumbs from '../data/marketThumbs.json';
 import { StaticImageFallback } from '../components/StaticImageFallback.jsx';
 import Cropper from 'react-easy-crop';
 import { uploadAvatar } from '../lib/imageService';
@@ -166,10 +172,27 @@ export default function ProfileShowcase() {
 
   const [activeTab, setActiveTab] = useState('okunanlar');
   const [showLinksModal, setShowLinksModal] = useState(false);
-  const [isDrawerOpen, setIsDrawerOpen] = useState(false);
   const [hoveredEffectId, setHoveredEffectId] = useState(null);
-  const [visibleDecorationCount, setVisibleDecorationCount] = useState(20);
+  const [visibleDecorationCount, setVisibleDecorationCount] = useState(24);
   const [decorationCategory, setDecorationCategory] = useState('Tümü');
+  const [cosmeticSearch, setCosmeticSearch] = useState('');
+  const [ownedCosmeticsOnly, setOwnedCosmeticsOnly] = useState(false);
+  const [showColorControls, setShowColorControls] = useState(false);
+  const customizeSectionRef = useRef(null);
+  const hueSaveTimerRef = useRef(null);
+
+  const openInlineCustomize = useCallback((category = 'Tümü') => {
+    setDecorationCategory(typeof category === 'string' ? category : 'Tümü');
+    setVisibleDecorationCount(24);
+    setActiveTab('kozmetikler');
+    window.requestAnimationFrame(() => {
+      customizeSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    });
+  }, []);
+
+  useEffect(() => () => {
+    if (hueSaveTimerRef.current) window.clearTimeout(hueSaveTimerRef.current);
+  }, []);
   const [activeDecoration, setActiveDecoration] = useState(isOwnProfile ? (currentUser?.active_decoration || 'none') : 'none');
   const [userLinks, setUserLinks] = useState(isOwnProfile ? (currentUser?.links || []) : []);
   const [profileData, setProfileData] = useState(null);
@@ -742,26 +765,97 @@ export default function ProfileShowcase() {
   };
 
   const decorationEffectsData = useMemo(() => effectsData, []);
-  const categories = useMemo(() => ['Tümü', ...new Set(decorationEffectsData.map(d => d.category))], [decorationEffectsData]);
+  const formattedNameplates = useMemo(
+    () => nameplatesData.map((n, i) => ({ id: `nameplate_${n}`, label: `İsim Plakası ${i + 1}`, url: n, category: 'nameplates' })),
+    []
+  );
+  const allCosmeticsList = useMemo(
+    () => [...NAME_FONTS, ...decorationEffectsData, ...formattedNameplates],
+    [decorationEffectsData, formattedNameplates]
+  );
+
+  const cosmeticCategoryCounts = useMemo(() => {
+    const avatarCount = decorationEffectsData.filter(d => d.category === 'avatar_decorations' || d.category === 'decorations').length;
+    const auraCount = decorationEffectsData.filter(d => d.category === 'profile_effects').length;
+    const nameEffectCount = decorationEffectsData.filter(d => d.category === 'name_effects').length;
+    return {
+      'Tümü': allCosmeticsList.length,
+      'Avatar Çerçeveleri': avatarCount,
+      'Auralar': auraCount,
+      'Plaketler': formattedNameplates.length,
+      'İsim Efektleri': nameEffectCount,
+      'Yazı Tipleri': NAME_FONTS.length,
+    };
+  }, [allCosmeticsList.length, decorationEffectsData, formattedNameplates.length]);
 
   const filteredDecorations = useMemo(() => {
     let result = [];
-    if (decorationCategory === 'Tümü') result = decorationEffectsData;
+    if (decorationCategory === 'Tümü') result = allCosmeticsList;
     else if (decorationCategory === 'Auralar') result = decorationEffectsData.filter(d => d.category === 'profile_effects');
     else if (decorationCategory === 'Avatar Çerçeveleri') result = decorationEffectsData.filter(d => d.category === 'avatar_decorations' || d.category === 'decorations');
-    else if (decorationCategory === 'Plaketler') result = nameplatesData.map((n, i) => ({ id: `nameplate_${n}`, label: `İsim Plakası ${i + 1}`, url: n, category: 'nameplates' }));
+    else if (decorationCategory === 'Plaketler') result = formattedNameplates;
     else if (decorationCategory === 'İsim Efektleri') result = decorationEffectsData.filter(d => d.category === 'name_effects');
+    else if (decorationCategory === 'Yazı Tipleri') result = NAME_FONTS;
     else result = decorationEffectsData.filter(d => d.category === decorationCategory);
 
-    // Satın alınanlar (kilidi açık olanlar) üstte çıksın
+    const q = cosmeticSearch.trim().toLocaleLowerCase('tr-TR');
+    if (q) {
+      result = result.filter(item =>
+        (item.label || '').toLocaleLowerCase('tr-TR').includes(q) ||
+        (item.id || '').toLocaleLowerCase('tr-TR').includes(q)
+      );
+    }
+
+    if (ownedCosmeticsOnly) {
+      result = result.filter(item => canUseEffect(item.id, currentUser));
+    }
+
+    // Kuşanılanlar en üstte, ardından satın alınanlar (kilidi açık), sonra kilitliler
     return [...result].sort((a, b) => {
+      const isItemActive = (item) =>
+        item.category === 'nameplates' ? mixState.nameplate === item.id
+        : item.category === 'profile_effects' ? mixState.profile_effect === item.id
+        : item.category === 'name_effects' ? mixState.nametag === item.id
+        : item.category === 'name_fonts' ? mixState.name_font === item.id
+        : mixState.avatar === item.id;
+      const aActive = isItemActive(a);
+      const bActive = isItemActive(b);
+      if (aActive && !bActive) return -1;
+      if (!aActive && bActive) return 1;
       const aUnlocked = canUseEffect(a.id, currentUser);
       const bUnlocked = canUseEffect(b.id, currentUser);
       if (aUnlocked && !bUnlocked) return -1;
       if (!aUnlocked && bUnlocked) return 1;
       return 0;
     });
-  }, [decorationCategory, decorationEffectsData, currentUser]);
+  }, [decorationCategory, allCosmeticsList, decorationEffectsData, formattedNameplates, cosmeticSearch, ownedCosmeticsOnly, currentUser, mixState]);
+
+  const visibleDecorationChunks = useMemo(() => {
+    const sliced = filteredDecorations.slice(0, visibleDecorationCount);
+    const chunkSize = decorationCategory === 'Plaketler' ? 8 : 12;
+    const chunks = [];
+    for (let i = 0; i < sliced.length; i += chunkSize) {
+      chunks.push(sliced.slice(i, i + chunkSize));
+    }
+    return chunks;
+  }, [filteredDecorations, visibleDecorationCount, decorationCategory]);
+
+  const scheduleHueSave = useCallback((nextMix) => {
+    if (hueSaveTimerRef.current) window.clearTimeout(hueSaveTimerRef.current);
+    hueSaveTimerRef.current = window.setTimeout(() => {
+      updateProfile({ active_mix: nextMix });
+    }, 240);
+  }, [updateProfile]);
+
+  const updateMixAndSave = useCallback((patch, toastLabel = null) => {
+    setMixState(prev => {
+      const nextMix = { ...prev, ...patch };
+      if ('avatar' in patch) setActiveDecoration(patch.avatar || 'none');
+      updateProfile({ active_mix: nextMix });
+      return nextMix;
+    });
+    if (toastLabel) showToast(toastLabel);
+  }, [updateProfile]);
 
   const getSocialIcon = (platform) => {
     switch (platform) {
@@ -787,6 +881,13 @@ export default function ProfileShowcase() {
       default: return link.value;
     }
   };
+
+  const [deferredEffectsReady, setDeferredEffectsReady] = useState(false);
+
+  useEffect(() => {
+    const t = window.setTimeout(() => setDeferredEffectsReady(true), 1200);
+    return () => window.clearTimeout(t);
+  }, []);
 
   if (loadingProfile) {
     return <Loader fullScreen={false} text="Profil Yükleniyor..." />;
@@ -930,12 +1031,29 @@ export default function ProfileShowcase() {
       )}
 
                <div className="profile-layout flex flex-col lg:flex-row gap-6 lg:gap-8 items-start max-w-[1700px] mx-auto px-4 sm:px-6">
-          
+          {!isOwnProfile && profileData?.privacy_settings?.publicProfile === false ? (
+            <div className="w-full max-w-xl mx-auto my-12 rounded-3xl border border-white/10 bg-[#0d0a1a]/95 p-10 text-center shadow-2xl">
+              <div className="mx-auto mb-4 grid h-16 w-16 place-items-center rounded-2xl border border-emerald-400/30 bg-emerald-500/10 text-emerald-300">
+                <EyeOff size={28} />
+              </div>
+              <h2 className="text-2xl font-black text-white tracking-tight">Bu Profil Gizli</h2>
+              <p className="mt-2 text-sm text-zinc-400 leading-relaxed">
+                <strong className="text-white">{displayUser.username}</strong> Gölge Modunu etkinleştirmiş. Profil detayları yalnızca hesabın sahibine görünür.
+              </p>
+              <Link
+                to="/kutuphane"
+                className="mt-6 inline-flex items-center gap-2 rounded-xl bg-white/10 hover:bg-white/15 border border-white/15 px-5 py-2.5 text-xs font-bold text-white transition"
+              >
+                Kütüphaneye Dön
+              </Link>
+            </div>
+          ) : (
+            <>
           {/* ── LEFT SIDEBAR (SCREENSHOT 1 STYLE) ── */}
           <aside className="w-full lg:w-[320px] shrink-0 space-y-6">
             <div className="bg-[#070511]/80 border border-white/20 rounded-[2.5rem] overflow-hidden p-6 sm:p-8 flex flex-col items-center relative backdrop-blur-3xl shadow-[0_0_50px_rgba(0,0,0,0.8)]">
-               {effectsData.find(e => e.id === displayUser.active_mix?.profile_effect)?.url && (
-                 <img className="profile-sidebar-effect" alt="" aria-hidden="true"
+               {deferredEffectsReady && effectsData.find(e => e.id === displayUser.active_mix?.profile_effect)?.url && (
+                 <img className="profile-sidebar-effect" alt="" aria-hidden="true" loading="lazy" decoding="async"
                    src={effectsData.find(e => e.id === displayUser.active_mix.profile_effect).url}
                    style={{ filter: 'hue-rotate(' + (Number(displayUser.active_mix?.hue) || 0) + 'deg)' }} />
                )}
@@ -1073,7 +1191,7 @@ export default function ProfileShowcase() {
                <div className="w-full space-y-3">
                   {isOwnProfile ? (
                     <>
-                      <button onClick={() => { setDecorationCategory('Tümü'); setVisibleDecorationCount(20); setIsDrawerOpen(true); }} className="profile-sidebar-customize">Kozmetikleri düzenle</button>
+                      <button onClick={() => openInlineCustomize('Tümü')} className="profile-sidebar-customize">Kozmetikleri düzenle</button>
                       <button onClick={() => navigate('/settings')} className="w-full py-4 rounded-2xl bg-white/5 border border-white/20 hover:bg-white/10 text-white text-[10px] font-black uppercase tracking-widest transition-all backdrop-blur-md shadow-lg">PROFİLİ DÜZENLE</button>
                       <button onClick={() => navigate('/elite-upgrade')} className={`w-full py-4 rounded-2xl text-[10px] font-black uppercase tracking-widest shadow-xl transition-all flex items-center justify-center gap-2 border hover:scale-[1.02] active:scale-[0.98] ${
                         displayUser.active_plan_id === 'aethe' ? 'bg-gradient-to-r from-rose-600 to-pink-500 shadow-rose-500/50 border-rose-400 text-white' :
@@ -1191,16 +1309,12 @@ export default function ProfileShowcase() {
           following={isFollowing}
           onFollow={() => currentUser ? handleFollow() : navigate('/auth?mode=login')}
           onMessage={() => currentUser ? handleStartChat() : navigate('/auth?mode=login')}
-          onCustomize={(category) => {
-            setDecorationCategory(typeof category === 'string' ? category : 'Tümü');
-            setVisibleDecorationCount(20);
-            setIsDrawerOpen(true);
-          }}
+          onCustomize={(category) => openInlineCustomize(typeof category === 'string' ? category : 'Tümü')}
           onSettings={() => navigate('/settings')}
           stats={[readHistory.length, favoritesCount, followersCount]} />
       </div>
             {/* ACTION BAR & TABS */}
-            <div className="flex flex-col sm:flex-row items-center justify-between gap-4 sticky top-4 z-40 bg-[#070511]/80 backdrop-blur-xl border border-white/10 rounded-[2rem] p-2 shadow-2xl">
+            <div ref={customizeSectionRef} className="scroll-mt-24 flex flex-col sm:flex-row items-center justify-between gap-4 sticky top-4 z-40 bg-[#070511]/80 backdrop-blur-xl border border-white/10 rounded-[2rem] p-2 shadow-2xl">
               <div className="flex flex-wrap w-full sm:w-auto items-center justify-center rounded-[1.5rem] bg-white/5 p-1 border border-white/5">
                 {tabs.map((tab) => (
                   <button
@@ -1222,8 +1336,13 @@ export default function ProfileShowcase() {
               
               {isOwnProfile && (
                 <button 
-                  onClick={() => setIsDrawerOpen(true)}
-                  className="w-full sm:w-auto flex items-center justify-center gap-2 px-8 py-3 rounded-xl bg-gradient-to-r from-purple-600 to-blue-600 text-white text-[10px] font-black uppercase tracking-widest shadow-[0_0_20px_rgba(124,58,237,0.4)] hover:shadow-[0_0_30px_rgba(124,58,237,0.6)] transition-all border border-purple-400/50"
+                  onClick={() => openInlineCustomize(activeTab === 'kozmetikler' ? decorationCategory : 'Tümü')}
+                  aria-pressed={activeTab === 'kozmetikler'}
+                  className={`w-full sm:w-auto flex items-center justify-center gap-2 px-7 py-3 rounded-xl text-white text-[10px] font-black uppercase tracking-widest transition-all border ${
+                    activeTab === 'kozmetikler'
+                      ? 'bg-gradient-to-r from-violet-600 via-purple-600 to-indigo-600 border-white/60 shadow-[0_0_28px_rgba(139,92,246,0.65)] ring-2 ring-purple-400/40'
+                      : 'bg-gradient-to-r from-purple-600 to-blue-600 border-purple-400/50 shadow-[0_0_20px_rgba(124,58,237,0.4)] hover:shadow-[0_0_30px_rgba(124,58,237,0.6)]'
+                  }`}
                 >
                   <Palette size={14} /> GÖRÜNÜMÜ ÖZELLEŞTİR
                 </button>
@@ -1251,7 +1370,15 @@ export default function ProfileShowcase() {
                            </div>
                         </div>
 
-                        {readHistory.length > 0 ? (
+                        {!isOwnProfile && displayUser?.privacy_settings?.showActivity === false ? (
+                           <div className="py-16 text-center rounded-3xl bg-white/[0.02] border border-white/[0.06] flex flex-col items-center justify-center p-8">
+                              <EyeOff size={40} className="text-zinc-500 mb-3" />
+                              <h4 className="text-white font-bold text-sm mb-1">Okuma Aktivitesi Gizli</h4>
+                              <p className="text-zinc-400 text-xs max-w-sm">
+                                 Bu kullanıcı Gölge Modu ayarlarından aktivite görünürlüğünü kapatmış.
+                              </p>
+                           </div>
+                        ) : readHistory.length > 0 ? (
                            <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-6">
                               {readHistory.map((h, i) => (
                                 <Link 
@@ -1443,6 +1570,531 @@ export default function ProfileShowcase() {
                         )}
                      </div>
                   )}
+
+                  {activeTab === 'kozmetikler' && isOwnProfile && (
+                     <div className="space-y-6">
+                        {/* Header & Quick Controls */}
+                        <div className="rounded-3xl bg-[#0e0c1b]/95 border border-white/10 p-5 sm:p-6 space-y-5 shadow-2xl">
+                           <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+                              <div>
+                                 <h3 className="text-xl sm:text-2xl font-black text-white uppercase tracking-tight flex items-center gap-2.5">
+                                    <Palette size={22} className="text-purple-400" /> GÖRÜNÜMÜ ÖZELLEŞTİR
+                                 </h3>
+                                 <p className="text-xs text-zinc-400 mt-1">
+                                    Kozmetik seçtiğinde yukarıdaki profil vitrinin anında güncellenir • <span className="text-purple-300 font-bold">{filteredDecorations.length} sonuç</span>
+                                 </p>
+                              </div>
+
+                              <div className="flex flex-wrap items-center gap-2.5">
+                                 <button
+                                    type="button"
+                                    onClick={() => setOwnedCosmeticsOnly(v => !v)}
+                                    aria-pressed={ownedCosmeticsOnly}
+                                    className={`inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-[10px] font-black uppercase tracking-widest border transition-all ${
+                                       ownedCosmeticsOnly
+                                          ? 'bg-emerald-500/20 border-emerald-400/50 text-emerald-200 shadow-[0_0_15px_rgba(16,185,129,0.2)]'
+                                          : 'bg-white/5 border-white/10 text-zinc-300 hover:bg-white/10 hover:text-white'
+                                    }`}
+                                 >
+                                    <Check size={13} /> Sadece Sahip Olduklarım
+                                 </button>
+
+                                 <button
+                                    type="button"
+                                    onClick={() => setShowColorControls(v => !v)}
+                                    aria-expanded={showColorControls}
+                                    className={`inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-[10px] font-black uppercase tracking-widest border transition-all ${
+                                       showColorControls
+                                          ? 'bg-purple-500/20 border-purple-400/50 text-purple-200'
+                                          : 'bg-white/5 border-white/10 text-zinc-300 hover:bg-white/10 hover:text-white'
+                                    }`}
+                                 >
+                                    <SlidersHorizontal size={13} /> Renk & Ton Ayarları
+                                    {((mixState.hue || 0) !== 0 || (mixState.nameplateHue || 0) !== 0 || (mixState.nametagHue || 0) !== 0) && (
+                                       <span className="w-2 h-2 rounded-full bg-purple-400" />
+                                    )}
+                                 </button>
+
+                                 <button
+                                    type="button"
+                                    onClick={() => navigate('/market')}
+                                    className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-gradient-to-r from-purple-600 to-indigo-600 hover:brightness-110 text-white text-[10px] font-black uppercase tracking-widest border border-purple-400/40 shadow-lg transition-all"
+                                 >
+                                    <ShoppingCart size={13} /> Aura Market
+                                 </button>
+                              </div>
+                           </div>
+
+                           {/* Search + Category Filter Pills */}
+                           <div className="flex flex-col md:flex-row gap-3 items-stretch md:items-center">
+                              <div className="relative md:w-72 shrink-0">
+                                 <Search size={15} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-zinc-400 pointer-events-none" />
+                                 <input
+                                    id="profile-cosmetic-search"
+                                    type="text"
+                                    value={cosmeticSearch}
+                                    onChange={(e) => { setCosmeticSearch(e.target.value); setVisibleDecorationCount(24); }}
+                                    placeholder="Efekt, çerçeve, plaka ara..."
+                                    className="w-full pl-10 pr-9 py-2.5 rounded-xl bg-black/50 border border-white/10 focus:border-purple-400/60 focus:outline-none text-xs text-white placeholder:text-zinc-500 transition-colors"
+                                 />
+                                 {cosmeticSearch && (
+                                    <button
+                                       type="button"
+                                       aria-label="Aramayı temizle"
+                                       onClick={() => setCosmeticSearch('')}
+                                       className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 text-zinc-400 hover:text-white"
+                                    >
+                                       <X size={13} />
+                                    </button>
+                                 )}
+                              </div>
+
+                              <div className="flex items-center gap-2 overflow-x-auto no-scrollbar py-0.5">
+                                 {['Tümü', 'Avatar Çerçeveleri', 'Auralar', 'Plaketler', 'İsim Efektleri', 'Yazı Tipleri'].map((cat) => (
+                                    <button
+                                       key={cat}
+                                       type="button"
+                                       onClick={() => { setDecorationCategory(cat); setVisibleDecorationCount(24); }}
+                                       className={`inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl text-[10px] font-black uppercase tracking-wider transition-all whitespace-nowrap shrink-0 border ${
+                                          decorationCategory === cat
+                                             ? 'bg-white text-black border-white shadow-[0_0_16px_rgba(255,255,255,0.25)]'
+                                             : 'bg-white/5 text-zinc-300 border-white/10 hover:text-white hover:bg-white/10'
+                                       }`}
+                                    >
+                                       <span>{cat}</span>
+                                       <span className={`text-[9px] px-1.5 py-0.5 rounded-md ${decorationCategory === cat ? 'bg-black/10 text-black' : 'bg-white/10 text-zinc-400'}`}>
+                                          {cosmeticCategoryCounts[cat] ?? 0}
+                                       </span>
+                                    </button>
+                                 ))}
+                              </div>
+                           </div>
+
+                           {/* Active Equipped Quick-Clear Bar */}
+                           {(() => {
+                              const activeSlots = [
+                                 { key: 'avatar', label: 'Çerçeve', val: mixState.avatar },
+                                 { key: 'profile_effect', label: 'Profil Efekti', val: mixState.profile_effect },
+                                 { key: 'nameplate', label: 'İsim Plakası', val: mixState.nameplate },
+                                 { key: 'nametag', label: 'İsim Efekti', val: mixState.nametag },
+                                 { key: 'name_font', label: 'Yazı Tipi', val: mixState.name_font },
+                              ].filter(s => s.val && s.val !== 'none');
+
+                              if (activeSlots.length === 0) return null;
+                              return (
+                                 <div className="flex flex-wrap items-center gap-2 pt-3 border-t border-white/10">
+                                    <span className="text-[10px] font-black uppercase tracking-widest text-zinc-400 mr-1">Aktif:</span>
+                                    {activeSlots.map(slot => {
+                                       const found = allCosmeticsList.find(c => c.id === slot.val);
+                                       return (
+                                          <button
+                                             key={slot.key}
+                                             type="button"
+                                             onClick={() => updateMixAndSave({ [slot.key]: 'none' }, `${slot.label} kaldırıldı`)}
+                                             title={`${slot.label} kaldır`}
+                                             className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-purple-500/15 border border-purple-400/30 text-[10px] font-bold text-purple-100 hover:bg-rose-500/20 hover:border-rose-400/40 hover:text-rose-100 transition-colors"
+                                          >
+                                             <span className="text-purple-300">{slot.label}:</span>
+                                             <span className="max-w-[130px] truncate">{found?.label || slot.val}</span>
+                                             <X size={11} className="shrink-0 opacity-75" />
+                                          </button>
+                                       );
+                                    })}
+                                    {activeSlots.length > 1 && (
+                                       <button
+                                          type="button"
+                                          onClick={() => updateMixAndSave({ avatar: 'none', profile_effect: 'none', nameplate: 'none', nametag: 'none', name_font: 'none' }, 'Tüm kozmetikler sıfırlandı')}
+                                          className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-white/5 border border-white/10 text-[10px] font-bold text-zinc-400 hover:text-white hover:bg-white/10 transition-colors ml-auto"
+                                       >
+                                          <RotateCcw size={11} /> Tümünü Temizle
+                                       </button>
+                                    )}
+                                 </div>
+                              );
+                           })()}
+
+                           {/* Collapsible Color / Hue & Font Controls */}
+                           {showColorControls && (
+                              <div className="pt-4 border-t border-white/10 grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
+                                 {/* Aura Rengi Slider */}
+                                 <div className="p-4 rounded-2xl bg-black/40 border border-white/10 space-y-3">
+                                    <div className="flex justify-between items-center">
+                                       <div className="flex items-center gap-2 text-[10px] font-black text-white uppercase tracking-widest">
+                                          <Paintbrush size={13} className="text-blue-400" /> Profil Efekti Tonu
+                                       </div>
+                                       <div className="flex items-center gap-2">
+                                          <span className="text-[10px] font-black text-zinc-400">{mixState.hue || 0}°</span>
+                                          {(mixState.hue || 0) !== 0 && (
+                                             <button type="button" onClick={() => updateMixAndSave({ hue: 0 })} className="text-[9px] text-purple-300 hover:text-white">Sıfırla</button>
+                                          )}
+                                       </div>
+                                    </div>
+                                    <input
+                                       type="range" min="0" max="360" value={mixState.hue || 0}
+                                       onChange={(e) => {
+                                          const val = parseInt(e.target.value, 10);
+                                          const nextMix = { ...mixState, hue: val };
+                                          setMixState(nextMix);
+                                          scheduleHueSave(nextMix);
+                                       }}
+                                       className="w-full h-1.5 bg-zinc-800 rounded-full appearance-none cursor-pointer accent-purple-500"
+                                    />
+                                 </div>
+
+                                 {/* İsim Plakası Rengi Slider */}
+                                 <div className="p-4 rounded-2xl bg-black/40 border border-white/10 space-y-3">
+                                    <div className="flex justify-between items-center">
+                                       <div className="flex items-center gap-2 text-[10px] font-black text-white uppercase tracking-widest">
+                                          <Paintbrush size={13} className="text-amber-400" /> İsim Plakası Tonu
+                                       </div>
+                                       <div className="flex items-center gap-2">
+                                          <span className="text-[10px] font-black text-zinc-400">{mixState.nameplateHue || 0}°</span>
+                                          {(mixState.nameplateHue || 0) !== 0 && (
+                                             <button type="button" onClick={() => updateMixAndSave({ nameplateHue: 0 })} className="text-[9px] text-amber-300 hover:text-white">Sıfırla</button>
+                                          )}
+                                       </div>
+                                    </div>
+                                    <input
+                                       type="range" min="0" max="360" value={mixState.nameplateHue || 0}
+                                       onChange={(e) => {
+                                          const val = parseInt(e.target.value, 10);
+                                          const nextMix = { ...mixState, nameplateHue: val };
+                                          setMixState(nextMix);
+                                          scheduleHueSave(nextMix);
+                                       }}
+                                       className="w-full h-1.5 bg-zinc-800 rounded-full appearance-none cursor-pointer accent-amber-500"
+                                    />
+                                 </div>
+
+                                 {/* İsim Efekti Rengi Slider */}
+                                 <div className="p-4 rounded-2xl bg-black/40 border border-white/10 space-y-3">
+                                    <div className="flex justify-between items-center">
+                                       <div className="flex items-center gap-2 text-[10px] font-black text-white uppercase tracking-widest">
+                                          <Paintbrush size={13} className="text-pink-400" /> İsim Efekti Tonu
+                                       </div>
+                                       <div className="flex items-center gap-2">
+                                          <span className="text-[10px] font-black text-zinc-400">{mixState.nametagHue || 0}°</span>
+                                          {(mixState.nametagHue || 0) !== 0 && (
+                                             <button type="button" onClick={() => updateMixAndSave({ nametagHue: 0 })} className="text-[9px] text-pink-300 hover:text-white">Sıfırla</button>
+                                          )}
+                                       </div>
+                                    </div>
+                                    <input
+                                       type="range" min="0" max="360" value={mixState.nametagHue || 0}
+                                       onChange={(e) => {
+                                          const val = parseInt(e.target.value, 10);
+                                          const nextMix = { ...mixState, nametagHue: val };
+                                          setMixState(nextMix);
+                                          scheduleHueSave(nextMix);
+                                       }}
+                                       className="w-full h-1.5 bg-zinc-800 rounded-full appearance-none cursor-pointer accent-pink-500"
+                                    />
+                                 </div>
+
+                                 {/* Özel Yazı Tipi Ayarı */}
+                                 <div className="p-4 rounded-2xl bg-purple-500/10 border border-purple-500/25 flex flex-col justify-between gap-2.5">
+                                    <div className="flex items-center justify-between gap-2">
+                                       <div className="text-[10px] font-black text-white uppercase tracking-widest">Özel Yazı Tipi</div>
+                                       {mixState.name_font && mixState.name_font !== 'none' && (
+                                          <button
+                                             type="button"
+                                             onClick={() => updateMixAndSave({ name_font: 'none' }, 'Yazı tipi sıfırlandı')}
+                                             className="px-2.5 py-1 rounded-lg bg-white/10 hover:bg-white/20 text-[9px] font-black text-zinc-200 uppercase"
+                                          >
+                                             Varsayılan
+                                          </button>
+                                       )}
+                                    </div>
+                                    <label className="flex items-center justify-between gap-3 cursor-pointer">
+                                       <span className="text-[11px] font-semibold text-zinc-200">Yorum metninde de uygula</span>
+                                       <input
+                                          type="checkbox"
+                                          checked={mixState.comment_font_enabled !== false}
+                                          onChange={(e) => updateMixAndSave({ comment_font_enabled: e.target.checked })}
+                                          className="w-4 h-4 accent-purple-500 cursor-pointer"
+                                       />
+                                    </label>
+                                 </div>
+
+                                 {/* Yorum Kutusu Rengi */}
+                                 {(['Baş Admin', 'Yönetici', 'Admin Yardımcısı'].includes(currentUser?.role) || currentUser?.active_plan_id === 'aethe') && (
+                                    <div className="p-4 rounded-2xl bg-black/40 border border-white/10 flex flex-col justify-between gap-2.5">
+                                       <div className="flex items-center gap-2 text-[10px] font-black text-white uppercase tracking-widest">
+                                          <Paintbrush size={13} className="text-purple-400" /> Yorum Kutusu Rengi
+                                       </div>
+                                       <div className="flex items-center gap-3">
+                                          <button
+                                             type="button"
+                                             onClick={() => updateMixAndSave({ commentColor: 'none' })}
+                                             className={`px-3 py-1.5 rounded-lg border text-[9px] font-bold uppercase transition-all ${(!mixState.commentColor || mixState.commentColor === 'none') ? 'bg-purple-600 border-transparent text-white' : 'bg-white/5 border-white/10 text-zinc-400'}`}
+                                          >
+                                             Varsayılan
+                                          </button>
+                                          <label className="inline-flex items-center gap-2 text-[10px] font-bold text-zinc-300 cursor-pointer">
+                                             <span>Renk:</span>
+                                             <input
+                                                type="color"
+                                                value={mixState.commentColor && mixState.commentColor !== 'none' ? mixState.commentColor : '#000000'}
+                                                onChange={(e) => {
+                                                   const val = e.target.value;
+                                                   const nextMix = { ...mixState, commentColor: val };
+                                                   setMixState(nextMix);
+                                                   scheduleHueSave(nextMix);
+                                                }}
+                                                className="w-7 h-7 rounded-md cursor-pointer bg-transparent border-0"
+                                             />
+                                          </label>
+                                       </div>
+                                    </div>
+                                 )}
+                              </div>
+                           )}
+                        </div>
+
+                        {/* Inline Scrollable Virtualized Cosmetic Grid */}
+                        {filteredDecorations.length > 0 ? (
+                           <div className="space-y-4">
+                              {visibleDecorationChunks.map((chunk, chunkIdx) => {
+                                 const gridColsClass =
+                                    decorationCategory === 'Plaketler'
+                                       ? 'grid grid-cols-1 md:grid-cols-2 gap-4'
+                                       : (decorationCategory === 'İsim Efektleri' || decorationCategory === 'Yazı Tipleri')
+                                       ? 'grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4'
+                                       : 'grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-4';
+
+                                 const minHeightPx =
+                                    decorationCategory === 'Plaketler' ? 360
+                                    : decorationCategory === 'Auralar' ? 520
+                                    : 420;
+
+                                 return (
+                                    <ViewportWindow
+                                       key={`${decorationCategory}-${ownedCosmeticsOnly}-${cosmeticSearch}-${chunkIdx}`}
+                                       minHeight={minHeightPx}
+                                       rootMargin="360px 0px"
+                                    >
+                                       <div className={gridColsClass}>
+                                          {chunk.map((effect) => {
+                                             const isNameplate = effect.category === 'nameplates';
+                                             const isProfileEffect = effect.category === 'profile_effects';
+                                             const isNameEffect = effect.category === 'name_effects';
+                                             const isNameFont = effect.category === 'name_fonts';
+                                             const isActive = isNameplate
+                                                ? mixState.nameplate === effect.id
+                                                : isProfileEffect
+                                                ? mixState.profile_effect === effect.id
+                                                : isNameEffect
+                                                ? mixState.nametag === effect.id
+                                                : isNameFont
+                                                ? mixState.name_font === effect.id
+                                                : mixState.avatar === effect.id;
+                                             const isUnlocked = canUseEffect(effect.id, currentUser);
+                                             const isUniformMixed = decorationCategory === 'Tümü';
+
+                                             const stageClass = isUniformMixed
+                                                ? 'h-40 w-full'
+                                                : isNameplate
+                                                ? 'aspect-[16/3] w-full'
+                                                : (isNameEffect || isNameFont)
+                                                ? 'aspect-[2.8/1] w-full'
+                                                : isProfileEffect
+                                                ? 'aspect-[450/820] w-full'
+                                                : 'aspect-square w-full';
+
+                                             return (
+                                                <button
+                                                   key={effect.id}
+                                                   type="button"
+                                                   onClick={() => {
+                                                      if (!isUnlocked) {
+                                                         navigate('/market');
+                                                         return;
+                                                      }
+                                                      if (isNameplate) {
+                                                         updateMixAndSave({ nameplate: isActive ? 'none' : effect.id }, isActive ? 'İsim plakası çıkarıldı' : `${effect.label} kuşanıldı`);
+                                                      } else if (isProfileEffect) {
+                                                         updateMixAndSave({ profile_effect: isActive ? 'none' : effect.id }, isActive ? 'Profil efekti çıkarıldı' : `${effect.label} kuşanıldı`);
+                                                      } else if (isNameEffect) {
+                                                         updateMixAndSave({ nametag: isActive ? 'none' : effect.id }, isActive ? 'İsim efekti çıkarıldı' : `${effect.label} kuşanıldı`);
+                                                      } else if (isNameFont) {
+                                                         updateMixAndSave({ name_font: isActive ? 'none' : effect.id }, isActive ? 'Yazı tipi sıfırlandı' : `${effect.label} kuşanıldı`);
+                                                      } else {
+                                                         updateMixAndSave({ avatar: isActive ? 'none' : effect.id }, isActive ? 'Avatar çerçevesi çıkarıldı' : `${effect.label} kuşanıldı`);
+                                                      }
+                                                   }}
+                                                   onMouseEnter={() => setHoveredEffectId(effect.id)}
+                                                   onMouseLeave={() => setHoveredEffectId(null)}
+                                                   className={`group relative text-left p-3.5 rounded-2xl bg-[#100e1f]/90 transition-all border flex flex-col justify-between ${
+                                                      isActive
+                                                         ? 'border-purple-400 shadow-[0_0_24px_rgba(168,85,247,0.32)] bg-[#191331]'
+                                                         : !isUnlocked
+                                                         ? 'border-white/5 opacity-70 hover:opacity-95 hover:border-purple-500/30'
+                                                         : 'border-white/10 hover:border-purple-400/50 hover:-translate-y-0.5'
+                                                   }`}
+                                                >
+                                                   <div className={`${stageClass} relative flex items-center justify-center overflow-hidden rounded-xl bg-[#07060f] border border-white/5 mb-3`}>
+                                                      {isNameplate ? (
+                                                         <div className={`relative ${isUniformMixed ? 'w-full aspect-[16/3]' : 'w-full h-full'} overflow-hidden rounded-lg`}>
+                                                            {marketThumbs[effect.id] && (
+                                                               <img
+                                                                  src={marketThumbs[effect.id]}
+                                                                  alt=""
+                                                                  loading="lazy"
+                                                                  decoding="async"
+                                                                  className="absolute inset-0 w-full h-full object-fill"
+                                                                  style={{ filter: `hue-rotate(${mixState.nameplateHue || 0}deg)` }}
+                                                               />
+                                                            )}
+                                                            {!isLowPerformanceMode && hoveredEffectId === effect.id && (
+                                                               <video
+                                                                  src={`/nameplates/${effect.url}`}
+                                                                  autoPlay
+                                                                  muted
+                                                                  loop
+                                                                  playsInline
+                                                                  preload="none"
+                                                                  className="relative z-10 w-full h-full object-fill"
+                                                                  style={{ filter: `hue-rotate(${mixState.nameplateHue || 0}deg)` }}
+                                                               >
+                                                                  <track kind="captions" srcLang="tr" label="Efekt" />
+                                                               </video>
+                                                            )}
+                                                            <div className="absolute inset-0 z-20 flex items-center px-3 bg-gradient-to-r from-black/55 via-black/15 to-transparent pointer-events-none">
+                                                               <span className="text-xs font-black text-white drop-shadow-[0_2px_6px_rgba(0,0,0,0.9)] truncate">
+                                                                  {displayUser.username || 'MahoraPeak'}
+                                                               </span>
+                                                            </div>
+                                                         </div>
+                                                      ) : isNameFont ? (
+                                                         <div className="flex flex-col items-center justify-center gap-1 w-full h-full p-3 bg-gradient-to-br from-[#161029] to-[#080711]">
+                                                            <span
+                                                               className={`text-base sm:text-lg font-black text-white truncate max-w-full ${effect.effectClass || ''}`}
+                                                               style={{ fontFamily: effect.fontFamily, letterSpacing: effect.letterSpacing }}
+                                                            >
+                                                               {displayUser.username || 'MahoraPeak'}
+                                                            </span>
+                                                            <span
+                                                               className="text-[10px] text-zinc-400 truncate max-w-full"
+                                                               style={{ fontFamily: effect.commentFontFamily || effect.fontFamily }}
+                                                            >
+                                                               Yorum önizleme metni
+                                                            </span>
+                                                         </div>
+                                                      ) : isNameEffect ? (
+                                                         <div className="flex items-center justify-center w-full h-full p-3 bg-gradient-to-br from-[#130f22] to-[#07060f]">
+                                                            <span
+                                                               className="text-sm sm:text-base font-black uppercase tracking-tight name-effect-text drop-shadow-[0_0_10px_rgba(255,255,255,0.45)] truncate max-w-full"
+                                                               style={{ backgroundImage: `url(${effect.url})`, filter: `hue-rotate(${mixState.nametagHue || 0}deg)` }}
+                                                            >
+                                                               {displayUser.username || 'KULLANICI'}
+                                                            </span>
+                                                         </div>
+                                                      ) : isProfileEffect ? (
+                                                         <img
+                                                            src={(!isLowPerformanceMode && hoveredEffectId === effect.id) ? effect.url : (marketThumbs[effect.id] || effect.url)}
+                                                            loading="lazy"
+                                                            decoding="async"
+                                                            alt={effect.label}
+                                                            className={isUniformMixed ? 'h-full w-auto max-w-full object-contain' : 'w-full h-full object-cover object-top'}
+                                                            style={{ filter: `hue-rotate(${mixState.hue || 0}deg)` }}
+                                                         />
+                                                      ) : (
+                                                         <AnimeAvatar
+                                                            src={displayUser.avatar_url}
+                                                            effect={effect}
+                                                            size="w-20 h-20"
+                                                            forcePlay={!isLowPerformanceMode && hoveredEffectId === effect.id}
+                                                            hoverOnly={true}
+                                                         />
+                                                      )}
+
+                                                      {!isUnlocked && (
+                                                         <div className="absolute inset-0 z-30 bg-black/45 flex items-center justify-center backdrop-blur-[1.5px]">
+                                                            <div className="w-8 h-8 rounded-full bg-black/70 border border-white/20 flex items-center justify-center">
+                                                               <Lock size={14} className="text-zinc-300" />
+                                                            </div>
+                                                         </div>
+                                                      )}
+                                                   </div>
+
+                                                   <div className="flex items-center justify-between gap-2 min-w-0">
+                                                      <div className="min-w-0">
+                                                         <div className="text-[11px] font-black text-white tracking-tight truncate">{effect.label}</div>
+                                                         {!isUnlocked ? (
+                                                            <div className="text-[9px] font-bold text-purple-400 uppercase tracking-wider flex items-center gap-1 mt-0.5">
+                                                               <ShoppingCart size={9} /> Market&apos;te
+                                                            </div>
+                                                         ) : (
+                                                            <div className="text-[9px] font-bold text-zinc-400 uppercase tracking-wider mt-0.5">
+                                                               {isActive ? 'Kuşanıldı • Çıkarmak için tıkla' : 'Kuşanmak için tıkla'}
+                                                            </div>
+                                                         )}
+                                                      </div>
+
+                                                      {isActive && (
+                                                         <div className="w-6 h-6 rounded-full bg-purple-500 flex items-center justify-center shrink-0 shadow-[0_0_12px_rgba(168,85,247,0.7)]">
+                                                            <Check size={12} className="text-white" />
+                                                         </div>
+                                                      )}
+                                                   </div>
+                                                </button>
+                                             );
+                                          })}
+                                       </div>
+                                    </ViewportWindow>
+                                 );
+                              })}
+
+                              {visibleDecorationCount < filteredDecorations.length && (
+                                 <div className="flex flex-wrap items-center justify-center gap-3 pt-4">
+                                    <button
+                                       type="button"
+                                       onClick={() => setVisibleDecorationCount(v => v + 24)}
+                                       className="px-7 py-3 rounded-full bg-white/10 hover:bg-white/15 border border-white/15 text-white font-black uppercase tracking-widest text-[10px] transition-all"
+                                    >
+                                       Daha Fazla Göster ({filteredDecorations.length - visibleDecorationCount} kaldı)
+                                    </button>
+                                    <button
+                                       type="button"
+                                       onClick={() => setVisibleDecorationCount(filteredDecorations.length)}
+                                       className="px-5 py-3 rounded-full bg-white/5 hover:bg-white/10 border border-white/10 text-zinc-300 font-bold uppercase tracking-widest text-[10px] transition-all"
+                                    >
+                                       Tümünü Yükle
+                                    </button>
+                                 </div>
+                              )}
+                           </div>
+                        ) : (
+                           <div className="py-16 text-center rounded-3xl bg-white/[0.02] border border-dashed border-white/10 flex flex-col items-center justify-center p-8">
+                              <Palette size={38} className="text-zinc-600 mb-3" />
+                              <h4 className="text-white font-black text-sm uppercase tracking-wider mb-1">
+                                 {cosmeticSearch ? 'Aramanla Eşleşen Kozmetik Yok' : ownedCosmeticsOnly ? 'Bu Kategoride Sahip Olduğun Kozmetik Yok' : 'Kozmetik Bulunamadı'}
+                              </h4>
+                              <p className="text-zinc-400 text-xs max-w-sm mb-5">
+                                 Filtrelerini temizleyebilir veya Aura Market&apos;ten yeni efektler keşfedebilirsin.
+                              </p>
+                              <div className="flex flex-wrap items-center justify-center gap-3">
+                                 {(cosmeticSearch || ownedCosmeticsOnly || decorationCategory !== 'Tümü') && (
+                                    <button
+                                       type="button"
+                                       onClick={() => { setCosmeticSearch(''); setOwnedCosmeticsOnly(false); setDecorationCategory('Tümü'); }}
+                                       className="px-5 py-2.5 rounded-xl bg-white/10 hover:bg-white/15 text-white text-xs font-bold transition-all"
+                                    >
+                                       Filtreleri Sıfırla
+                                    </button>
+                                 )}
+                                 <button
+                                    type="button"
+                                    onClick={() => navigate('/market')}
+                                    className="px-5 py-2.5 rounded-xl bg-gradient-to-r from-purple-600 to-indigo-600 text-white text-xs font-bold shadow-lg hover:brightness-110 transition-all inline-flex items-center gap-2"
+                                 >
+                                    <ShoppingCart size={14} /> Aura Market&apos;e Git
+                                 </button>
+                              </div>
+                           </div>
+                        )}
+                     </div>
+                  )}
                </motion.div>
             </AnimatePresence>
 
@@ -1499,234 +2151,9 @@ export default function ProfileShowcase() {
                )}
             </section>
           </main>
+            </>
+          )}
        </div>
-
-      {/* RIGHT SIDE DRAWER FOR CUSTOMIZATION */}
-      <AnimatePresence>
-        {isDrawerOpen && (
-          <div className="fixed inset-0 z-[200] flex justify-end">
-             {/* Backdrop */}
-             <motion.div 
-               initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} 
-               onClick={() => setIsDrawerOpen(false)} 
-               className="absolute inset-0 bg-black/60" 
-             />
-             
-             {/* Drawer Panel */}
-             <motion.div 
-               initial={{ x: '100%' }} animate={{ x: 0 }} exit={{ x: '100%' }}
-               transition={{ type: "spring", damping: 25, stiffness: 200 }}
-               className="relative w-full max-w-md h-full bg-[#070511] border-l border-white/10 shadow-[-20px_0_50px_rgba(0,0,0,0.8)] flex flex-col"
-             >
-                <div className="sticky top-0 z-20 bg-[#070511]/90 backdrop-blur-xl border-b border-white/10 p-6 sm:p-8 flex items-center justify-between">
-                   <div>
-                      <h3 className="text-xl font-black text-white uppercase tracking-tighter flex items-center gap-2"><Palette size={20} className="text-purple-400" /> ÖZELLEŞTİRME</h3>
-                      <p className="text-[10px] font-bold text-zinc-400 uppercase tracking-widest mt-1">Profil Görünümünü Ayarla</p>
-                   </div>
-                   <button onClick={() => setIsDrawerOpen(false)} className="p-3 rounded-xl bg-white/5 hover:bg-white/10 text-white transition-all"><X size={20} /></button>
-                </div>
-
-                <div className="p-6 sm:p-8 space-y-10 flex-1 overflow-y-auto no-scrollbar">
-                   {/* Drawer Category Selector */}
-                   <div className="flex flex-wrap gap-2 pb-2">
-                      {['Tümü', 'Auralar', 'Avatar Çerçeveleri', 'Plaketler', 'İsim Efektleri'].map((f) => (
-                        <button 
-                          key={f} 
-                          onClick={() => { setDecorationCategory(f); setVisibleDecorationCount(20); }}
-                          className={`px-5 py-2.5 rounded-xl text-[9px] font-black uppercase tracking-widest transition-all whitespace-nowrap shrink-0 ${decorationCategory === f ? 'bg-white text-black shadow-[0_0_15px_rgba(255,255,255,0.3)]' : 'bg-white/5 text-zinc-400 hover:text-white hover:bg-white/10 border border-white/5'}`}
-                        >
-                           {f}
-                        </button>
-                      ))}
-                   </div>
-
-                   {/* Aura Rengi Slider */}
-                   <div className="p-5 rounded-2xl bg-white/5 border border-white/10 space-y-4">
-                      <div className="flex justify-between items-center">
-                        <div className="flex items-center gap-2 text-[10px] font-black text-white uppercase tracking-widest"><Paintbrush size={14} className="text-blue-400" /> AURA RENGİ</div>
-                        <span className="text-[10px] font-black text-zinc-400">{mixState.hue || 0}°</span>
-                      </div>
-                      <input 
-                        type="range" min="0" max="360" value={mixState.hue || 0}
-                        onChange={(e) => {
-                          const val = parseInt(e.target.value);
-                          setMixState(prev => ({ ...prev, hue: val }));
-                          updateProfile({ active_mix: { ...mixState, hue: val } });
-                        }}
-                        className="w-full h-1.5 bg-black rounded-full appearance-none cursor-pointer accent-purple-500"
-                      />
-                   </div>
-
-                   {/* İsim Plakası Rengi Slider */}
-                   <div className="p-5 rounded-2xl bg-white/5 border border-white/10 space-y-4">
-                      <div className="flex justify-between items-center">
-                        <div className="flex items-center gap-2 text-[10px] font-black text-white uppercase tracking-widest"><Paintbrush size={14} className="text-amber-400" /> İSİM PLAKASI RENGİ</div>
-                        <span className="text-[10px] font-black text-zinc-400">{mixState.nameplateHue || 0}°</span>
-                      </div>
-                      <input 
-                        type="range" min="0" max="360" value={mixState.nameplateHue || 0}
-                        onChange={(e) => {
-                          const val = parseInt(e.target.value);
-                          setMixState(prev => ({ ...prev, nameplateHue: val }));
-                          updateProfile({ active_mix: { ...mixState, nameplateHue: val } });
-                        }}
-                        className="w-full h-1.5 bg-black rounded-full appearance-none cursor-pointer accent-amber-500"
-                      />
-                   </div>
-
-                   {/* İsim Efekti Rengi Slider */}
-                   <div className="p-5 rounded-2xl bg-white/5 border border-white/10 space-y-4">
-                      <div className="flex justify-between items-center">
-                        <div className="flex items-center gap-2 text-[10px] font-black text-white uppercase tracking-widest"><Paintbrush size={14} className="text-pink-400" /> İSİM EFEKTİ RENGİ</div>
-                        <span className="text-[10px] font-black text-zinc-400">{mixState.nametagHue || 0}°</span>
-                      </div>
-                      <input 
-                        type="range" min="0" max="360" value={mixState.nametagHue || 0}
-                        onChange={(e) => {
-                          const val = parseInt(e.target.value);
-                          setMixState(prev => ({ ...prev, nametagHue: val }));
-                          updateProfile({ active_mix: { ...mixState, nametagHue: val } });
-                        }}
-                        className="w-full h-1.5 bg-black rounded-full appearance-none cursor-pointer accent-pink-500"
-                      />
-                   </div>
-
-                   {/* Yorum Kutusu Rengi */}
-                   {(['Baş Admin', 'Yönetici', 'Admin Yardımcısı'].includes(currentUser?.role) || currentUser?.active_plan_id === 'aethe') && (
-                     <div className="p-5 rounded-2xl bg-white/5 border border-white/10 space-y-4">
-                        <div className="flex justify-between items-center">
-                          <div className="flex items-center gap-2 text-[10px] font-black text-white uppercase tracking-widest"><Paintbrush size={14} className="text-purple-400" /> YORUM KUTUSU RENGİ</div>
-                        </div>
-                        <div className="flex items-center gap-4 mt-2">
-                           <button 
-                             onClick={() => {
-                               setMixState(prev => ({ ...prev, commentColor: 'none' }));
-                               updateProfile({ active_mix: { ...mixState, commentColor: 'none' } });
-                             }}
-                             className={`px-4 py-2 rounded-xl border transition-all text-[9px] font-bold uppercase ${(!mixState.commentColor || mixState.commentColor === 'none') ? 'bg-purple-600 border-transparent text-white' : 'bg-black/40 border-white/10 text-zinc-400'}`}
-                           >
-                              Varsayılan
-                           </button>
-                           <div className="flex items-center gap-3">
-                              <label className="text-[9px] font-bold text-zinc-400 uppercase">Özel Renk:</label>
-                              <input 
-                                 type="color" 
-                                 value={mixState.commentColor && mixState.commentColor !== 'none' ? mixState.commentColor : '#000000'}
-                                 onChange={(e) => {
-                                   const val = e.target.value;
-                                   setMixState(prev => ({ ...prev, commentColor: val }));
-                                   updateProfile({ active_mix: { ...mixState, commentColor: val } });
-                                 }}
-                                 className="w-8 h-8 rounded-lg cursor-pointer bg-transparent border-0"
-                              />
-                           </div>
-                        </div>
-                     </div>
-                   )}
-
-                   {/* Effect Items */}
-                   <div className="flex flex-col items-center">
-                     <div className="grid grid-cols-2 gap-4 w-full">
-                        {filteredDecorations.length > 0 ? filteredDecorations.slice(0, visibleDecorationCount).map(effect => {
-                        const isNameplate = effect.category === 'nameplates';
-                        const isProfileEffect = effect.category === 'profile_effects';
-                        const isNameEffect = effect.category === 'name_effects';
-                        const isActive = isNameplate ? mixState.nameplate === effect.id : isProfileEffect ? mixState.profile_effect === effect.id : isNameEffect ? mixState.nametag === effect.id : mixState.avatar === effect.id;
-                        const isUnlocked = canUseEffect(effect.id, currentUser);
-
-                        return (
-                          <div 
-                            key={effect.id} 
-                            onClick={() => {
-                              if (!isUnlocked) {
-                                navigate('/market');
-                                setIsDrawerOpen(false);
-                                return;
-                              }
-                              let newMix;
-                              if (isNameplate) newMix = { ...mixState, nameplate: effect.id };
-                              else if (isProfileEffect) newMix = { ...mixState, profile_effect: effect.id };
-                              else if (isNameEffect) newMix = { ...mixState, nametag: effect.id };
-                              else newMix = { ...mixState, avatar: effect.id };
-                              setMixState(newMix);
-                              updateProfile({ active_mix: newMix });
-                            }} 
-                            onMouseEnter={(e) => { e.currentTarget.querySelector('video')?.play(); setHoveredEffectId(effect.id); }}
-                            onMouseLeave={(e) => { e.currentTarget.querySelector('video')?.pause(); setHoveredEffectId(null); }}
-                            className={`group relative p-4 rounded-2xl bg-black/40 transition-all cursor-pointer border ${isActive ? 'border-purple-500 shadow-[0_0_20px_rgba(168,85,247,0.3)]' : !isUnlocked ? 'border-white/5 opacity-60 hover:opacity-80' : 'border-white/10 hover:border-white/30'}`}
-                          >
-                             <div className={`${isNameplate ? 'aspect-[3/1]' : isNameEffect ? 'aspect-[3/1]' : 'aspect-square'} relative flex items-center justify-center overflow-hidden rounded-xl bg-black border border-white/5 mb-3`}>
-                               {isNameplate ? (
-                                 <video src={`/nameplates/${effect.url}`} className="w-full h-full object-cover" style={{ filter: `hue-rotate(${mixState.nameplateHue || 0}deg)` }} muted loop playsInline>
-                                   <track kind="captions" srcLang="tr" label="Efekt" />
-                                 </video>
-                               ) : isNameEffect ? (
-                                 <div className="flex items-center justify-center w-full h-full p-2">
-                                   <span className="text-[10px] font-black uppercase tracking-tighter name-effect-text drop-shadow-[0_0_10px_rgba(255,255,255,0.5)]" style={{ backgroundImage: `url(${effect.url})`, filter: `hue-rotate(${mixState.nametagHue || 0}deg)` }}>KULLANICI</span>
-                                 </div>
-                               ) : isProfileEffect ? (
-                                 (hoveredEffectId === effect.id) ? (
-                                   <img src={getOptimizedImage(effect.url, 200)} loading="lazy" className="w-full h-full object-contain drop-shadow-2xl" style={{ filter: `hue-rotate(${mixState.hue || 0}deg)` }} />
-                                 ) : (
-                                   <StaticImageFallback src={getOptimizedImage(effect.url, 200)} className="w-full h-full object-contain drop-shadow-2xl" style={{ filter: `hue-rotate(${mixState.hue || 0}deg)` }} />
-                                 )
-                               ) : (
-                                 <AnimeAvatar src={displayUser.avatar_url} effect={effect} size="w-12 h-12" forcePlay={hoveredEffectId === effect.id} hoverOnly={true} />
-                               )}
-                               <div className="absolute inset-0 pointer-events-none" />
-                               {!isUnlocked && (
-                                 <div className="absolute inset-0 bg-black/50 flex items-center justify-center backdrop-blur-[2px]">
-                                   <div className="w-8 h-8 rounded-full bg-black/60 border border-white/20 flex items-center justify-center">
-                                     <Lock size={14} className="text-zinc-400" />
-                                   </div>
-                                 </div>
-                               )}
-                             </div>
-                             
-                             <div className="text-center">
-                                <div className="text-[9px] font-black text-white uppercase tracking-tight truncate mb-0.5">{effect.label}</div>
-                                {!isUnlocked ? (
-                                  <div className="text-[7px] font-bold text-purple-400 uppercase tracking-widest flex items-center justify-center gap-1"><ShoppingCart size={8} /> Market'te</div>
-                                ) : (
-                                  <div className="text-[7px] font-bold text-zinc-500 uppercase tracking-widest">{effect.category?.replace('_', ' ')}</div>
-                                )}
-                             </div>
-                             
-                             {isActive && (
-                               <div className="absolute top-2 right-2 w-5 h-5 rounded-full bg-purple-500 flex items-center justify-center">
-                                 <Check size={10} className="text-white" />
-                               </div>
-                             )}
-                          </div>
-                        );
-                      }) : (
-                        <div className="col-span-2 flex flex-col items-center justify-center py-12 rounded-2xl bg-white/[0.02] border border-dashed border-white/10">
-                          <Palette size={32} className="text-zinc-600 mb-3" />
-                          <p className="text-[10px] font-black text-zinc-500 uppercase tracking-widest mb-1">Efektiniz Yok</p>
-                          <p className="text-[8px] text-zinc-600 mb-4">Aura Market'ten efekt satın alabilirsiniz.</p>
-                          <button
-                            onClick={() => { navigate('/market'); setIsDrawerOpen(false); }}
-                            className="px-5 py-2.5 rounded-xl bg-gradient-to-r from-purple-600 to-blue-600 text-white text-[9px] font-black uppercase tracking-widest shadow-lg hover:scale-105 transition-all flex items-center gap-1.5"
-                          >
-                            <ShoppingCart size={12} /> Market'e Git
-                          </button>
-                        </div>
-                      )}
-                     </div>
-                     {visibleDecorationCount < filteredDecorations.length && (
-                       <button
-                         onClick={() => setVisibleDecorationCount(v => v + 20)}
-                         className="mt-6 px-6 py-2 rounded-full bg-white/5 border border-white/10 text-white font-black uppercase tracking-widest text-[10px] hover:bg-white/10 hover:border-white/20 transition-all"
-                       >
-                         Daha Fazla Göster ({filteredDecorations.length - visibleDecorationCount})
-                       </button>
-                     )}
-                   </div>
-                </div>
-             </motion.div>
-          </div>
-        )}
-      </AnimatePresence>
 
       <AnimatePresence>
          {toast && (
@@ -1957,6 +2384,39 @@ function EliteMixModal({ isOpen, onClose, mixState, setMixState, onSave, current
                      className={`p-4 rounded-2xl border transition-all truncate text-[10px] font-bold ${mixState.nametag === eff.id ? 'bg-purple-600 border-transparent text-white' : 'bg-card-navy border-white/5 text-zinc-400'}`}
                    >
                       {eff.label}
+                   </button>
+                 ))}
+              </div>
+           </div>
+
+           <div className="space-y-6">
+              <div className="flex items-center justify-between gap-4 flex-wrap">
+                <h4 className="text-xs font-black text-zinc-400 uppercase tracking-widest">ÖZEL YAZI TİPİ (FONT)</h4>
+                <label className="flex items-center gap-2 text-[10px] font-bold text-zinc-300 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={mixState.comment_font_enabled !== false}
+                    onChange={(e) => setMixState(prev => ({ ...prev, comment_font_enabled: e.target.checked }))}
+                    className="w-4 h-4 accent-purple-500 cursor-pointer"
+                  />
+                  Yorum metninde de kullan
+                </label>
+              </div>
+              <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+                 <button 
+                   onClick={() => setMixState(prev => ({ ...prev, name_font: 'none' }))}
+                   className={`p-4 rounded-2xl border transition-all ${(!mixState.name_font || mixState.name_font === 'none') ? 'bg-purple-600 border-transparent text-white' : 'bg-card-navy border-white/5 text-zinc-400'}`}
+                 >
+                    VARSAYILAN
+                 </button>
+                 {NAME_FONTS.filter(f => canUseEffect(f.id, currentUser)).map(font => (
+                   <button 
+                     key={font.id}
+                     onClick={() => setMixState(prev => ({ ...prev, name_font: font.id }))}
+                     className={`p-4 rounded-2xl border transition-all truncate text-xs font-bold ${mixState.name_font === font.id ? 'bg-purple-600 border-transparent text-white' : 'bg-card-navy border-white/5 text-zinc-300'} ${font.effectClass || ''}`}
+                     style={{ fontFamily: font.fontFamily }}
+                   >
+                      {font.label}
                    </button>
                  ))}
               </div>

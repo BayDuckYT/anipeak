@@ -1,7 +1,23 @@
 User-agent: *
 Allow: /
-Allow: /manhwa/
+Allow: /manga/
 Allow: /profil/
+Allow: /kutuphane
+Allow: /popular
+Allow: /takvim
+Allow: /oracle
+Allow: /market
+Allow: /achievements
+Allow: /elite-upgrade
+Allow: /rehber
+Allow: /indir
+
+Disallow: /admin
+Disallow: /admin-login
+Disallow: /settings
+Disallow: /cuzdan
+Disallow: /reset-password
+Disallow: /bakim
 
 Sitemap: https://mahorapeak.com.tr/sitemap.xml
 
@@ -9,10 +25,20 @@ Crawl-delay: 1
 
 User-agent: Googlebot
 Allow: /
+Disallow: /admin
+Disallow: /admin-login
+Disallow: /settings
+Disallow: /cuzdan
+Disallow: /reset-password
 Crawl-delay: 1
 
 User-agent: Bingbot
 Allow: /
+Disallow: /admin
+Disallow: /admin-login
+Disallow: /settings
+Disallow: /cuzdan
+Disallow: /reset-password
 Crawl-delay: 2
 
 User-agent: SemrushBot

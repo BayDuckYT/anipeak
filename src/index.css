@@ -54,12 +54,47 @@ body {
 .no-scrollbar::-webkit-scrollbar { display: none; }
 .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
 
-/* --- MOBILE PERFORMANCE OPTIMIZATIONS (BALANCED) --- */
+/* --- MOBILE & SILENT GPU PERFORMANCE OPTIMIZATIONS (GÖRÜNÜMÜ BOZMADAN 60FPS) --- */
+.mp-ambient-background {
+  contain: strict;
+}
+
+/* Arka plan sekmesinde tüm animasyonları sessizce duraklat (CPU & pil tasarrufu) */
+.mp-tab-hidden *,
+.mp-tab-hidden *::before,
+.mp-tab-hidden *::after {
+  animation-play-state: paused !important;
+}
+
 .mobile-mode .backdrop-blur-3xl,
 .mobile-mode .backdrop-blur-2xl,
 .mobile-mode .backdrop-blur-xl {
-  backdrop-filter: blur(6px) !important;
-  -webkit-backdrop-filter: blur(6px) !important;
+  backdrop-filter: blur(8px) !important;
+  -webkit-backdrop-filter: blur(8px) !important;
+}
+
+/* Mobilde küçük kart içi rozetlerdeki çoklu GPU backdrop-blur overdraw'ını görünümü bozmadan kaldır */
+.mobile-mode .mp-card .backdrop-blur-md,
+.mobile-mode .mp-card .backdrop-blur-\[2px\],
+.mobile-mode .netflix-card .backdrop-blur-md {
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  background-color: rgba(7, 5, 17, 0.82);
+}
+
+/* Ekran dışı yoğun grid & kart bölümlerini tarayıcı yalnızca yaklaşırken boyasın */
+.mobile-mode section.mp-container,
+.mobile-mode .market-grid > div {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 340px;
+}
+
+/* Mobilde devasa dekoratif blur katmanlarını tek GPU dokusunda sabitle */
+.mobile-mode .blur-3xl,
+.mobile-mode .blur-\[100px\],
+.mobile-mode .blur-\[80px\] {
+  transform: translate3d(0, 0, 0);
+  filter: blur(42px) !important;
 }
 
 /* Throttle expensive animations on mobile by slowing them down or reducing their complexity */
@@ -1404,5 +1439,132 @@ body {
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
     scroll-behavior: auto !important;
+  }
+}
+
+
+/* ═══════════════════════════════════════════════════════════════════════
+   MAHORAPEAK ÖZEL YAZI TİPLERİ (FONT EFEKTLERİ — KULLANICI ADI & YORUMLAR)
+   ═══════════════════════════════════════════════════════════════════════ */
+@keyframes mpFontGlitchShift {
+  0%, 92%, 100% {
+    text-shadow: -1.5px 0 rgba(56, 189, 248, 0.85), 1.5px 0 rgba(244, 63, 94, 0.85), 0 0 12px rgba(168, 85, 247, 0.45);
+    transform: translate3d(0, 0, 0);
+  }
+  94% {
+    text-shadow: -3px 0 rgba(56, 189, 248, 0.95), 3px 0 rgba(244, 63, 94, 0.95);
+    transform: translate3d(1px, -0.5px, 0);
+  }
+  96% {
+    text-shadow: 2.5px 0 rgba(56, 189, 248, 0.95), -2.5px 0 rgba(244, 63, 94, 0.95);
+    transform: translate3d(-1px, 0.5px, 0);
+  }
+}
+
+@keyframes mpFontSovereignPulse {
+  0%, 100% {
+    text-shadow: 0 0 10px rgba(244, 63, 94, 0.72), 0 0 22px rgba(245, 158, 11, 0.42);
+  }
+  50% {
+    text-shadow: 0 0 16px rgba(244, 63, 94, 0.95), 0 0 32px rgba(251, 191, 36, 0.68);
+  }
+}
+
+@keyframes mpFontCosmicPulse {
+  0%, 100% {
+    text-shadow: 0 0 10px rgba(168, 85, 247, 0.8), 0 0 24px rgba(236, 72, 153, 0.45);
+  }
+  50% {
+    text-shadow: 0 0 18px rgba(192, 132, 252, 0.98), 0 0 34px rgba(244, 63, 94, 0.72);
+  }
+}
+
+.mp-font-fx-cyber {
+  text-shadow: 0 0 10px rgba(56, 189, 248, 0.45);
+}
+
+.mp-font-fx-hand {
+  font-style: normal !important;
+  text-transform: none !important;
+  text-shadow: 0 2px 10px rgba(255, 255, 255, 0.25);
+}
+
+.mp-font-fx-neon {
+  text-shadow: 0 0 8px rgba(34, 211, 238, 0.8), 0 0 18px rgba(99, 102, 241, 0.5);
+}
+
+.mp-font-fx-pixel {
+  font-style: normal !important;
+  text-shadow: 2px 2px 0 rgba(0, 0, 0, 0.85), 0 0 10px rgba(52, 211, 153, 0.5);
+}
+
+.mp-font-fx-script {
+  font-style: normal !important;
+  text-transform: none !important;
+  text-shadow: 0 0 12px rgba(216, 180, 254, 0.55);
+}
+
+.mp-font-fx-imperial {
+  font-style: normal !important;
+  text-shadow: 0 2px 12px rgba(245, 158, 11, 0.55), 0 0 2px rgba(253, 224, 71, 0.45);
+}
+
+.mp-font-fx-gothic {
+  font-style: normal !important;
+  text-transform: none !important;
+  text-shadow: 0 2px 12px rgba(225, 29, 72, 0.65), 0 2px 4px rgba(0, 0, 0, 0.9);
+}
+
+.mp-font-fx-shonen {
+  text-shadow: 2px 2px 0 rgba(0, 0, 0, 0.9), 0 0 14px rgba(251, 146, 60, 0.65);
+}
+
+.mp-font-fx-samurai {
+  font-style: normal !important;
+  text-shadow: 0 0 14px rgba(239, 68, 68, 0.8), 0 2px 8px rgba(0, 0, 0, 0.9);
+}
+
+.mp-font-fx-glitch {
+  font-style: normal !important;
+  animation: mpFontGlitchShift 3.2s infinite;
+}
+
+.mp-font-fx-sovereign {
+  font-style: normal !important;
+  animation: mpFontSovereignPulse 2.8s ease-in-out infinite;
+}
+
+.mp-font-fx-cosmic {
+  font-style: normal !important;
+  animation: mpFontCosmicPulse 3s ease-in-out infinite;
+}
+
+/* Yorum metni özel font stilleri — okunabilirlik her zaman öncelikli */
+.mp-comment-font-text {
+  line-height: 1.65;
+}
+.mp-comment-fx-neon {
+  text-shadow: 0 0 10px rgba(34, 211, 238, 0.25);
+}
+.mp-comment-fx-imperial,
+.mp-comment-fx-sovereign {
+  text-shadow: 0 0 12px rgba(245, 158, 11, 0.22);
+}
+.mp-comment-fx-gothic,
+.mp-comment-fx-samurai {
+  text-shadow: 0 0 10px rgba(244, 63, 94, 0.24);
+}
+.mp-comment-fx-glitch {
+  text-shadow: -0.75px 0 rgba(56, 189, 248, 0.45), 0.75px 0 rgba(244, 63, 94, 0.45);
+}
+.mp-comment-fx-cosmic {
+  text-shadow: 0 0 12px rgba(192, 132, 252, 0.3);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mp-font-fx-glitch,
+  .mp-font-fx-sovereign,
+  .mp-font-fx-cosmic {
+    animation: none !important;
   }
 }
