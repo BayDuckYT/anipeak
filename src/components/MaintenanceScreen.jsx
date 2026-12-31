@@ -1,11 +1,11 @@
 import '../styles/maintenance-screen.css';
 import { useEffect, useState } from 'react';
 import {
-  ArrowUpRight, BookOpen, CalendarDays, Clock, Instagram,
+  ArrowUpRight, Award, BookOpen, Clock, Instagram,
   Palette, RefreshCw, Sparkles, Zap
 } from 'lucide-react';
 
-// Erken Erişim Resmi Açılış Tarihi: 9 Ocak 2027 Cumartesi, 20:00 (TSİ / UTC+03:00)
+// Erken Erişim Resmi Açılış: 9 Ocak 2027 Cumartesi · 20:00 (TSİ / UTC+03:00)
 const LAUNCH_START_MS = new Date('2026-12-31T20:00:00+03:00').getTime();
 const LAUNCH_TARGET_MS = new Date('2027-01-09T20:00:00+03:00').getTime();
 
@@ -20,31 +20,11 @@ function DiscordIcon({ size = 17 }) {
   );
 }
 
-const FEATURES = [
-  {
-    icon: Sparkles,
-    tone: 'text-amber-300',
-    title: '4K AI Ultra Netlik',
-    desc: 'Seçili serilerde yapay zekâ yükseltmeli keskin paneller.',
-  },
-  {
-    icon: Palette,
-    tone: 'text-violet-300',
-    title: '+350 Profil Efekti',
-    desc: 'Çerçeve, hareketli plaka, aura ve özel yazı tipleri.',
-  },
-  {
-    icon: BookOpen,
-    tone: 'text-sky-300',
-    title: 'Kütüphane & Oracle',
-    desc: 'Reklamsız okuyucu, hafıza ve ruh hâline göre keşif.',
-  },
-  {
-    icon: CalendarDays,
-    tone: 'text-emerald-300',
-    title: 'Takvim & Mühürler',
-    desc: 'Yeni bölüm alarmları, XP rütbeleri ve başarımlar.',
-  },
+const HIGHLIGHTS = [
+  { icon: Sparkles, tone: 'text-amber-300', label: '4K AI Ultra Netlik' },
+  { icon: Palette, tone: 'text-violet-300', label: '+350 Profil Kozmetiği' },
+  { icon: BookOpen, tone: 'text-sky-300', label: 'Reklamsız Kütüphane' },
+  { icon: Award, tone: 'text-emerald-300', label: 'Rütbe & Mühür Sistemi' },
 ];
 
 function computeRemaining(nowMs) {
@@ -58,15 +38,7 @@ function computeRemaining(nowMs) {
   const elapsed = Math.min(totalSpan, Math.max(0, nowMs - LAUNCH_START_MS));
   const progressPct = Math.min(100, Math.max(6, Math.round((elapsed / totalSpan) * 100)));
 
-  return {
-    diff,
-    launched: diff === 0,
-    days,
-    hours,
-    minutes,
-    seconds,
-    progressPct,
-  };
+  return { launched: diff === 0, days, hours, minutes, seconds, progressPct };
 }
 
 const pad2 = (n) => String(n).padStart(2, '0');
@@ -104,33 +76,91 @@ export default function MaintenanceScreen() {
           fetchPriority="high"
           className="mp-maint-logo"
         />
+
+        <div className="mp-maint-date-chip">
+          <span className="mp-maint-dot" aria-hidden="true" />
+          <span>9 Ocak Cumartesi · 20:00 TSİ</span>
+        </div>
       </header>
 
-      {/* ── MAIN CENTERPIECE ── */}
-      <section className="mp-maint-main" aria-labelledby="mp-maint-title">
-        <div className="mp-maint-pill">
-          <span className="mp-maint-dot" aria-hidden="true" />
-          <span>Erken Erişim · 9 Ocak Cumartesi · 20:00</span>
+      {/* ── ZERO-SCROLL SPLIT LAUNCH STAGE ── */}
+      <section className="mp-maint-stage" aria-labelledby="mp-maint-title">
+        {/* Left: Editorial Copy + Micro-Pills + Actions */}
+        <div className="mp-maint-copy">
+          <div className="mp-maint-eyebrow">
+            <span className="mp-maint-eyebrow-line" aria-hidden="true" />
+            <span>Erken Erişim Lansmanı</span>
+          </div>
+
+          <h1 id="mp-maint-title" className="mp-maint-title">
+            Zirve için{' '}
+            <span className="mp-maint-title-accent">geri sayım.</span>
+          </h1>
+
+          <p className="mp-maint-lead">
+            4K AI okuma motoru, +350 profil kozmetiği ve reklamsız kütüphanemizle kapılarımızı açıyoruz. Açılış anında ilk haberdar olan sen ol.
+          </p>
+
+          <div className="mp-maint-pills" aria-label="Öne çıkan özellikler">
+            {HIGHLIGHTS.map(({ icon: Icon, tone, label }) => (
+              <div key={label} className="mp-maint-pill-item">
+                <Icon size={15} className={`${tone} shrink-0`} />
+                <span className="truncate">{label}</span>
+              </div>
+            ))}
+          </div>
+
+          <div className="mp-maint-actions">
+            <a
+              href={DISCORD_URL}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="mp-maint-btn mp-maint-btn-discord"
+            >
+              <DiscordIcon size={17} />
+              <span>Discord’a Katıl</span>
+              <ArrowUpRight size={15} />
+            </a>
+
+            <a
+              href={INSTAGRAM_URL}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="mp-maint-btn"
+            >
+              <Instagram size={15} />
+              <span>@mahorapeak.official</span>
+              <ArrowUpRight size={14} />
+            </a>
+
+            <button
+              type="button"
+              onClick={handleRefresh}
+              disabled={reloading}
+              aria-label="Durumu yenile"
+              title="Durumu yenile"
+              className="mp-maint-btn mp-maint-btn-icon"
+            >
+              <RefreshCw size={15} className={reloading ? 'animate-spin' : ''} />
+            </button>
+          </div>
         </div>
 
-        <h1 id="mp-maint-title" className="mp-maint-title">
-          Zirve için geri sayım
-          <span className="mp-maint-title-accent">başladı.</span>
-        </h1>
+        {/* Right: Sculptural Live Countdown Monolith */}
+        <aside className="mp-monolith" aria-label="Erken erişim canlı geri sayım">
+          <div className="mp-monolith-head">
+            <span className="mp-monolith-label">Resmî Açılışa Kalan</span>
+            <span className="mp-monolith-live">
+              <span className="mp-maint-dot" aria-hidden="true" />
+              Canlı
+            </span>
+          </div>
 
-        <p className="mp-maint-lead">
-          4K AI okuma motoru, +350 profil kozmetiği ve reklamsız kütüphanemizle kapılarımızı açıyoruz. İlk açılış ödüllerini kaçırmamak için yerini al.
-        </p>
-
-        {/* ── LIVE COUNTDOWN DECK ── */}
-        <div className="mp-cd-deck" aria-label="Erken erişim geri sayımı">
           {timeLeft.launched ? (
-            <div className="py-4 text-center">
-              <div className="text-xl sm:text-2xl font-black text-emerald-300">
-                Kapılar Açıldı!
-              </div>
-              <p className="mt-1.5 text-xs sm:text-sm text-slate-300">
-                Erken erişim saati geldi — siteye girmek için sayfayı yenile.
+            <div className="py-8 text-center">
+              <div className="text-2xl font-black text-emerald-300">Kapılar Açıldı!</div>
+              <p className="mt-2 text-xs text-slate-300">
+                Erken erişim başladı — girmek için sayfayı yenile.
               </p>
             </div>
           ) : (
@@ -154,74 +184,26 @@ export default function MaintenanceScreen() {
             </div>
           )}
 
-          <div className="mp-cd-meta">
-            <span className="inline-flex items-center gap-1.5">
-              <Clock size={13} className="text-amber-300" />
-              Açılış: <strong className="text-white">9 Ocak Cumartesi · 20:00 (TSİ)</strong>
-            </span>
-            <span className="inline-flex items-center gap-1.5 text-emerald-300 font-extrabold">
-              <Zap size={12} />
-              Hazırlık %{timeLeft.progressPct}
-            </span>
-          </div>
-
-          <div className="mp-cd-bar-track" aria-hidden="true">
-            <div className="mp-cd-bar-fill" style={{ width: `${timeLeft.progressPct}%` }} />
-          </div>
-        </div>
-
-        {/* ── COMPACT 4-FEATURE STRIP ── */}
-        <div className="mp-maint-features" aria-label="MahoraPeak özellikleri">
-          {FEATURES.map(({ icon: Icon, tone, title, desc }) => (
-            <div key={title} className="mp-maint-feature">
-              <div className={`mp-maint-feature-icon ${tone}`}>
-                <Icon size={17} />
-              </div>
-              <h2>{title}</h2>
-              <p>{desc}</p>
+          <div className="mp-monolith-foot">
+            <div className="mp-monolith-meta">
+              <span className="inline-flex items-center gap-1.5">
+                <Clock size={13} className="text-amber-300" />
+                <span>9 Ocak Cumartesi · 20:00 (TSİ)</span>
+              </span>
+              <span className="inline-flex items-center gap-1 text-emerald-300 font-extrabold">
+                <Zap size={12} />%{timeLeft.progressPct}
+              </span>
             </div>
-          ))}
-        </div>
-
-        {/* ── ACTIONS ── */}
-        <div className="mp-maint-actions">
-          <a
-            href={DISCORD_URL}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="mp-maint-btn mp-maint-btn-discord"
-          >
-            <DiscordIcon size={18} />
-            <span>Discord’a Katıl</span>
-            <ArrowUpRight size={15} />
-          </a>
-
-          <a
-            href={INSTAGRAM_URL}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="mp-maint-btn"
-          >
-            <Instagram size={16} />
-            <span>@mahorapeak.official</span>
-            <ArrowUpRight size={15} />
-          </a>
-
-          <button
-            type="button"
-            onClick={handleRefresh}
-            disabled={reloading}
-            className="mp-maint-btn"
-          >
-            <RefreshCw size={15} className={reloading ? 'animate-spin' : ''} />
-            <span>{reloading ? 'Yenileniyor…' : 'Durumu Yenile'}</span>
-          </button>
-        </div>
+            <div className="mp-cd-bar-track" aria-hidden="true">
+              <div className="mp-cd-bar-fill" style={{ width: `${timeLeft.progressPct}%` }} />
+            </div>
+          </div>
+        </aside>
       </section>
 
-      {/* ── FOOTER ── */}
+      {/* ── COMPACT FOOTER ── */}
       <footer className="mp-maint-foot">
-        <span><strong>MahoraPeak</strong> · MahoraGlobal bünyesinde geliştiriliyor.</span>
+        <span><strong>MahoraPeak</strong> · MahoraGlobal</span>
         <span>9 Ocak 20:00’de zirvede görüşürüz ✦</span>
       </footer>
     </div>
