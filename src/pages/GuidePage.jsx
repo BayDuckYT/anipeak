@@ -312,7 +312,7 @@ function TopicContent({ id, onSelectTopic }) {
           />
           <DiscordCommandBox />
           <div className="mpg-action-row">
-            <a className="mpg-btn-primary" href="https://discord.gg/QNAR3NKNKv" target="_blank" rel="noreferrer">
+            <a className="mpg-btn-primary" href="https://discord.gg/mahorapeak" target="_blank" rel="noreferrer">
               Discord Sunucusuna Katıl <ArrowRight size={15} />
             </a>
           </div>

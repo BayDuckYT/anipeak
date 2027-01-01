@@ -9,7 +9,7 @@ import {
 const LAUNCH_START_MS = new Date('2026-12-31T20:00:00+03:00').getTime();
 const LAUNCH_TARGET_MS = new Date('2027-01-09T20:00:00+03:00').getTime();
 
-const DISCORD_URL = 'https://discord.gg/QNAR3NKNKv';
+const DISCORD_URL = 'https://discord.gg/mahorapeak';
 const INSTAGRAM_URL = 'https://www.instagram.com/mahorapeak.official/';
 
 function DiscordIcon({ size = 17 }) {

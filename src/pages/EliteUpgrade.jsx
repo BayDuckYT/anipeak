@@ -189,7 +189,7 @@ export default function EliteUpgrade() {
 
   const handlePurchase = () => {
     if (!selectedPlan) return;
-    window.open('https://discord.gg/QNAR3NKNKv', '_blank', 'noopener,noreferrer');
+    window.open('https://discord.gg/mahorapeak', '_blank', 'noopener,noreferrer');
     closeModal();
   };
 

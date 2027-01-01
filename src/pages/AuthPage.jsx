@@ -287,7 +287,7 @@ export default function AuthPage({ adminOnly = false, defaultMode = 'login' }) {
       setLoading(true);
       setError('');
       if (loginWithDiscord) await loginWithDiscord();
-      else window.open('https://discord.gg/QNAR3NKNKv', '_blank');
+      else window.open('https://discord.gg/mahorapeak', '_blank');
     } catch (err) {
       setError(err.message || 'Discord ile giriş başlatılamadı.');
     } finally {

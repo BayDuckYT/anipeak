@@ -66,7 +66,7 @@ export default function Footer() {
           {/* Topluluk */}
           <div className="flex flex-col gap-2.5">
             <h2 className="text-white font-bold text-sm mb-1">Topluluk</h2>
-            <a href="https://discord.gg/QNAR3NKNKv" target="_blank" rel="noopener noreferrer" className={`${linkCls} inline-flex items-center gap-2`} aria-label="MahoraPeak Discord sunucusuna katıl">
+            <a href="https://discord.gg/mahorapeak" target="_blank" rel="noopener noreferrer" className={`${linkCls} inline-flex items-center gap-2`} aria-label="MahoraPeak Discord sunucusuna katıl">
               <DiscordIcon size={15} /> Discord
             </a>
             <a href="https://www.instagram.com/mahorapeak.official/" target="_blank" rel="noopener noreferrer" className={`${linkCls} inline-flex items-center gap-2`} aria-label="MahoraPeak Instagram sayfasını ziyaret et">
@@ -79,7 +79,7 @@ export default function Footer() {
             <h2 className="text-white font-bold text-sm mb-1">Topluluğa Katıl</h2>
             <p className="text-slate-400 text-sm mb-4">Yeni bölümlerden ve duyurulardan ilk sen haberdar ol.</p>
             <a
-              href="https://discord.gg/QNAR3NKNKv"
+              href="https://discord.gg/mahorapeak"
               target="_blank"
               rel="noopener noreferrer"
               className="group flex items-center justify-between gap-3 w-full rounded-xl border border-violet-500/30 bg-white/[0.03] pl-4 pr-1.5 py-1.5 hover:border-violet-400/60 hover:bg-violet-500/10 transition-colors"
