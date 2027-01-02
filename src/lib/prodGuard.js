@@ -1,39 +1,65 @@
 /**
  * MahoraPeak Production DevTools & Console Hardening Guard
  * Yalnızca canlı production ortamında (localhost/local-preview dışında) çalışır.
+ * Supabase üzerinden doğrulanmış yönetici hesaplarına (Baş Admin, Yönetici, Admin Yardımcısı)
+ * F12, sağ tık ve konsol erişimini dinamik olarak açar.
  */
+
+let guardInitialized = false;
+let adminBypass = false;
+let removeShieldFn = null;
+let checkDevToolsFn = null;
+
+export function setProdGuardAdminBypass(allowed) {
+  adminBypass = Boolean(allowed);
+  if (adminBypass) {
+    removeShieldFn?.();
+  } else {
+    checkDevToolsFn?.();
+  }
+}
+
 export function initProdGuard() {
-  if (typeof window === 'undefined') return;
+  if (typeof window === 'undefined' || guardInitialized) return;
   if (!import.meta.env.PROD || import.meta.env.MODE === 'local-preview') return;
 
   const host = window.location.hostname;
   if (host === 'localhost' || host === '127.0.0.1' || host === '[::1]') return;
 
-  // 1. Console metotlarını üretimde sessize al ve kilitle
+  guardInitialized = true;
+
+  // 1. Console metotlarını yönetici olmayanlar için sessize al (yöneticide native konsol çalışır)
   try {
-    const noop = () => undefined;
     const methods = [
       'log', 'info', 'warn', 'error', 'debug', 'trace',
       'dir', 'dirxml', 'table', 'group', 'groupCollapsed',
       'groupEnd', 'time', 'timeEnd', 'profile', 'profileEnd', 'assert', 'count',
     ];
     for (const m of methods) {
+      const orig = typeof window.console?.[m] === 'function'
+        ? window.console[m].bind(window.console)
+        : null;
+      const gated = (...args) => {
+        if (adminBypass && orig) return orig(...args);
+        return undefined;
+      };
       try {
         Object.defineProperty(window.console, m, {
-          value: noop,
+          value: gated,
           writable: false,
           configurable: false,
         });
       } catch {
-        try { window.console[m] = noop; } catch { /* ignore */ }
+        try { window.console[m] = gated; } catch { /* ignore */ }
       }
     }
   } catch {
     // ignore
   }
 
-  // 2. F12, Ctrl+Shift+I/J/C, Ctrl+U ve Cmd+Opt+I/J/C kısayollarını engelle
+  // 2. F12, Ctrl+Shift+I/J/C, Ctrl+U ve Cmd+Opt+I/J/C kısayollarını yönetici dışında engelle
   const blockKeys = (e) => {
+    if (adminBypass) return undefined;
     const key = String(e.key || '').toUpperCase();
     const ctrlOrMeta = e.ctrlKey || e.metaKey;
 
@@ -51,10 +77,11 @@ export function initProdGuard() {
   };
   window.addEventListener('keydown', blockKeys, true);
 
-  // 3. Sağ tık menüsünü metin alanları dışında engelle
+  // 3. Sağ tık menüsünü yönetici ve metin alanları dışında engelle
   window.addEventListener(
     'contextmenu',
     (e) => {
+      if (adminBypass) return;
       const target = e.target;
       const tag = target?.tagName?.toUpperCase?.() || '';
       if (tag === 'INPUT' || tag === 'TEXTAREA' || target?.isContentEditable) return;
@@ -63,12 +90,13 @@ export function initProdGuard() {
     true
   );
 
-  // 4. Masaüstünde docked DevTools açıldığında tam ekran koruma perdesi göster
+  // 4. Masaüstünde docked DevTools açıldığında tam ekran koruma perdesi göster (yöneticide devre dışı)
   const isDesktopPointer = window.matchMedia?.('(pointer: fine)').matches;
   if (!isDesktopPointer) return;
 
   let shieldEl = null;
   const ensureShield = () => {
+    if (adminBypass) return null;
     if (shieldEl && document.body.contains(shieldEl)) return shieldEl;
     shieldEl = document.createElement('div');
     shieldEl.setAttribute('role', 'alert');
@@ -96,6 +124,10 @@ export function initProdGuard() {
   };
 
   const checkDevTools = () => {
+    if (adminBypass) {
+      removeShield();
+      return;
+    }
     if (document.hidden) return;
     // Tarayıcı zoom'u yanlış pozitif üretmesin diye eşik 180px
     const widthGap = window.outerWidth - window.innerWidth;
@@ -107,6 +139,9 @@ export function initProdGuard() {
       removeShield();
     }
   };
+
+  removeShieldFn = removeShield;
+  checkDevToolsFn = checkDevTools;
 
   window.addEventListener('resize', checkDevTools, { passive: true });
   window.setInterval(checkDevTools, 1400);

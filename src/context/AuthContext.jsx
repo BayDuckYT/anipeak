@@ -3,6 +3,7 @@ import { supabase } from '../lib/supabaseClient';
 import { syncAllAchievements, trackActivity } from '../lib/achievementService';
 import { getLevelInfo } from '../lib/gamification';
 import { isLocalPreview, readLocalPreviewActiveMix, saveLocalPreviewActiveMix } from '../lib/localPreview.js';
+import { setProdGuardAdminBypass } from '../lib/prodGuard.js';
 import { useApp } from './AppContext.jsx';
 import {
   resolveNotifSettings,
@@ -904,10 +905,15 @@ export function AuthProvider({ children }) {
 
   const isOwner  = hasRole(['Baş Admin']);
   const isAdmin  = hasRole(['Baş Admin', 'Yönetici']);
+  const isAdminOrAssistant = hasRole(['Baş Admin', 'Yönetici', 'Admin Yardımcısı']);
   const isMod    = hasRole(['Baş Admin', 'Yönetici', 'Admin Yardımcısı', 'Moderatör']);
   const isEditor = hasRole(['Baş Admin', 'Yönetici', 'Admin Yardımcısı', 'Editör']);
   const isTester = hasRole(['Baş Admin', 'Yönetici', 'Admin Yardımcısı', 'Editör', 'Tester']);
   const isPremium = Boolean(user?.premium || user?.is_elite) || hasRole(['Baş Admin', 'Yönetici', 'Admin Yardımcısı', 'Editör', 'Tester', 'Pro', 'Hükümdar Gölgesi', 'Hükümdar', 'Aethe']);
+
+  useEffect(() => {
+    setProdGuardAdminBypass(isAdminOrAssistant);
+  }, [isAdminOrAssistant]);
 
   const value = {
     user,
