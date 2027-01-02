@@ -1,6 +1,7 @@
 .profile-page {
   --pv-accent: #bba6ff;
   --pv-line: rgba(192, 177, 235, .17);
+  overflow-x: clip;
   background: radial-gradient(ellipse at 82% 6%, #29203e 0, transparent 36rem),
     radial-gradient(ellipse at 0 42%, #131d30 0, transparent 40rem), #0c0d16;
 }
@@ -68,14 +69,15 @@
 }
 @media (max-width: 520px) {
   .profile-vitrine { border-radius: 20px; }
-  .profile-vitrine-content { gap: 16px; padding: 20px; align-items: flex-start; }
-  .profile-vitrine-avatar { margin: 2px 12px 0 0; }
+  .profile-vitrine-content { gap: 14px; padding: 18px 16px; align-items: flex-start; }
+  .profile-vitrine-avatar { margin: 2px 8px 0 0; }
   .profile-vitrine-avatar > div { width: 76px; height: 76px; }
-  .profile-vitrine-identity { flex-basis: calc(100% - 120px); }
+  .profile-vitrine-identity { flex-basis: calc(100% - 108px); min-width: 0; }
   .profile-vitrine-identity p { font-size: 13px; }
-  .profile-vitrine-stats { justify-content: space-between; padding: 12px; }
-  .profile-vitrine-stats > div { gap: 5px; padding: 2px 8px; flex-wrap: wrap; }
+  .profile-vitrine-stats { flex-wrap: wrap; justify-content: space-between; padding: 12px 14px; }
+  .profile-vitrine-stats > div { gap: 5px; padding: 4px 8px; flex-wrap: wrap; }
   .profile-vitrine-stats span { font-size: 11px; }
+  .profile-cosmetic-strip { padding: 16px; }
 }
 @media (prefers-reduced-motion: reduce) {
   .profile-vitrine-effect { display: none; }
@@ -207,7 +209,7 @@
 }
 .profile-layout > aside > div > :not(.profile-sidebar-effect) { position: relative; z-index: 1; }
 .profile-sidebar-customize {
-  width: 100%; padding: 14px; border: 1px solid #bca6ff70; border-radius: 16px;
+  width: 100%; min-height: 46px; padding: 14px; border: 1px solid #bca6ff70; border-radius: 16px;
   background: #bca6ff; color: #211633; font-size: 11px; font-weight: 800;
   transition: background .18s;
 }

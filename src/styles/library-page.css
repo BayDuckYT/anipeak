@@ -543,12 +543,14 @@
   padding: 4px;
   border-radius: var(--mpl-radius);
   border: 1px solid rgba(255, 255, 255, 0.12);
-  height: 44px;
+  min-height: 44px;
 }
 
 .mpl-view-btn {
-  width: 36px;
-  height: 34px;
+  min-width: 44px;
+  min-height: 44px;
+  width: 44px;
+  height: 44px;
   border-radius: 3px;
   display: grid;
   place-items: center;
@@ -622,7 +624,10 @@
 }
 
 .mpl-chip {
-  padding: 6px 12px;
+  min-height: 44px;
+  display: inline-flex;
+  align-items: center;
+  padding: 6px 14px;
   border-radius: var(--mpl-radius);
   border: 1px solid rgba(255, 255, 255, 0.10);
   background: rgba(255, 255, 255, 0.03);

@@ -162,7 +162,8 @@
   align-items: center;
   justify-content: center;
   gap: 9px;
-  padding: 14px 26px;
+  min-height: 46px;
+  padding: 13px 26px;
   border-radius: 8px;
   background: linear-gradient(135deg, #c99738 0%, #e8c56b 50%, #f7e2a4 100%);
   color: #0b0803;
@@ -184,7 +185,8 @@
   align-items: center;
   justify-content: center;
   gap: 8px;
-  padding: 13px 22px;
+  min-height: 46px;
+  padding: 12px 22px;
   border-radius: 8px;
   background: rgba(255, 255, 255, 0.04);
   border: 1px solid var(--mpe-border-strong);
@@ -294,6 +296,7 @@
 }
 
 .mpe-tier-pill {
+  min-height: 44px;
   padding: 8px 6px;
   border-radius: 7px;
   font-family: var(--mpe-tech);
@@ -368,6 +371,7 @@
   display: inline-flex;
   align-items: center;
   gap: 8px;
+  min-height: 44px;
   padding: 10px 16px;
   border-radius: 8px;
   background: var(--mpe-surface);
@@ -586,6 +590,7 @@
 }
 
 .mpe-option-btn {
+  min-height: 44px;
   padding: 11px 12px;
   border-radius: 8px;
   text-align: left;
@@ -1019,11 +1024,11 @@
 
 .mpe-modal-close {
   position: absolute;
-  top: 16px;
-  right: 16px;
-  width: 34px;
-  height: 34px;
-  border-radius: 8px;
+  top: 12px;
+  right: 12px;
+  width: 44px;
+  height: 44px;
+  border-radius: 10px;
   display: grid;
   place-items: center;
   background: rgba(255, 255, 255, 0.06);
@@ -1043,11 +1048,28 @@
   .mpe-atelier-stage { grid-template-columns: minmax(0, 1fr); }
 }
 
+@media (max-width: 768px) {
+  .mpe-gold-text { animation: none; background-position: 50% 50%; }
+  .mpe-orbit-ring,
+  .mpe-emblem-img { animation: none; }
+}
+
 @media (max-width: 640px) {
   .mpe-hero { padding: 94px 0 42px; }
-  .mpe-plans-grid { grid-template-columns: minmax(0, 1fr); }
+  .mpe-hero-actions > button { flex: 1 1 100%; }
+  .mpe-pedestal { padding: 22px 16px 18px; }
+  .mpe-pedestal-meta { flex-wrap: wrap; gap: 6px; }
+  .mpe-plans-grid { grid-template-columns: minmax(0, 1fr); gap: 16px; }
+  .mpe-plan-badges { flex-wrap: wrap; }
+  .mpe-plan-body { padding: 0 18px 20px; }
   .mpe-option-grid { grid-template-columns: minmax(0, 1fr); }
   .mpe-tier-switcher { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .mpe-atelier-tabs { justify-content: flex-start; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; padding-bottom: 6px; }
+  .mpe-atelier-tabs::-webkit-scrollbar { display: none; }
+  .mpe-atelier-tab { flex: 0 0 auto; white-space: nowrap; }
+  .mpe-table-wrap { max-width: 100%; -webkit-overflow-scrolling: touch; }
+  .mpe-promo-row > .mpe-btn-gold { width: 100%; }
+  .mpe-modal { padding: 20px 16px; }
 }
 
 @media (hover: none) {

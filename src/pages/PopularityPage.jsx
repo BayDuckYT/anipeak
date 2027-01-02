@@ -386,7 +386,7 @@ export default function PopularityPage() {
                     type="button"
                     aria-pressed={statusFilter === st.id}
                     onClick={() => setStatusFilter(st.id)}
-                    className={`rounded-lg px-3 py-1.5 text-[11px] font-bold transition ${
+                    className={`min-h-[44px] sm:min-h-0 rounded-lg px-3 py-1.5 text-[11px] font-bold transition ${
                       statusFilter === st.id
                         ? 'bg-white/12 text-white'
                         : 'text-slate-400 hover:text-white'
@@ -403,7 +403,7 @@ export default function PopularityPage() {
                   aria-label="Liste görünümü"
                   aria-pressed={viewMode === 'list'}
                   onClick={() => setViewMode('list')}
-                  className={`grid h-8 w-8 place-items-center rounded-lg transition ${viewMode === 'list' ? 'bg-[#f5b942]/20 text-[#fde09b]' : 'text-slate-400 hover:text-white'}`}
+                  className={`grid h-11 w-11 sm:h-8 sm:w-8 place-items-center rounded-lg transition ${viewMode === 'list' ? 'bg-[#f5b942]/20 text-[#fde09b]' : 'text-slate-400 hover:text-white'}`}
                 >
                   <List size={15} />
                 </button>
@@ -412,7 +412,7 @@ export default function PopularityPage() {
                   aria-label="Kart görünümü"
                   aria-pressed={viewMode === 'grid'}
                   onClick={() => setViewMode('grid')}
-                  className={`grid h-8 w-8 place-items-center rounded-lg transition ${viewMode === 'grid' ? 'bg-[#f5b942]/20 text-[#fde09b]' : 'text-slate-400 hover:text-white'}`}
+                  className={`grid h-11 w-11 sm:h-8 sm:w-8 place-items-center rounded-lg transition ${viewMode === 'grid' ? 'bg-[#f5b942]/20 text-[#fde09b]' : 'text-slate-400 hover:text-white'}`}
                 >
                   <LayoutGrid size={15} />
                 </button>

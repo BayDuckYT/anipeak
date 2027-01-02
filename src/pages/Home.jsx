@@ -96,8 +96,9 @@ const CinemaHero = memo(function CinemaHero({ items, getChapterTotal }) {
             alt=""
             width="1920"
             height="1080"
+            loading="eager"
             fetchPriority="high"
-            decoding="async"
+            decoding="sync"
             style={{
               '--hero-pos': feat?.pos || 'center 25%',
               '--hero-pos-mobile': feat?.posMobile || '60% 24%',
@@ -334,8 +335,7 @@ const TopTenCard = memo(function TopTenCard({ item, rank, chapterTotal }) {
 const LatestSplitCard = memo(function LatestSplitCard({ item, chapterNo, recency, progressPct, to }) {
   const bgSrc =
     FEATURED_ART[item.slug]?.mobileSrc ||
-    FEATURED_ART[item.slug]?.src ||
-    getOptimizedImage(item.hero_bg || item.cover, 480);
+    getOptimizedImage(item.hero_bg || item.cover, 360);
   const subLabel = chapterNo > 0
     ? `Bölüm ${chapterNo}`
     : (genresOf(item)[0] || 'Seriyi Keşfet');
@@ -624,10 +624,16 @@ const OPTIMISTIC_HERO_FALLBACK = [
   },
 ];
 
-// Hero slides: high-res landscape FEATURED_ART serileri öncelikli
+// Hero slides: high-res landscape FEATURED_ART serileri öncelikli (index.html preload ile tam eşleşmesi için one-piece ilk sırada sabitlenir — geç LCP sıfırlanmasını önler)
   const heroItems = useMemo(() => {
     const featured = validSeries.filter((s) => FEATURED_ART[s.slug]);
-    if (featured.length > 1) return featured.slice(0, 6);
+    if (featured.length > 1) {
+      const opIdx = featured.findIndex((s) => s.slug === 'one-piece');
+      if (opIdx > 0) {
+        return [featured[opIdx], ...featured.slice(0, opIdx), ...featured.slice(opIdx + 1)].slice(0, 6);
+      }
+      return featured.slice(0, 6);
+    }
     const picked = validSeries.filter((s) => s.is_trending || (s.hero_bg && s.hero_bg.trim() !== ''));
     const list = (picked.length > 0 ? picked : validSeries.slice(0, 5)).slice(0, 6);
     return list.length > 0 ? list : (loading ? OPTIMISTIC_HERO_FALLBACK : []);

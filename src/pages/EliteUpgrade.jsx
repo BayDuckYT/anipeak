@@ -267,168 +267,168 @@ export default function EliteUpgrade() {
       {/* 3. SCULPTED SOVEREIGN PRICING CARDS */}
       <ViewportWindow id="plans-section" estimatedHeight={760}>
         <section className="mpe-section" aria-label="Üyelik paketleri">
-        <div className="mpe-shell">
-          <div className="mpe-sec-head">
-            <span className="mpe-sec-kicker"><Crown size={14} /> Üyelik Kademeleri</span>
-            <h2 className="mpe-sec-title">
-              Sana Uygun <span className="mpe-gold-text">Statüyü Seç</span>
-            </h2>
-            <p className="mpe-sec-sub">
-              Aylık esnek planlar veya tek seferde ömür boyu geçerli hükümdar statüleri.
-            </p>
-          </div>
+          <div className="mpe-shell">
+            <div className="mpe-sec-head">
+              <span className="mpe-sec-kicker"><Crown size={14} /> Üyelik Kademeleri</span>
+              <h2 className="mpe-sec-title">
+                Sana Uygun <span className="mpe-gold-text">Statüyü Seç</span>
+              </h2>
+              <p className="mpe-sec-sub">
+                Aylık esnek planlar veya tek seferde ömür boyu geçerli hükümdar statüleri.
+              </p>
+            </div>
 
-          <div className="mpe-plans-grid">
-            {PLAN_DATA.map((plan) => {
-              const discount = plan.oldPrice ? calcDiscount(plan.oldPrice, plan.basePrice) : null;
-              const PlanIcon = plan.icon;
-              const emblemSrc = plan.id === 'aethe' ? '/plans/aethe-emblem.webp' : `/plans/${plan.id}.webp`;
+            <div className="mpe-plans-grid">
+              {PLAN_DATA.map((plan) => {
+                const discount = plan.oldPrice ? calcDiscount(plan.oldPrice, plan.basePrice) : null;
+                const PlanIcon = plan.icon;
+                const emblemSrc = plan.id === 'aethe' ? '/plans/aethe-emblem.webp' : `/plans/${plan.id}.webp`;
 
-              return (
-                <article
-                  key={plan.id}
-                  className={`mpe-plan-card ${plan.is_popular ? 'mpe-plan-card--featured' : ''} ${plan.is_limited ? 'mpe-plan-card--limited' : ''} ${plan.id === 'shadow' ? 'mpe-plan-card--shadow' : ''}`}
-                  style={{ '--plan-accent': plan.colorHex, '--plan-glow': plan.bgGlow }}
-                >
-                  <div className="mpe-plan-banner">
-                    <img src={plan.bgImage} alt="" className="mpe-plan-bg" loading="lazy" decoding="async" />
-                    <div className="mpe-plan-banner-fade" aria-hidden="true" />
-                    <div className="mpe-plan-badges">
-                      {plan.is_popular ? (
-                        <span className="mpe-plan-tag"><Star size={11} fill="currentColor" /> En Popüler</span>
-                      ) : plan.is_limited ? (
-                        <span className="mpe-plan-tag"><AlertTriangle size={11} /> Son 20 Kişi</span>
-                      ) : (
-                        <span className="mpe-plan-tag">{plan.duration}</span>
-                      )}
-                      <span className="mpe-plan-aura">{plan.aura} Aura/Ay</span>
-                    </div>
-                  </div>
-
-                  <div className="mpe-plan-body">
-                    <div className="mpe-plan-emblem-row">
-                      <div className="mpe-plan-emblem">
-                        <img src={emblemSrc} alt="" loading="lazy" decoding="async" />
+                return (
+                  <article
+                    key={plan.id}
+                    className={`mpe-plan-card ${plan.is_popular ? 'mpe-plan-card--featured' : ''} ${plan.is_limited ? 'mpe-plan-card--limited' : ''} ${plan.id === 'shadow' ? 'mpe-plan-card--shadow' : ''}`}
+                    style={{ '--plan-accent': plan.colorHex, '--plan-glow': plan.bgGlow }}
+                  >
+                    <div className="mpe-plan-banner">
+                      <img src={plan.bgImage} alt="" className="mpe-plan-bg" loading="lazy" decoding="async" />
+                      <div className="mpe-plan-banner-fade" aria-hidden="true" />
+                      <div className="mpe-plan-badges">
+                        {plan.is_popular ? (
+                          <span className="mpe-plan-tag"><Star size={11} fill="currentColor" /> En Popüler</span>
+                        ) : plan.is_limited ? (
+                          <span className="mpe-plan-tag"><AlertTriangle size={11} /> Son 20 Kişi</span>
+                        ) : (
+                          <span className="mpe-plan-tag">{plan.duration}</span>
+                        )}
+                        <span className="mpe-plan-aura">{plan.aura} Aura/Ay</span>
                       </div>
-                      <h3 className="mpe-plan-name">{plan.name}</h3>
                     </div>
 
-                    <div className="mpe-price-block">
-                      {plan.oldPrice && (
-                        <div className="mpe-price-old-row">
-                          <span className="mpe-price-old">{plan.oldPrice} TL</span>
-                          <span className="mpe-discount-pill">%{discount} İNDİRİM</span>
+                    <div className="mpe-plan-body">
+                      <div className="mpe-plan-emblem-row">
+                        <div className="mpe-plan-emblem">
+                          <img src={emblemSrc} alt="" loading="lazy" decoding="async" />
                         </div>
-                      )}
-                      <div className="mpe-price-main">
-                        <strong>{plan.basePrice.toLocaleString('tr-TR')}</strong>
-                        <span>TL</span>
+                        <h3 className="mpe-plan-name">{plan.name}</h3>
                       </div>
-                      <span className="mpe-price-dur">{plan.duration}</span>
+
+                      <div className="mpe-price-block">
+                        {plan.oldPrice && (
+                          <div className="mpe-price-old-row">
+                            <span className="mpe-price-old">{plan.oldPrice} TL</span>
+                            <span className="mpe-discount-pill">%{discount} İNDİRİM</span>
+                          </div>
+                        )}
+                        <div className="mpe-price-main">
+                          <strong>{plan.basePrice.toLocaleString('tr-TR')}</strong>
+                          <span>TL</span>
+                        </div>
+                        <span className="mpe-price-dur">{plan.duration}</span>
+                      </div>
+
+                      <ul className="mpe-features">
+                        {plan.features.map((feat) => (
+                          <li key={feat}>
+                            <Check size={15} strokeWidth={2.8} />
+                            <span>{feat}</span>
+                          </li>
+                        ))}
+                      </ul>
+
+                      <button type="button" className="mpe-plan-cta" onClick={() => handleSelectPlan(plan)}>
+                        <PlanIcon size={15} />
+                        <span>{plan.id === 'aethe' ? 'Discord’dan Al' : 'Paketi Seç'}</span>
+                        <ChevronRight size={15} />
+                      </button>
                     </div>
-
-                    <ul className="mpe-features">
-                      {plan.features.map((feat) => (
-                        <li key={feat}>
-                          <Check size={15} strokeWidth={2.8} />
-                          <span>{feat}</span>
-                        </li>
-                      ))}
-                    </ul>
-
-                    <button type="button" className="mpe-plan-cta" onClick={() => handleSelectPlan(plan)}>
-                      <PlanIcon size={15} />
-                      <span>{plan.id === 'aethe' ? 'Discord’dan Al' : 'Paketi Seç'}</span>
-                      <ChevronRight size={15} />
-                    </button>
-                  </div>
-                </article>
-              );
-            })}
+                  </article>
+                );
+              })}
+            </div>
           </div>
-        </div>
-      </section>
+        </section>
       </ViewportWindow>
 
       {/* 4. FEATURE COMPARISON MATRIX */}
       <ViewportWindow estimatedHeight={680}>
         <section className="mpe-section" aria-label="Paket karşılaştırması">
-        <div className="mpe-shell">
-          <div className="mpe-sec-head">
-            <span className="mpe-sec-kicker"><Sparkles size={14} /> Detaylı Karşılaştırma</span>
-            <h2 className="mpe-sec-title">Özellik Karşılaştırması</h2>
-            <p className="mpe-sec-sub">Tüm paketlerin sunduğu ayrıcalıkları yan yana incele.</p>
-          </div>
+          <div className="mpe-shell">
+            <div className="mpe-sec-head">
+              <span className="mpe-sec-kicker"><Sparkles size={14} /> Detaylı Karşılaştırma</span>
+              <h2 className="mpe-sec-title">Özellik Karşılaştırması</h2>
+              <p className="mpe-sec-sub">Tüm paketlerin sunduğu ayrıcalıkları yan yana incele.</p>
+            </div>
 
-          <div className="mpe-table-wrap">
-            <table className="mpe-table">
-              <thead>
-                <tr>
-                  <th>Özellik</th>
-                  <th style={{ color: '#22d3ee' }}>PRO</th>
-                  <th style={{ color: '#c084fc' }}>Gölge</th>
-                  <th className="mpe-col-ruler" style={{ color: '#e8c56b' }}>Hükümdar</th>
-                  <th className="mpe-col-aethe" style={{ color: '#fb7185' }}>Aethe</th>
-                </tr>
-              </thead>
-              <tbody>
-                {COMPARISON_ROWS.map((row) => (
-                  <tr key={row.label}>
-                    <td>{row.label}</td>
-                    <td>{renderCell(row.pro, '#67e8f9')}</td>
-                    <td>{renderCell(row.shadow, '#d8b4fe')}</td>
-                    <td className="mpe-col-ruler">{renderCell(row.ruler, '#f7e2a4')}</td>
-                    <td className="mpe-col-aethe">{renderCell(row.aethe, '#fda4af')}</td>
+            <div className="mpe-table-wrap">
+              <table className="mpe-table">
+                <thead>
+                  <tr>
+                    <th>Özellik</th>
+                    <th style={{ color: '#22d3ee' }}>PRO</th>
+                    <th style={{ color: '#c084fc' }}>Gölge</th>
+                    <th className="mpe-col-ruler" style={{ color: '#e8c56b' }}>Hükümdar</th>
+                    <th className="mpe-col-aethe" style={{ color: '#fb7185' }}>Aethe</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
+                </thead>
+                <tbody>
+                  {COMPARISON_ROWS.map((row) => (
+                    <tr key={row.label}>
+                      <td>{row.label}</td>
+                      <td>{renderCell(row.pro, '#67e8f9')}</td>
+                      <td>{renderCell(row.shadow, '#d8b4fe')}</td>
+                      <td className="mpe-col-ruler">{renderCell(row.ruler, '#f7e2a4')}</td>
+                      <td className="mpe-col-aethe">{renderCell(row.aethe, '#fda4af')}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
           </div>
-        </div>
-      </section>
+        </section>
       </ViewportWindow>
 
       {/* 5. GIFT / PROMO CODE VAULT */}
       <ViewportWindow estimatedHeight={260}>
         <section className="mpe-section" aria-label="Hediye kodu kullanımı">
-        <div className="mpe-shell">
-          <div className="mpe-promo-vault">
-            <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 8 }}>
-              <Gift size={22} style={{ color: 'var(--mpe-gold)' }} />
-              <h3 style={{ fontFamily: 'var(--mpe-serif)', fontSize: 22, margin: 0 }}>Hediye Kodu Kullan</h3>
-            </div>
-            <p style={{ fontSize: 13.5, color: 'var(--mpe-muted)', margin: 0 }}>
-              Elinde bir MahoraPeak Elite hediye kodu mu var? Aşağıya girerek üyeliğini anında aktif et.
-            </p>
-            <div className="mpe-promo-row">
-              <input
-                id="elite-promo-code"
-                name="promoCode"
-                type="text"
-                value={promoCode}
-                onChange={(e) => setPromoCode(e.target.value)}
-                placeholder="Örn: MP-XXXX-XXXX"
-                className="mpe-promo-input"
-                aria-label="Elite hediye kodu"
-              />
-              <button
-                type="button"
-                className="mpe-btn-gold"
-                onClick={handleUsePromo}
-                disabled={promoLoading}
-              >
-                {promoLoading ? 'Doğrulanıyor…' : 'Kodu Kullan'}
-              </button>
-            </div>
-            {promoMsg && (
-              <div className={`mpe-msg ${promoMsg.type === 'success' ? 'mpe-msg--ok' : 'mpe-msg--err'}`} role="status">
-                {promoMsg.type === 'success' ? <Check size={15} /> : <AlertTriangle size={15} />}
-                <span>{promoMsg.text}</span>
+          <div className="mpe-shell">
+            <div className="mpe-promo-vault">
+              <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 8 }}>
+                <Gift size={22} style={{ color: 'var(--mpe-gold)' }} />
+                <h3 style={{ fontFamily: 'var(--mpe-serif)', fontSize: 22, margin: 0 }}>Hediye Kodu Kullan</h3>
               </div>
-            )}
+              <p style={{ fontSize: 13.5, color: 'var(--mpe-muted)', margin: 0 }}>
+                Elinde bir MahoraPeak Elite hediye kodu mu var? Aşağıya girerek üyeliğini anında aktif et.
+              </p>
+              <div className="mpe-promo-row">
+                <input
+                  id="elite-promo-code"
+                  name="promoCode"
+                  type="text"
+                  value={promoCode}
+                  onChange={(e) => setPromoCode(e.target.value)}
+                  placeholder="Örn: MP-XXXX-XXXX"
+                  className="mpe-promo-input"
+                  aria-label="Elite hediye kodu"
+                />
+                <button
+                  type="button"
+                  className="mpe-btn-gold"
+                  onClick={handleUsePromo}
+                  disabled={promoLoading}
+                >
+                  {promoLoading ? 'Doğrulanıyor…' : 'Kodu Kullan'}
+                </button>
+              </div>
+              {promoMsg && (
+                <div className={`mpe-msg ${promoMsg.type === 'success' ? 'mpe-msg--ok' : 'mpe-msg--err'}`} role="status">
+                  {promoMsg.type === 'success' ? <Check size={15} /> : <AlertTriangle size={15} />}
+                  <span>{promoMsg.text}</span>
+                </div>
+              )}
+            </div>
           </div>
-        </div>
-      </section>
+        </section>
       </ViewportWindow>
 
       {/* 6. PORTALED CHECKOUT & DISCOUNT MODAL */}
@@ -439,10 +439,10 @@ export default function EliteUpgrade() {
               <X size={18} />
             </button>
 
-            <div style={{ display: 'flex', alignItems: 'center', gap: 14, marginBottom: 20 }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 14, marginBottom: 20, paddingRight: 36 }}>
               <div className="mpe-plan-emblem" style={{ '--plan-accent': selectedPlan.colorHex, width: 52, height: 52 }}>
                 <img
-                  src={selectedPlan.id === 'aethe' ? '/plans/aethe-emblem.png' : `/plans/${selectedPlan.id}.png`}
+                  src={selectedPlan.id === 'aethe' ? '/plans/aethe-emblem.webp' : `/plans/${selectedPlan.id}.webp`}
                   alt=""
                 />
               </div>
@@ -459,7 +459,7 @@ export default function EliteUpgrade() {
               <label htmlFor="elite-discount-code" style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 11.5, fontWeight: 700, color: 'var(--mpe-muted)', marginBottom: 8 }}>
                 <Tag size={12} /> İndirim Kodun Var mı?
               </label>
-              <div style={{ display: 'flex', gap: 8 }}>
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
                 <input
                   id="elite-discount-code"
                   type="text"
@@ -467,12 +467,12 @@ export default function EliteUpgrade() {
                   onChange={(e) => setDiscountCode(e.target.value)}
                   placeholder="Örn: SEPETTE150"
                   className="mpe-promo-input"
-                  style={{ height: 40, fontSize: 13 }}
+                  style={{ height: 44, fontSize: 13, flex: '1 1 165px', minWidth: 0 }}
                 />
                 <button
                   type="button"
                   className="mpe-btn-outline"
-                  style={{ padding: '0 14px', height: 40 }}
+                  style={{ padding: '0 16px', minHeight: 44 }}
                   disabled={discountLoading}
                   onClick={handleApplyDiscount}
                 >
@@ -502,12 +502,12 @@ export default function EliteUpgrade() {
               </div>
             </div>
 
-            <label style={{ display: 'flex', alignItems: 'center', gap: 10, cursor: 'pointer', marginBottom: 20, fontSize: 13 }}>
+            <label style={{ display: 'flex', alignItems: 'center', gap: 10, cursor: 'pointer', marginBottom: 20, fontSize: 13, minHeight: 44 }}>
               <input
                 type="checkbox"
                 checked={isGift}
                 onChange={(e) => setIsGift(e.target.checked)}
-                style={{ accentColor: selectedPlan.colorHex, width: 16, height: 16 }}
+                style={{ accentColor: selectedPlan.colorHex, width: 18, height: 18, flexShrink: 0 }}
               />
               <span>Hediye Et (Başkası için aktif edilebilir kod al)</span>
             </label>

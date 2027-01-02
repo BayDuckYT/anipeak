@@ -13,7 +13,7 @@ export function getOptimizedImage(url, width = 300) {
   const mobile = isCompactMobileViewport();
   // Mobil ekranlarda kart kapaklarını gereksiz büyütmeden net ve hafif boyutta çek
   const baseWidth = mobile && width <= 400 ? Math.min(width, 240) : width;
-  const targetWidth = baseWidth > 500 ? (mobile ? Math.min(baseWidth, 720) : baseWidth) : Math.round(baseWidth * (mobile ? 1.05 : 1.25));
+  const targetWidth = baseWidth > 500 ? (mobile ? Math.min(baseWidth, 720) : baseWidth) : Math.round(baseWidth * (mobile ? 1.05 : 1.15));
   const quality = mobile ? 70 : 75;
 
   // Eğer url zaten wsrv.nl ise
@@ -52,6 +52,7 @@ export function getStaticImage(url, width = 300) {
     if (!staticUrl.includes('&n=')) {
       staticUrl += '&n=1&page=5';
     }
+    if (!staticUrl.includes('output=webp')) staticUrl += '&output=webp';
     return staticUrl;
   }
 
@@ -63,7 +64,7 @@ export function getStaticImage(url, width = 300) {
   }
 
   // n=1 (sadece 1 kare) ve page=5 (5. kareyi al ki fade-in efekti boş çıkmasın)
-  return `https://wsrv.nl/?url=${encodeURIComponent(absoluteUrl)}&w=${targetWidth}&af=1&q=75&n=1&page=5`;
+  return `https://wsrv.nl/?url=${encodeURIComponent(absoluteUrl)}&w=${targetWidth}&af=1&q=75&n=1&page=5&output=webp`;
 }
 
 // Resim yüklenemezse gösterilecek güvenli (çökmeyen) siyah/mor yer tutucu

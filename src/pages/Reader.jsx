@@ -1,21 +1,16 @@
 import '../styles/reading-experience.css';
 import '../styles/reader-page.css';
 import { isLocalPreview } from '../lib/localPreview.js';
-import { useState, useEffect, useRef, useMemo, useCallback } from 'react';
+import { useState, useEffect, useRef, useMemo, useCallback, lazy, Suspense } from 'react';
 import { useParams, Link, useNavigate } from 'react-router-dom';
-import { motion, AnimatePresence } from 'framer-motion';
 import {
-  ArrowLeft, ChevronLeft, ChevronRight, Settings2, Sun, Moon,
-  Maximize2, Minimize2, Home, Heart, MessageSquare, Send, BookOpen, Bug,
-  ChevronDown, Star
+  ArrowLeft, ChevronLeft, ChevronRight, Settings2, Sun,
+  Maximize2, Minimize2, Home, Heart, MessageSquare, BookOpen, Bug,
+  ChevronDown
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext.jsx';
 import { useApp } from '../context/AppContext.jsx';
 import { supabase } from '../lib/supabaseClient';
-import CommentSystem from '../components/CommentSystem.jsx';
-import ChapterRating from '../components/ChapterRating.jsx';
-import ReportIssueModal from '../components/ReportIssueModal.jsx';
-import LiveChatPanel from '../components/LiveChatPanel.jsx';
 import { useSEO } from '../hooks/useSEO';
 import ViewportWindow from '../components/ViewportWindow.jsx';
 import Loader from '../components/Loader.jsx';
@@ -23,6 +18,12 @@ import { useImagePreloader } from '../hooks/useImagePreloader';
 import { getChapterNeighbors, parseChapterSlug } from '../lib/readerUtils.js';
 import { READER_QUALITY_OPTIONS, normalizeReaderQuality, readerQualityFilter } from '../lib/readerImageQuality.js';
 import { getReaderAi4kUrls, normalizeSampleQuality, AI4K_QUALITY_OPTION } from '../lib/readerSampleQuality.js';
+
+// İlk ekranda görünmeyen etkileşim/alt bileşenler dinamik yüklenir (Mobil TBT & başlangıç JS yükünü düşürür)
+const CommentSystem = lazy(() => import('../components/CommentSystem.jsx'));
+const ChapterRating = lazy(() => import('../components/ChapterRating.jsx'));
+const ReportIssueModal = lazy(() => import('../components/ReportIssueModal.jsx'));
+const LiveChatPanel = lazy(() => import('../components/LiveChatPanel.jsx'));
 
 const retryR2ImageUrl = (url, attempt) => {
   if (!url || attempt < 1) return url;
@@ -106,8 +107,8 @@ function ReaderImage({ src, fallbackSrc, idx, quality, sampleColorBoost = false,
           <img key={`${attempt}-${usingFallback}`} src={retryR2ImageUrl(usingFallback ? fallbackSrc : src, attempt)} alt={`Sayfa ${idx + 1}`} draggable="false" onDragStart={event => event.preventDefault()} onContextMenu={event => event.preventDefault()}
             style={{ filter: sampleColorBoost ? 'saturate(1.12) contrast(1.04)' : readerQualityFilter(quality) }}
             onError={handleError} onLoad={() => setLoaded(true)}
-            loading={idx < 2 ? 'eager' : 'lazy'} fetchPriority={idx < 2 ? 'high' : 'auto'}
-            decoding="async" referrerPolicy="no-referrer" className={`reader-page-image w-full block ${loaded ? 'is-loaded' : ''}`} />
+            loading={idx < 2 ? 'eager' : 'lazy'} fetchPriority={idx === 0 ? 'high' : 'auto'}
+            decoding={idx === 0 ? 'sync' : 'async'} referrerPolicy="no-referrer" className={`reader-page-image w-full block ${loaded ? 'is-loaded' : ''}`} />
           <div className="reader-tap-zones" aria-label="Sayfa çevirme alanları">
             <button onClick={() => onNavigate?.(readingMode === 'page' && direction === 'rtl' ? 1 : -1)}
               aria-label={readingMode === 'page' && direction === 'rtl' ? 'Sonraki sayfa' : 'Önceki sayfa'}><ChevronLeft size={26} /></button>
@@ -348,7 +349,7 @@ export default function Reader() {
       }
       lastScrollY.current = current;
     };
-    window.addEventListener('scroll', handleScroll);
+    window.addEventListener('scroll', handleScroll, { passive: true });
     return () => window.removeEventListener('scroll', handleScroll);
   }, []);
 
@@ -390,38 +391,33 @@ export default function Reader() {
   return (
     <>
       {/* ── REPORTS MODAL (MOVED OUTSIDE FILTER FOR CORRECT FIXED POSITIONING) ── */}
-      <AnimatePresence>
-        {isReportOpen && (
+      {isReportOpen && (
+        <Suspense fallback={null}>
           <ReportIssueModal 
             isOpen={isReportOpen} 
             onClose={() => setIsReportOpen(false)} 
             seriesId={manhwa.id} 
             chapterNum={chapter} 
           />
-        )}
-      </AnimatePresence>
+        </Suspense>
+      )}
 
       <div 
-        className="mp-reader min-h-screen bg-[#070511] pt-24 pb-12 overflow-x-hidden relative"
+        className="mp-reader min-h-screen bg-[#070511] pt-36 sm:pt-44 pb-12 overflow-x-hidden relative"
         style={{}}
       >
 
       <div ref={progressRef} aria-hidden="true" className="fixed top-0 left-0 right-0 h-0.5 bg-violet-400 z-[1100] origin-left" style={{ transform: 'scaleX(0)' }} />
       {/* ── TOP BAR ── */}
-      <AnimatePresence>
-        {!zenMode && (
-          <motion.div
-            key="reader-header"
-            initial={{ y: 0 }}
-            animate={{ y: showHeader ? 0 : -100 }}
-            transition={{ duration: 0.3 }}
-            className="reader-topbar fixed top-16 left-0 right-0 z-[500] glass border-b border-white/10 px-4 py-3 flex items-center justify-between shadow-lg shadow-black/50"
+      {!zenMode && (
+          <div
+            className={`reader-topbar ${showHeader ? '' : 'reader-topbar--hidden'} fixed top-[72px] sm:top-24 left-0 right-0 z-[500] glass border-b border-white/10 px-4 py-3 flex items-center justify-between shadow-lg shadow-black/50`}
           >
             {/* Left */}
             <div className="flex items-center gap-2 sm:gap-3">
               <Link
                 to={`/manga/${manhwa.slug}`}
-                className="flex items-center justify-center w-8 h-8 rounded-lg text-slate-400 hover:text-white transition-colors text-sm bg-white/5"
+                className="flex items-center justify-center w-11 h-11 rounded-lg text-slate-400 hover:text-white transition-colors text-sm bg-white/5"
                 aria-label="Seri detayına dön"
               >
                 <ArrowLeft size={16} />
@@ -440,21 +436,21 @@ export default function Reader() {
               <button
                 disabled={!previousChapter}
                 onClick={() => previousChapter && handleChapterTab(previousChapter.number)}
-                className="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-white/10 disabled:opacity-30 transition-all"
+                className="p-2.5 rounded-lg text-slate-400 hover:text-white hover:bg-white/10 disabled:opacity-30 transition-all"
                 aria-label="Önceki bölüm"
               >
                 <ChevronLeft size={16} />
               </button>
               <button 
                 onClick={() => setShowPanel(!showPanel)}
-                className="px-3 py-1.5 rounded-xl bg-white/5 border border-white/10 text-xs font-bold text-white hover:border-purple-500/50 transition-all flex items-center gap-2"
+                className="min-h-[44px] px-3 py-1.5 rounded-xl bg-white/5 border border-white/10 text-xs font-bold text-white hover:border-purple-500/50 transition-all flex items-center gap-2"
               >
                 Bölüm {chapter} <ChevronDown size={12} className={showPanel ? 'rotate-180' : ''} />
               </button>
               <button
                 disabled={!nextChapter}
                 onClick={() => nextChapter && handleChapterTab(nextChapter.number)}
-                className="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-white/10 disabled:opacity-30 transition-all"
+                className="p-2.5 rounded-lg text-slate-400 hover:text-white hover:bg-white/10 disabled:opacity-30 transition-all"
                 aria-label="Sonraki bölüm"
               >
                 <ChevronRight size={16} />
@@ -466,10 +462,9 @@ export default function Reader() {
                <button
                 onClick={(e) => {
                   e.stopPropagation();
-                  console.log("[DEBUG] Hata Bildir tıklandı!");
                   setIsReportOpen(true);
                 }}
-                className="p-2 rounded-lg text-slate-400 hover:text-red-400 hover:bg-red-500/10 transition-all cursor-pointer relative z-[600]"
+                className="p-2.5 rounded-lg text-slate-400 hover:text-red-400 hover:bg-red-500/10 transition-all cursor-pointer relative z-[600]"
                 title="Hata Bildir"
                 aria-label="Hata bildir"
               >
@@ -481,7 +476,7 @@ export default function Reader() {
                   try { if (!document.fullscreenElement) await document.documentElement.requestFullscreen(); }
                   catch { setZenMode(false); }
                 }}
-                className="p-2 rounded-lg text-slate-400 hover:text-purple-400 hover:bg-purple-500/10 transition-all pointer-events-auto"
+                className="p-2.5 rounded-lg text-slate-400 hover:text-purple-400 hover:bg-purple-500/10 transition-all pointer-events-auto"
                 title="Tam Ekran & Zen Modu"
                 aria-label="Tam ekran ve zen modu"
               >
@@ -489,7 +484,7 @@ export default function Reader() {
               </button>
               <button
                 onClick={jumpToComments}
-                className="p-2 rounded-lg text-slate-400 hover:text-blue-400 hover:bg-blue-500/10 transition-all"
+                className="p-2.5 rounded-lg text-slate-400 hover:text-blue-400 hover:bg-blue-500/10 transition-all"
                 title="Yorumlara Git"
                 aria-label="Yorumlara git"
               >
@@ -497,7 +492,7 @@ export default function Reader() {
               </button>
               <button
                 onClick={() => setShowPanel(!showPanel)}
-                className="p-2 rounded-lg text-slate-400 hover:text-blue-400 hover:bg-blue-500/10 transition-all relative"
+                className="p-2.5 rounded-lg text-slate-400 hover:text-blue-400 hover:bg-blue-500/10 transition-all relative"
                 title="Ayarlar & Bölümler"
                 aria-label="Ayarlar ve bölüm seçimi"
               >
@@ -506,15 +501,11 @@ export default function Reader() {
             </div>
 
             {/* Floating Panel */}
-            <AnimatePresence>
-              {showPanel && (
-                <motion.div
-                  initial={{ opacity: 0, y: 10, scale: 0.95 }}
-                  animate={{ opacity: 1, y: 0, scale: 1 }}
-                  exit={{ opacity: 0, y: 10, scale: 0.95 }}
-                  className="absolute right-4 top-full mt-3 w-80 glass-strong border border-white/10 rounded-3xl p-6 shadow-2xl z-[1000]"
+            {showPanel && (
+                <div
+                  className="absolute right-2 sm:right-4 top-full mt-2 w-[min(20rem,calc(100vw-1rem))] max-h-[calc(100dvh-9rem)] overflow-y-auto glass-strong border border-white/10 rounded-3xl p-5 sm:p-6 shadow-2xl z-[1000]"
                 >
-                  <div className="space-y-6">
+                  <div className="space-y-5">
                     <div className="reader-quality-setting">
                       <p className="text-xs font-semibold text-slate-300">Görüntü netliği</p>
                       <div className="reader-quality-options" role="group" aria-label="Görüntü netliği">
@@ -540,7 +531,8 @@ export default function Reader() {
                       <input 
                         type="range" min="30" max="100" value={brightness} 
                         onChange={(e) => setBrightness(e.target.value)}
-                        className="w-full accent-purple-500 h-1 bg-white/10 rounded-lg appearance-none cursor-pointer"
+                        aria-label="Okuma parlaklığı"
+                        className="w-full accent-purple-500 h-2 bg-white/10 rounded-lg appearance-none cursor-pointer"
                       />
                     </div>
                     
@@ -549,14 +541,32 @@ export default function Reader() {
                       <div className="flex gap-2">
                         {[['scroll', 'Dikey'], ['page', 'Tek sayfa']].map(([mode, label]) => (
                           <button key={mode} aria-pressed={readingMode === mode} onClick={() => setReadingMode(mode)}
-                            className={`rounded-lg px-3 py-2 text-xs ${readingMode === mode ? 'bg-violet-600 text-white' : 'bg-white/5 text-slate-300'}`}>{label}</button>
+                            className={`flex-1 min-h-[44px] rounded-lg px-3 py-2 text-xs font-bold ${readingMode === mode ? 'bg-violet-600 text-white' : 'bg-white/5 text-slate-300'}`}>{label}</button>
                         ))}
                       </div>
                       {readingMode === 'page' && (
                         <button onClick={() => setDirection(value => value === 'rtl' ? 'ltr' : 'rtl')}
-                          className="text-xs text-violet-300">Yön {direction === 'rtl' ? 'Sağdan sola' : 'Soldan sağa'}</button>
+                          className="min-h-[44px] px-3 rounded-lg bg-white/5 text-xs text-violet-300">Yön: {direction === 'rtl' ? 'Sağdan sola' : 'Soldan sağa'}</button>
                       )}
                     </div>
+
+                    <div className="sm:hidden border-t border-white/10 pt-4 flex gap-2">
+                      <button
+                        type="button"
+                        onClick={() => { setShowPanel(false); jumpToComments(); }}
+                        className="flex-1 min-h-[44px] rounded-xl bg-white/5 border border-white/10 text-xs font-bold text-slate-200 flex items-center justify-center gap-1.5"
+                      >
+                        <MessageSquare size={14} /> Yorumlar
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => { setShowPanel(false); setIsReportOpen(true); }}
+                        className="flex-1 min-h-[44px] rounded-xl bg-red-500/10 border border-red-500/25 text-xs font-bold text-red-300 flex items-center justify-center gap-1.5"
+                      >
+                        <Bug size={14} /> Hata Bildir
+                      </button>
+                    </div>
+
                     <div className="border-t border-white/5 pt-4">
                       <p className="text-xs font-black text-slate-500 uppercase tracking-widest mb-3">Hızlı Bölüm Seç</p>
                       <div className="grid grid-cols-4 gap-2 max-h-48 overflow-y-auto pr-2 no-scrollbar">
@@ -564,7 +574,7 @@ export default function Reader() {
                           <button
                             key={ch.id}
                             onClick={() => handleChapterTab(ch.number)}
-                            className={`py-2 rounded-xl text-[10px] font-bold border transition-all ${chapter === ch.number ? 'bg-purple-600 border-purple-500 text-white' : 'glass border-white/10 text-slate-400 hover:border-white/20'}`}
+                            className={`min-h-[44px] py-2 rounded-xl text-[11px] font-bold border transition-all ${chapter === ch.number ? 'bg-purple-600 border-purple-500 text-white' : 'glass border-white/10 text-slate-400 hover:border-white/20'}`}
                           >
                             {ch.number}
                           </button>
@@ -572,12 +582,10 @@ export default function Reader() {
                       </div>
                     </div>
                   </div>
-                </motion.div>
+                </div>
               )}
-            </AnimatePresence>
-          </motion.div>
+          </div>
         )}
-      </AnimatePresence>
 
       {!zenMode && <div className="mp-reader-intro reader-intro">
         <div><span>MAHORA / OKUMA ALANI</span><h1>{manhwa.title}</h1></div>
@@ -656,7 +664,11 @@ export default function Reader() {
         <div ref={endRef} className="h-10 w-full" />
 
         {/* ── CHAPTER RATING SECTION ── */}
-        <ChapterRating seriesId={manhwa.id} chapterNum={chapter} />
+        <ViewportWindow estimatedHeight={150}>
+          <Suspense fallback={null}>
+            <ChapterRating seriesId={manhwa.id} chapterNum={chapter} />
+          </Suspense>
+        </ViewportWindow>
 
         {/* ── CHAPTER NAV BOTTOM ── */}
         <div className="w-full max-w-2xl mx-auto pt-10 pb-6 px-4">
@@ -671,7 +683,7 @@ export default function Reader() {
                   if (prev) handleChapterTab(prev.number);
                 }}
                 disabled={!contextChapters.some(c => Number(c.number) < Number(chapter))}
-                className="flex items-center gap-2 px-5 py-2.5 rounded-xl glass border border-white/10 text-slate-300 hover:border-purple-500/40 hover:text-white transition-all text-sm font-medium disabled:opacity-20"
+                className="min-h-[44px] flex items-center gap-2 px-5 py-2.5 rounded-xl glass border border-white/10 text-slate-300 hover:border-purple-500/40 hover:text-white transition-all text-sm font-medium disabled:opacity-20"
               >
                 <ChevronLeft size={16} />
                 Önceki Bölüm
@@ -683,21 +695,21 @@ export default function Reader() {
                   if (next) handleChapterTab(next.number);
                 }}
                 disabled={!contextChapters.some(c => Number(c.number) > Number(chapter))}
-                className="flex items-center gap-2 px-5 py-2.5 rounded-xl bg-gradient-to-r from-purple-600 to-blue-600 text-white font-semibold text-sm hover:from-purple-500 hover:to-blue-500 transition-all shadow-neon-purple disabled:opacity-20"
+                className="min-h-[44px] flex items-center gap-2 px-5 py-2.5 rounded-xl bg-gradient-to-r from-purple-600 to-blue-600 text-white font-semibold text-sm hover:from-purple-500 hover:to-blue-500 transition-all shadow-neon-purple disabled:opacity-20"
               >
                 Sonraki Bölüm
                 <ChevronRight size={16} />
               </button>
             </div>
             
-            <div className="flex items-center justify-center gap-4 mt-6 pt-6 border-t border-white/10">
+            <div className="flex items-center justify-center gap-3 sm:gap-4 mt-6 pt-6 border-t border-white/10 flex-wrap">
               <button
                 onClick={() => setLiked(!liked)}
-                className={`flex items-center gap-2 px-4 py-2 rounded-xl transition-all text-sm font-bold ${liked ? 'text-pink-400 bg-pink-500/10' : 'text-slate-400 hover:text-white hover:bg-white/5'}`}
+                className={`min-h-[44px] flex items-center gap-2 px-4 py-2 rounded-xl transition-all text-sm font-bold ${liked ? 'text-pink-400 bg-pink-500/10' : 'text-slate-400 hover:text-white hover:bg-white/5'}`}
               >
                 <Heart size={18} className={liked ? 'fill-pink-400' : ''} /> {liked ? 'Beğendin' : 'Bölümü Beğen'}
               </button>
-              <Link to="/" className="flex items-center gap-2 px-4 py-2 rounded-xl text-slate-400 hover:text-white hover:bg-white/5 transition-all text-sm font-bold">
+              <Link to="/" className="min-h-[44px] flex items-center gap-2 px-4 py-2 rounded-xl text-slate-400 hover:text-white hover:bg-white/5 transition-all text-sm font-bold">
                 <Home size={18} /> Ana Sayfa
               </Link>
             </div>
@@ -707,13 +719,21 @@ export default function Reader() {
         {/* ── REAL-TIME COMMENTS SECTION ── */}
         {!zenMode && (
           <div id="comments-section" ref={commentsRef} className="reader-comments w-full max-w-5xl mx-auto pb-20 px-4 scroll-mt-24">
-             <CommentSystem seriesId={manhwa.id} chapterNum={chapter} />
+             <ViewportWindow estimatedHeight={440} recycle={false}>
+               <Suspense fallback={null}>
+                 <CommentSystem seriesId={manhwa.id} chapterNum={chapter} />
+               </Suspense>
+             </ViewportWindow>
           </div>
         )}
       </div>
 
       {/* ── LIVE CHAT PANEL ── */}
-      <LiveChatPanel isOpen={isChatOpen} onClose={() => setIsChatOpen(false)} />
+      {isChatOpen && (
+        <Suspense fallback={null}>
+          <LiveChatPanel isOpen={isChatOpen} onClose={() => setIsChatOpen(false)} />
+        </Suspense>
+      )}
       {zenMode && (
         <div className="reader-zen-exit">
           <span>{isFullscreen ? 'Tam ekranda okuma' : 'Zen okuma modu'}</span>

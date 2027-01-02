@@ -107,6 +107,36 @@ body {
   animation-duration: 4s !important;
 }
 
+/* İlk milisaniyeden itibaren (JS hidrasyonunu beklemeden) mobil GPU yükünü ve ağır backdrop-blur overdraw'ını hafiflet */
+@media (max-width: 768px) {
+  .backdrop-blur-3xl,
+  .backdrop-blur-2xl,
+  .backdrop-blur-xl,
+  .glass-strong {
+    backdrop-filter: blur(8px) !important;
+    -webkit-backdrop-filter: blur(8px) !important;
+  }
+
+  .mp-card .backdrop-blur-md,
+  .mp-card .backdrop-blur-\[2px\],
+  .netflix-card .backdrop-blur-md {
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+    background-color: rgba(7, 5, 17, 0.84);
+  }
+
+  .blur-3xl,
+  .blur-\[100px\],
+  .blur-\[80px\] {
+    transform: translate3d(0, 0, 0);
+    filter: blur(36px) !important;
+  }
+
+  .animate-float {
+    animation: none !important;
+  }
+}
+
 @layer utilities {
   .glass {
     background: rgba(255,255,255,0.04);

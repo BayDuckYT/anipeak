@@ -396,7 +396,7 @@ export default function ManhwaDetail({ onAuthOpen }) {
               alt=""
               width="1280"
               height="720"
-              fetchPriority="high"
+              loading="eager"
               decoding="async"
               onError={handleImageError}
               className={`mpd-hero-bg-img ${hasDedicatedHero ? '' : 'mpd-hero-bg-img--blur'}`}
@@ -429,8 +429,9 @@ export default function ManhwaDetail({ onAuthOpen }) {
                   alt={manhwa.title}
                   width="260"
                   height="390"
+                  loading="eager"
                   fetchPriority="high"
-                  decoding="async"
+                  decoding="sync"
                   onError={handleImageError}
                   className="mpd-poster-img"
                 />

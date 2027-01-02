@@ -46,10 +46,11 @@
   100% { background-position: -60% 50%; }
 }
 
+/* LCP elemanları (Hero başlığı, rozetler ve CTA) ilk karede opacity: 1 ile anında görünür (0ms LCP gecikmesi) */
 @keyframes mpz-reveal-slide {
   0% {
-    opacity: 0;
-    transform: translate3d(0, 16px, 0);
+    opacity: 1;
+    transform: translate3d(0, 8px, 0);
   }
   100% {
     opacity: 1;
@@ -103,11 +104,21 @@
   animation: mpz-shimmer 8s ease-in-out infinite;
 }
 
-.mpz-reveal-1 { animation: mpz-reveal-slide 0.48s cubic-bezier(0.16, 1, 0.3, 1) both; }
-.mpz-reveal-2 { animation: mpz-reveal-slide 0.56s cubic-bezier(0.16, 1, 0.3, 1) 0.07s both; }
-.mpz-reveal-3 { animation: mpz-reveal-slide 0.56s cubic-bezier(0.16, 1, 0.3, 1) 0.14s both; }
-.mpz-reveal-4 { animation: mpz-reveal-slide 0.56s cubic-bezier(0.16, 1, 0.3, 1) 0.21s both; }
-.mpz-reveal-5 { animation: mpz-reveal-slide 0.56s cubic-bezier(0.16, 1, 0.3, 1) 0.28s both; }
+.mpz-reveal-1,
+.mpz-reveal-2,
+.mpz-reveal-3,
+.mpz-reveal-4,
+.mpz-reveal-5 {
+  opacity: 1;
+}
+
+@media (min-width: 769px) and (prefers-reduced-motion: no-preference) {
+  .mpz-reveal-1 { animation: mpz-reveal-slide 0.34s cubic-bezier(0.16, 1, 0.3, 1) both; }
+  .mpz-reveal-2 { animation: mpz-reveal-slide 0.38s cubic-bezier(0.16, 1, 0.3, 1) both; }
+  .mpz-reveal-3 { animation: mpz-reveal-slide 0.42s cubic-bezier(0.16, 1, 0.3, 1) both; }
+  .mpz-reveal-4 { animation: mpz-reveal-slide 0.44s cubic-bezier(0.16, 1, 0.3, 1) both; }
+  .mpz-reveal-5 { animation: mpz-reveal-slide 0.46s cubic-bezier(0.16, 1, 0.3, 1) both; }
+}
 
 /* ════════════════════════════════════════════════════════════════════════
    1. FULL-VIEWPORT CINEMATIC HERO (AGENTS.md compliant: 100svh, cover)
@@ -439,7 +450,12 @@
 }
 
 .mpz-dot-btn {
-  padding: 8px 2px;
+  min-height: 44px;
+  min-width: 28px;
+  padding: 0 5px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
 }
 
 .mpz-dot-track {
@@ -1277,11 +1293,33 @@
 }
 
 @media (max-width: 768px) {
-  /* Non-composited background-position animasyonunu mobilde durdur (GPU 60fps + 0 layout shift) */
+  /* Non-composited background-position ve sürekli hero scale animasyonunu mobilde durdur (GPU 60fps + anında LCP) */
   .mpz-text-shimmer,
   .mpz-accent-text {
     animation: none;
     background-position: 50% 50%;
+  }
+  .mpz-hero-img,
+  .mpz-live-dot,
+  .mpz-scroll-icon {
+    animation: none;
+  }
+  .mpz-pause-btn {
+    min-height: 44px;
+    padding: 0 14px;
+  }
+  .mpz-filter-pill {
+    min-height: 44px;
+    display: inline-flex;
+    align-items: center;
+  }
+  .mpz-see-all,
+  .mpz-scroll-cue {
+    min-height: 44px;
+  }
+  .mpz-scroll-icon {
+    width: 38px;
+    height: 38px;
   }
 }
 
@@ -1342,6 +1380,7 @@
   .mpz-gold-row { margin-bottom: 12px; gap: 6px; }
   .mpz-meta-row { margin-bottom: 16px; }
   .mpz-btn-primary, .mpz-btn-secondary {
+    min-height: 44px;
     padding: 11px 18px;
     font-size: 12.5px;
   }

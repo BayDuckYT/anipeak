@@ -20,6 +20,6 @@
   }
   body:not(.no-animations) .mp-lively :is(.mp-elite-primary,.mp-elite-secondary,.mp-guide-action):active { transform: scale(.98); }
 }
-@media (max-width: 600px) { .mp-soft-lights { width: 35vw; height: 90px; } }
+@media (max-width: 768px) { .mp-soft-lights { display: none; } }
 body.no-animations .mp-soft-lights { display: none; }
 @media (prefers-reduced-motion: reduce) { .mp-soft-lights { display: none; } }

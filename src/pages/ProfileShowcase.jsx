@@ -9,48 +9,31 @@ import aetheIconV2 from '../assets/aetheiconv2.webp';
 import { 
   Zap, 
   BookOpen, 
-  Star, 
   History, 
   MessageSquare, 
-  Share2,
-  Calendar,
   Award,
   Link as LinkIcon,
-  UserPlus,
-  Mail,
   Instagram,
   Twitter,
   Github,
   Youtube,
   Settings as SettingsIcon,
-  Edit3,
   Plus,
   Eye,
   EyeOff,
   Palette,
   Tv,
-  Image as ImageIcon,
-  User,
-  Filter,
   Paintbrush,
   Shield,
-  Bell,
   Play,
   Lock,
   X,
-  CreditCard,
   Check,
-  AlertCircle,
-  Upload,
   Minus,
   ShoppingCart,
-  Package,
   Crown, 
   Sparkles, 
   ChevronRight, 
-  ArrowRight,
-  Info,
-  Gem,
   Ghost,
   Trophy,
   Search,
@@ -62,95 +45,18 @@ import { useAuth, getLevelInfo } from '../context/AuthContext.jsx';
 import { supabase } from '../lib/supabaseClient';
 import { useApp } from '../context/AppContext.jsx';
 import AnimeAvatar from '../components/AnimeAvatar.jsx';
-import UserBadges from '../components/UserBadges';
 import { getOptimizedImage } from '../utils/imageOpt.js';
 import effectsData from '../data/effects.json';
 import nameplatesData from '../data/nameplates.json';
 import marketThumbs from '../data/marketThumbs.json';
-import { StaticImageFallback } from '../components/StaticImageFallback.jsx';
-import Cropper from 'react-easy-crop';
-import { uploadAvatar } from '../lib/imageService';
-import { getEffectCSS, canUseBundle, getUnlockedEffectParts, ELITE_BUNDLES } from '../lib/eliteBundles';
+import { ELITE_BUNDLES } from '../lib/eliteBundles';
 import { canUseEffect } from '../data/marketData.js';
 import Loader from '../components/Loader.jsx';
 import { renderCanvasEffect } from '../lib/canvasEffects';
-import SiberVideo from '../components/SiberVideo';
 import { usePerformance } from '../context/PerformanceContext';
 import { fetchMALList } from '../lib/malService';
 import { useSEO } from '../hooks/useSEO';
-import { AchievementLogo, DEFAULT_ACHIEVEMENTS, getAchievementMeta } from '../data/achievementIcons';
-
-// Profil Kırpma Yardımcısı
-const getCroppedImg = async (imageSrc, pixelCrop) => {
-  const image = new Image();
-  image.setAttribute('crossOrigin', 'anonymous');
-  image.src = imageSrc;
-  try {
-    await new Promise((resolve, reject) => {
-      image.onload = resolve;
-      image.onerror = reject;
-    });
-    const canvas = document.createElement('canvas');
-    const ctx = canvas.getContext('2d');
-    canvas.width = 512;
-    canvas.height = 512;
-    ctx.drawImage(image, pixelCrop.x, pixelCrop.y, pixelCrop.width, pixelCrop.height, 0, 0, 512, 512);
-    return new Promise((resolve) => {
-      canvas.toBlob((blob) => resolve(blob), 'image/webp', 0.8);
-    });
-  } catch (err) { throw err; }
-};
-
-/**
- * ProfileEffectSpritesheet — Otomatik kare sayısı tespiti.
- * Discord tarzı spritesheet'ler yatay şeritlerdir: width / height = kare sayısı.
- * Resmin gerçek piksel boyutlarını ölçüp doğru steps() değerini hesaplar.
- */
-function ProfileEffectSpritesheet({ url }) {
-  const [frameData, setFrameData] = useState({ count: null, direction: 'h' });
-  const containerRef = useRef(null);
-
-  useEffect(() => {
-    setFrameData({ count: null, direction: 'h' });
-    const img = new Image();
-    img.onload = () => {
-      const w = img.naturalWidth;
-      const h = img.naturalHeight;
-      if (w > h) {
-        const ratio = Math.round(w / h);
-        setFrameData({ count: ratio > 1 ? ratio : 1, direction: 'h' });
-      } else {
-        const ratio = Math.round(h / w);
-        setFrameData({ count: ratio > 1 ? ratio : 1, direction: 'v' });
-      }
-    };
-    img.onerror = () => setFrameData({ count: 1, direction: 'h' });
-    img.src = url;
-  }, [url]);
-
-  if (frameData.count === null || frameData.count <= 1) {
-    return <img src={url} alt="Effect" className="w-full h-full object-fill" />;
-  }
-
-  const fps = 12;
-  const duration = frameData.count / fps;
-  const isV = frameData.direction === 'v';
-
-  return (
-    <div 
-      ref={containerRef}
-      style={{
-        width: '100%',
-        height: '100%',
-        backgroundImage: `url(${url})`,
-        backgroundSize: isV ? `100% ${frameData.count * 100}%` : `${frameData.count * 100}% 100%`,
-        backgroundPosition: 'center center',
-        animation: `${isV ? 'siber-spritesheet-vertical' : 'siber-spritesheet'} ${duration}s steps(${frameData.count - 1}) infinite`,
-        backgroundRepeat: 'no-repeat',
-      }}
-    />
-  );
-}
+import { AchievementLogo } from '../data/achievementIcons';
 
 const PREMIUM_FREE_COUNT = 10;
 
@@ -919,7 +825,7 @@ export default function ProfileShowcase() {
               <motion.div initial={{ opacity: 0, scale: 0.95, y: 20 }} animate={{ opacity: 1, scale: 1, y: 0 }} exit={{ opacity: 0, scale: 0.95, y: 20 }} className="relative w-full max-w-lg bg-[#0a0a0f] border border-white/10 rounded-3xl overflow-hidden shadow-2xl">
                  <div className="p-6 border-b border-white/5 flex items-center justify-between">
                     <h3 className="text-lg font-black text-white tracking-widest flex items-center gap-2"><BookOpen size={20} className="text-blue-500"/> YENİ LİSTE OLUŞTUR</h3>
-                    <button onClick={() => setShowCreateListModal(false)} className="w-8 h-8 flex items-center justify-center rounded-full bg-white/5 hover:bg-white/10 text-white/50 hover:text-white transition-colors"><X size={16}/></button>
+                    <button onClick={() => setShowCreateListModal(false)} aria-label="Kapat" className="w-11 h-11 flex items-center justify-center rounded-full bg-white/5 hover:bg-white/10 text-white/50 hover:text-white transition-colors"><X size={16}/></button>
                  </div>
                  <form onSubmit={handleCreateList} className="p-6 space-y-6">
                     <div className="space-y-2">
@@ -957,78 +863,27 @@ export default function ProfileShowcase() {
         document.body
       )}
 
-      {createPortal(
-        <AnimatePresence>
-          {isMixModalOpen && (
-            <EliteMixModal 
-              isOpen={isMixModalOpen} 
-              onClose={() => setIsMixModalOpen(false)} 
-              mixState={mixState} 
-              setMixState={setMixState} 
-              onSave={(newMix) => {
-                updateProfile({ active_mix: newMix });
-                showToast('Profiliniz Güncellendi');
-              }} 
-              currentUser={currentUser}
-            />
-          )}
-        </AnimatePresence>,
-        document.body
-      )}
-
       <AnimatePresence>
         {toast && (
           <motion.div 
-            initial={{ opacity: 0, y: 50, scale: 0.8, filter: 'blur(10px)' }}
-            animate={{ opacity: 1, y: 0, scale: 1, filter: 'blur(0px)' }}
-            exit={{ opacity: 0, scale: 0.8, filter: 'blur(10px)' }}
-            transition={{ filter: { type: 'tween' } }}
-            className="fixed bottom-10 right-10 z-[200] flex items-center gap-4 px-6 py-4 bg-black/60 backdrop-blur-2xl border border-white/10 rounded-[2rem] shadow-[0_0_50px_rgba(16,185,129,0.15)]"
+            initial={{ opacity: 0, y: 24, scale: 0.94 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={{ opacity: 0, scale: 0.94 }}
+            className="fixed bottom-6 left-3 right-3 sm:left-auto sm:bottom-10 sm:right-10 z-[200] flex items-center gap-3.5 px-5 py-3.5 bg-[#0b0918]/95 backdrop-blur-md border border-white/12 rounded-2xl shadow-[0_16px_45px_rgba(0,0,0,0.65)]"
           >
-            <div className="w-10 h-10 rounded-full bg-emerald-500/20 flex items-center justify-center border border-emerald-500/30 text-emerald-400 relative">
-              <div className="absolute inset-0 bg-emerald-500/20 blur-md rounded-full" />
-              <Check size={18} strokeWidth={3} className="relative z-10" />
+            <div className="w-9 h-9 shrink-0 rounded-full bg-emerald-500/20 flex items-center justify-center border border-emerald-500/30 text-emerald-400">
+              <Check size={17} strokeWidth={3} />
             </div>
-            <div>
-              <p className="text-xs font-black uppercase tracking-widest text-white">{toast}</p>
+            <div className="min-w-0 flex-1">
+              <p className="text-xs font-black uppercase tracking-widest text-white truncate">{toast}</p>
               <p className="text-[10px] text-emerald-400/80 font-medium">Değişiklikler başarıyla kaydedildi.</p>
             </div>
+            <button aria-label="Bildirimi kapat" onClick={() => setToast(null)} className="w-9 h-9 shrink-0 rounded-full flex items-center justify-center text-zinc-400 hover:text-white hover:bg-white/10">
+              <X size={15} />
+            </button>
           </motion.div>
         )}
       </AnimatePresence>
-      {createPortal(
-        <AnimatePresence>
-          {showPremiumModal && (
-            <div className="fixed inset-0 z-[110] flex items-center justify-center p-4">
-              <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onClick={() => setShowPremiumModal(false)} className="absolute inset-0 bg-black/90 backdrop-blur-md" />
-              <motion.div initial={{ scale: 0.9, opacity: 0, y: 20 }} animate={{ scale: 1, opacity: 1, y: 0 }} exit={{ scale: 0.9, opacity: 0, y: 20 }} className="relative w-full max-w-5xl max-h-[85vh] overflow-y-auto custom-scrollbar bg-zinc-950 border border-amber-500/30 rounded-[3rem] p-10 shadow-[0_0_100px_rgba(245,158,11,0.15)]">
-                <div className="absolute top-0 right-0 p-6 z-10">
-                  <button aria-label="Premium penceresini kapat" onClick={() => setShowPremiumModal(false)} className="p-3 rounded-2xl bg-[#0a0815] border border-white/5 text-zinc-400 hover:text-white hover:bg-zinc-800 transition-all"><X size={20} /></button>
-                </div>
-                <div className="text-center mb-12">
-                  <div className="inline-flex items-center gap-2 px-4 py-2 rounded-full border border-amber-500/30 bg-amber-500/10 text-amber-400 font-black text-[10px] uppercase tracking-widest mb-6"><Crown size={14} /> ELITE ÜYELİK</div>
-                  <h2 className="text-4xl md:text-5xl font-black text-white uppercase tracking-tighter mb-4">Sınırsız Güce <span className="text-transparent bg-clip-text bg-gradient-to-r from-amber-400 to-orange-500">Eriş</span></h2>
-                  <p className="text-zinc-400 max-w-xl mx-auto">Premium olarak tüm kilitli özel efektlere ve dekorasyonlara anında eriş.</p>
-                </div>
-                <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-4 mb-12">
-                  {ELITE_BUNDLES.slice(0, 5).map(bundle => (
-                    <div key={bundle.id} className="p-4 rounded-3xl bg-[#0a0815] border border-zinc-800 text-center relative overflow-hidden group">
-                      <div className="absolute inset-0 bg-gradient-to-br from-amber-500/5 to-transparent opacity-0 group-hover:opacity-100 transition-all" />
-                      <span className="text-3xl block mb-2">{bundle.icon}</span>
-                      <span className="block text-[10px] font-black text-zinc-300 uppercase truncate">{bundle.name}</span>
-                    </div>
-                  ))}
-                </div>
-                <div className="flex flex-col sm:flex-row items-center justify-center gap-4">
-                  <button onClick={() => setShowPremiumModal(false)} className="px-8 py-4 rounded-2xl font-black uppercase text-xs tracking-widest text-zinc-400 hover:text-white transition-all">Şimdilik Kalsın</button>
-                  <button onClick={() => navigate('/elite-upgrade')} className="px-10 py-4 rounded-2xl font-black uppercase text-xs tracking-widest bg-gradient-to-r from-amber-500 to-orange-500 text-white shadow-xl shadow-amber-500/20 hover:scale-105 hover:shadow-amber-500/40 transition-all flex items-center gap-2">ŞİMDİ YÜKSELT <ArrowRight size={16} /></button>
-                </div>
-              </motion.div>
-            </div>
-          )}
-        </AnimatePresence>,
-        document.body
-      )}
 
                <div className="profile-layout flex flex-col lg:flex-row gap-6 lg:gap-8 items-start max-w-[1700px] mx-auto px-4 sm:px-6">
           {!isOwnProfile && profileData?.privacy_settings?.publicProfile === false ? (
@@ -1051,7 +906,7 @@ export default function ProfileShowcase() {
             <>
           {/* ── LEFT SIDEBAR (SCREENSHOT 1 STYLE) ── */}
           <aside className="w-full lg:w-[320px] shrink-0 space-y-6">
-            <div className="bg-[#070511]/80 border border-white/20 rounded-[2.5rem] overflow-hidden p-6 sm:p-8 flex flex-col items-center relative backdrop-blur-3xl shadow-[0_0_50px_rgba(0,0,0,0.8)]">
+            <div className="bg-[#070511]/85 border border-white/20 rounded-[2.5rem] overflow-hidden p-6 sm:p-8 flex flex-col items-center relative backdrop-blur-md lg:backdrop-blur-3xl shadow-[0_0_50px_rgba(0,0,0,0.8)]">
                {deferredEffectsReady && effectsData.find(e => e.id === displayUser.active_mix?.profile_effect)?.url && (
                  <img className="profile-sidebar-effect" alt="" aria-hidden="true" loading="lazy" decoding="async"
                    src={effectsData.find(e => e.id === displayUser.active_mix.profile_effect).url}
@@ -1314,15 +1169,15 @@ export default function ProfileShowcase() {
           stats={[readHistory.length, favoritesCount, followersCount]} />
       </div>
             {/* ACTION BAR & TABS */}
-            <div ref={customizeSectionRef} className="scroll-mt-24 flex flex-col sm:flex-row items-center justify-between gap-4 sticky top-4 z-40 bg-[#070511]/80 backdrop-blur-xl border border-white/10 rounded-[2rem] p-2 shadow-2xl">
-              <div className="flex flex-wrap w-full sm:w-auto items-center justify-center rounded-[1.5rem] bg-white/5 p-1 border border-white/5">
+            <div ref={customizeSectionRef} className="scroll-mt-24 flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 sm:gap-4 sm:sticky sm:top-20 z-40 bg-[#070511]/85 backdrop-blur-md sm:backdrop-blur-xl border border-white/10 rounded-3xl sm:rounded-[2rem] p-2 shadow-2xl">
+              <div className="flex flex-nowrap sm:flex-wrap overflow-x-auto no-scrollbar w-full sm:w-auto items-center justify-start sm:justify-center rounded-2xl sm:rounded-[1.5rem] bg-white/5 p-1 border border-white/5 gap-1">
                 {tabs.map((tab) => (
                   <button
                     key={tab.id}
                     onClick={() => {
                       if (tab.link) { navigate(tab.link); } else { setActiveTab(tab.id); }
                     }}
-                    className={`flex-1 sm:flex-none flex items-center justify-center gap-2 px-6 py-3 rounded-xl text-[10px] font-black uppercase tracking-widest transition-all whitespace-nowrap ${
+                    className={`shrink-0 sm:flex-none min-h-[44px] flex items-center justify-center gap-2 px-4 sm:px-6 py-2.5 sm:py-3 rounded-xl text-[10px] font-black uppercase tracking-widest transition-all whitespace-nowrap ${
                       activeTab === tab.id 
                         ? 'bg-white/10 text-white shadow-md border border-white/10' 
                         : 'text-zinc-400 hover:text-white'
@@ -1338,7 +1193,7 @@ export default function ProfileShowcase() {
                 <button 
                   onClick={() => openInlineCustomize(activeTab === 'kozmetikler' ? decorationCategory : 'Tümü')}
                   aria-pressed={activeTab === 'kozmetikler'}
-                  className={`w-full sm:w-auto flex items-center justify-center gap-2 px-7 py-3 rounded-xl text-white text-[10px] font-black uppercase tracking-widest transition-all border ${
+                  className={`w-full sm:w-auto min-h-[44px] flex items-center justify-center gap-2 px-6 sm:px-7 py-3 rounded-xl text-white text-[10px] font-black uppercase tracking-widest transition-all border ${
                     activeTab === 'kozmetikler'
                       ? 'bg-gradient-to-r from-violet-600 via-purple-600 to-indigo-600 border-white/60 shadow-[0_0_28px_rgba(139,92,246,0.65)] ring-2 ring-purple-400/40'
                       : 'bg-gradient-to-r from-purple-600 to-blue-600 border-purple-400/50 shadow-[0_0_20px_rgba(124,58,237,0.4)] hover:shadow-[0_0_30px_rgba(124,58,237,0.6)]'
@@ -1386,8 +1241,8 @@ export default function ProfileShowcase() {
                                   to={`/manga/${h.series?.slug || h.series_id}`}
                                   className="group relative h-40 sm:h-48 rounded-[2rem] overflow-hidden bg-zinc-900 border border-white/10 hover:border-purple-500/50 hover:shadow-[0_0_30px_rgba(168,85,247,0.2)] transition-all flex"
                                 >
-                                   <div className="w-28 sm:w-36 h-full shrink-0 overflow-hidden relative">
-                                      <img src={getOptimizedImage(h.series?.cover, 300)} alt={h.series?.title} loading="lazy" className="w-full h-full object-cover group-hover:scale-110 transition-transform duration-700" />
+                                   <div className="w-28 sm:w-36 h-full shrink-0 overflow-hidden relative aspect-[2/3]">
+                                      <img src={getOptimizedImage(h.series?.cover, 300)} alt={h.series?.title} width="144" height="216" loading="lazy" decoding="async" className="w-full h-full object-cover group-hover:scale-110 transition-transform duration-700" />
                                       <div className="absolute inset-0 bg-gradient-to-r from-transparent to-zinc-900" />
                                    </div>
                                    <div className="flex-1 p-5 flex flex-col justify-center relative z-10 -ml-4 bg-gradient-to-r from-zinc-900/90 to-zinc-900">
@@ -1422,7 +1277,7 @@ export default function ProfileShowcase() {
                            {isOwnProfile && (
                              <button
                                onClick={() => setShowCreateListModal(true)}
-                               className="flex items-center gap-2 bg-blue-600 hover:bg-blue-500 text-white px-4 py-2 rounded-xl text-xs font-black uppercase tracking-widest transition-all shadow-[0_0_20px_rgba(37,99,235,0.3)] hover:shadow-[0_0_30px_rgba(59,130,246,0.6)]"
+                               className="min-h-[44px] flex items-center gap-2 bg-blue-600 hover:bg-blue-500 text-white px-4 py-2 rounded-xl text-xs font-black uppercase tracking-widest transition-all shadow-[0_0_20px_rgba(37,99,235,0.3)] hover:shadow-[0_0_30px_rgba(59,130,246,0.6)]"
                              >
                                <Plus size={16} /> YENİ LİSTE
                              </button>
@@ -1439,7 +1294,7 @@ export default function ProfileShowcase() {
                                    <div className="absolute inset-0 flex flex-wrap">
                                      {list.custom_list_items?.slice(0, 4).map((item, idx) => {
                                        const s = series?.find(ser => String(ser.id) === String(item.series_id));
-                                       return <div key={idx} className="w-1/2 h-1/2 overflow-hidden bg-zinc-900 border border-[#070511]"><img src={getOptimizedImage(s?.cover || '/placeholder.png', 300)} className="w-full h-full object-cover group-hover:scale-110 transition-transform duration-700 opacity-60" /></div>;
+                                       return <div key={idx} className="w-1/2 h-1/2 overflow-hidden bg-zinc-900 border border-[#070511]"><img src={getOptimizedImage(s?.cover || '/placeholder.png', 300)} alt="" loading="lazy" decoding="async" className="w-full h-full object-cover group-hover:scale-110 transition-transform duration-700 opacity-60" /></div>;
                                      })}
                                    </div>
                                    <div className="absolute inset-0 bg-gradient-to-t from-black via-black/60 to-transparent" />
@@ -1514,7 +1369,7 @@ export default function ProfileShowcase() {
                            </div>
                            <Link 
                              to="/achievements" 
-                             className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-violet-600/20 hover:bg-violet-600 border border-violet-500/40 text-violet-200 hover:text-white text-xs font-bold transition-all w-fit"
+                             className="min-h-[44px] inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-violet-600/20 hover:bg-violet-600 border border-violet-500/40 text-violet-200 hover:text-white text-xs font-bold transition-all w-fit"
                            >
                               <Sparkles size={14} /> Tüm Başarımları Gör ({userAchievements.length})
                            </Link>
@@ -1590,7 +1445,7 @@ export default function ProfileShowcase() {
                                     type="button"
                                     onClick={() => setOwnedCosmeticsOnly(v => !v)}
                                     aria-pressed={ownedCosmeticsOnly}
-                                    className={`inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-[10px] font-black uppercase tracking-widest border transition-all ${
+                                    className={`min-h-[44px] inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-[10px] font-black uppercase tracking-widest border transition-all ${
                                        ownedCosmeticsOnly
                                           ? 'bg-emerald-500/20 border-emerald-400/50 text-emerald-200 shadow-[0_0_15px_rgba(16,185,129,0.2)]'
                                           : 'bg-white/5 border-white/10 text-zinc-300 hover:bg-white/10 hover:text-white'
@@ -1603,7 +1458,7 @@ export default function ProfileShowcase() {
                                     type="button"
                                     onClick={() => setShowColorControls(v => !v)}
                                     aria-expanded={showColorControls}
-                                    className={`inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-[10px] font-black uppercase tracking-widest border transition-all ${
+                                    className={`min-h-[44px] inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-[10px] font-black uppercase tracking-widest border transition-all ${
                                        showColorControls
                                           ? 'bg-purple-500/20 border-purple-400/50 text-purple-200'
                                           : 'bg-white/5 border-white/10 text-zinc-300 hover:bg-white/10 hover:text-white'
@@ -1618,7 +1473,7 @@ export default function ProfileShowcase() {
                                  <button
                                     type="button"
                                     onClick={() => navigate('/market')}
-                                    className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-gradient-to-r from-purple-600 to-indigo-600 hover:brightness-110 text-white text-[10px] font-black uppercase tracking-widest border border-purple-400/40 shadow-lg transition-all"
+                                    className="min-h-[44px] inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-gradient-to-r from-purple-600 to-indigo-600 hover:brightness-110 text-white text-[10px] font-black uppercase tracking-widest border border-purple-400/40 shadow-lg transition-all"
                                  >
                                     <ShoppingCart size={13} /> Aura Market
                                  </button>
@@ -1635,14 +1490,14 @@ export default function ProfileShowcase() {
                                     value={cosmeticSearch}
                                     onChange={(e) => { setCosmeticSearch(e.target.value); setVisibleDecorationCount(24); }}
                                     placeholder="Efekt, çerçeve, plaka ara..."
-                                    className="w-full pl-10 pr-9 py-2.5 rounded-xl bg-black/50 border border-white/10 focus:border-purple-400/60 focus:outline-none text-xs text-white placeholder:text-zinc-500 transition-colors"
+                                    className="w-full min-h-[44px] pl-10 pr-10 py-2.5 rounded-xl bg-black/50 border border-white/10 focus:border-purple-400/60 focus:outline-none text-xs text-white placeholder:text-zinc-500 transition-colors"
                                  />
                                  {cosmeticSearch && (
                                     <button
                                        type="button"
                                        aria-label="Aramayı temizle"
                                        onClick={() => setCosmeticSearch('')}
-                                       className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 text-zinc-400 hover:text-white"
+                                       className="absolute right-1.5 top-1/2 -translate-y-1/2 w-9 h-9 flex items-center justify-center text-zinc-400 hover:text-white"
                                     >
                                        <X size={13} />
                                     </button>
@@ -1655,7 +1510,7 @@ export default function ProfileShowcase() {
                                        key={cat}
                                        type="button"
                                        onClick={() => { setDecorationCategory(cat); setVisibleDecorationCount(24); }}
-                                       className={`inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl text-[10px] font-black uppercase tracking-wider transition-all whitespace-nowrap shrink-0 border ${
+                                       className={`min-h-[44px] inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl text-[10px] font-black uppercase tracking-wider transition-all whitespace-nowrap shrink-0 border ${
                                           decorationCategory === cat
                                              ? 'bg-white text-black border-white shadow-[0_0_16px_rgba(255,255,255,0.25)]'
                                              : 'bg-white/5 text-zinc-300 border-white/10 hover:text-white hover:bg-white/10'
@@ -2154,28 +2009,6 @@ export default function ProfileShowcase() {
             </>
           )}
        </div>
-
-      <AnimatePresence>
-         {toast && (
-           <motion.div 
-             initial={{ opacity: 0, y: 50, scale: 0.9 }}
-             animate={{ opacity: 1, y: 0, scale: 1 }}
-             exit={{ opacity: 0, y: 20, scale: 0.9 }}
-             className="fixed bottom-10 left-1/2 -translate-x-1/2 z-[300] px-8 py-4 bg-indigo-600 text-white rounded-[2rem] shadow-[0_20px_50px_rgba(79,70,229,0.4)] flex items-center gap-4 border border-white/20"
-           >
-              <div className="w-10 h-10 rounded-full bg-white/10 flex items-center justify-center text-white">
-                 <Sparkles size={20} />
-              </div>
-              <div>
-                <div className="text-[10px] font-black uppercase tracking-widest">Sistem Bildirimi</div>
-                <div className="text-xs font-bold text-white/90">{toast}</div>
-              </div>
-              <button aria-label="Bildirimi kapat" onClick={() => setToast(null)} className="ml-4 p-2 rounded-full hover:bg-white/10 transition-all">
-                <X size={16} />
-              </button>
-           </motion.div>
-         )}
-      </AnimatePresence>
     </div>
   );
 }
@@ -2204,234 +2037,41 @@ function ConnectedAccountsModal({ isOpen, onClose, onSave, initialLinks }) {
   if (!isOpen) return null;
 
   return (
-    <div className="fixed inset-0 z-[100] flex items-center justify-center p-4">
+    <div className="fixed inset-0 z-[100] flex items-center justify-center p-3 sm:p-4">
       <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} onClick={onClose} className="absolute inset-0 bg-black/90 backdrop-blur-md" />
       <motion.div 
-        initial={{ scale: 0.9, opacity: 0, y: 20 }} animate={{ scale: 1, opacity: 1, y: 0 }}
-        className="relative w-full max-w-xl bg-zinc-950 border border-white/5 rounded-[3rem] shadow-2xl overflow-hidden p-10"
+        initial={{ scale: 0.94, opacity: 0, y: 16 }} animate={{ scale: 1, opacity: 1, y: 0 }}
+        className="relative w-full max-w-xl bg-zinc-950 border border-white/10 rounded-3xl sm:rounded-[3rem] shadow-2xl overflow-hidden p-6 sm:p-10"
       >
-        <div className="flex items-center justify-between mb-10">
+        <div className="flex items-center justify-between mb-6 sm:mb-10">
           <div>
-            <h3 className="text-2xl font-black text-white uppercase tracking-tight">SOSYAL MEDYA</h3>
+            <h3 className="text-xl sm:text-2xl font-black text-white uppercase tracking-tight">SOSYAL MEDYA</h3>
             <p className="text-zinc-400 text-[10px] font-bold uppercase tracking-widest mt-1">Hesaplarını bağla</p>
           </div>
-          <button aria-label="Bağlantı penceresini kapat" onClick={onClose} className="p-4 rounded-full bg-card-navy text-zinc-400 hover:text-white transition-all border border-white/5"><X size={24} /></button>
+          <button aria-label="Bağlantı penceresini kapat" onClick={onClose} className="w-11 h-11 flex items-center justify-center rounded-full bg-card-navy text-zinc-400 hover:text-white transition-all border border-white/5"><X size={20} /></button>
         </div>
 
-        <div className="space-y-4 max-h-[50vh] overflow-y-auto no-scrollbar pr-2 mb-10">
-          <button onClick={addRow} className="w-full py-5 rounded-[2.5rem] bg-card-navy border border-dashed border-white/10 text-[10px] font-black uppercase text-zinc-400 hover:text-white hover:border-zinc-700 transition-all flex items-center justify-center gap-3"><Plus size={16} /> Yeni Bağlantı Ekle</button>
+        <div className="space-y-4 max-h-[50vh] overflow-y-auto no-scrollbar pr-1 mb-6 sm:mb-10">
+          <button onClick={addRow} className="w-full min-h-[48px] py-4 rounded-2xl sm:rounded-[2.5rem] bg-card-navy border border-dashed border-white/10 text-[10px] font-black uppercase text-zinc-400 hover:text-white hover:border-zinc-700 transition-all flex items-center justify-center gap-3"><Plus size={16} /> Yeni Bağlantı Ekle</button>
           {links.map((link, idx) => (
-            <div key={idx} className="flex flex-col sm:flex-row gap-4 items-start sm:items-center group p-4 rounded-[2rem] bg-card-navy/50 border border-white/5">
+            <div key={idx} className="flex flex-col sm:flex-row gap-3 sm:gap-4 items-stretch sm:items-center group p-4 rounded-2xl sm:rounded-[2rem] bg-card-navy/50 border border-white/5">
               <div className="relative w-full sm:w-44 shrink-0">
-                <select value={link.platform} onChange={(e) => updateRow(idx, 'platform', e.target.value)} className="w-full bg-zinc-950 border border-white/10 rounded-2xl py-4 px-6 text-xs font-black text-zinc-300 appearance-none focus:border-purple-500 transition-all cursor-pointer">
+                <select value={link.platform} onChange={(e) => updateRow(idx, 'platform', e.target.value)} className="w-full min-h-[44px] bg-zinc-950 border border-white/10 rounded-2xl py-3.5 px-4 text-xs font-black text-zinc-300 appearance-none focus:border-purple-500 transition-all cursor-pointer">
                   <option value="">Platform Seç</option>
                   {platforms.map(p => <option key={p.id} value={p.id}>{p.label}</option>)}
                 </select>
               </div>
               <div className="relative flex-1 w-full">
-                <input type="text" placeholder={link.type === 'username' ? "Kullanıcı Adı" : "URL Adresi"} value={link.value} onChange={(e) => updateRow(idx, 'value', e.target.value)} className="w-full bg-zinc-950 border border-white/10 rounded-2xl py-4 px-6 text-xs font-bold text-zinc-100 focus:border-purple-500 transition-all outline-none" />
+                <input type="text" placeholder={link.type === 'username' ? "Kullanıcı Adı" : "URL Adresi"} value={link.value} onChange={(e) => updateRow(idx, 'value', e.target.value)} className="w-full min-h-[44px] bg-zinc-950 border border-white/10 rounded-2xl py-3.5 px-4 text-xs font-bold text-zinc-100 focus:border-purple-500 transition-all outline-none" />
               </div>
-              <button aria-label="Bağlantıyı sil" onClick={() => removeRow(idx)} className="p-4 rounded-2xl bg-red-500/10 text-red-500 hover:bg-red-500 hover:text-white transition-all shadow-lg"><Minus size={20} /></button>
+              <button aria-label="Bağlantıyı sil" onClick={() => removeRow(idx)} className="min-h-[44px] min-w-[44px] p-3 rounded-2xl bg-red-500/10 text-red-500 hover:bg-red-500 hover:text-white transition-all shadow-lg flex items-center justify-center"><Minus size={18} /></button>
             </div>
           ))}
         </div>
 
-        <div className="flex gap-4">
-          <button onClick={onClose} className="flex-1 py-5 rounded-[2.5rem] bg-card-navy text-zinc-400 text-[10px] font-black uppercase tracking-widest hover:bg-zinc-800 transition-all">İPTAL</button>
-          <button onClick={() => { onSave(links.filter(l => l.platform && l.value)); onClose(); }} className="flex-[2] py-5 rounded-[2.5rem] bg-gradient-to-r from-purple-600 to-blue-600 text-white text-[10px] font-black uppercase tracking-widest shadow-[0_20px_50px_rgba(79,70,229,0.3)] hover:scale-105 active:scale-95 transition-all flex items-center justify-center gap-3">KAYDET <Sparkles size={18} /></button>
-        </div>
-      </motion.div>
-    </div>
-  );
-}
-
-function NameplateItem({ filename, isActive, onSelect }) {
-  const isVideo = filename.endsWith('.webm');
-  return (
-    <motion.div
-      whileHover={{ scale: 1.05 }}
-      whileTap={{ scale: 0.95 }}
-      onClick={onSelect}
-      className={`relative aspect-[3/1] rounded-xl overflow-hidden border-2 cursor-pointer transition-all flex items-center justify-center ${
-        isActive ? 'border-purple-500 shadow-lg shadow-purple-500/30' : 'border-white/5 bg-card-navy/50'
-      }`}
-    >
-      {isVideo ? (
-        <video 
-          src={`/nameplates/${filename}`}
-          autoPlay 
-          muted 
-          loop 
-          playsInline 
-          className="w-full h-full object-cover" 
-        />
-      ) : (
-        <img src={`/nameplates/${filename}`} alt="Nameplate Effect" className="w-full h-full object-cover" />
-      )}
-      {isActive && (
-        <div className="absolute top-2 right-2 w-5 h-5 rounded-full bg-purple-500 flex items-center justify-center">
-          <Check size={12} className="text-white" />
-        </div>
-      )}
-    </motion.div>
-  );
-}
-
-function EliteMixModal({ isOpen, onClose, mixState, setMixState, onSave, currentUser }) {
-  if (!isOpen) return null;
-
-  const parts = {
-    aura: effectsData.filter(e => e.category === 'profile_effects'),
-    avatar: effectsData.filter(e => e.category === 'avatar_decorations'),
-    nametag: effectsData.filter(e => e.category === 'name_effects'),
-    nameplate: nameplatesData
-  };
-
-  return (
-    <div className="fixed inset-0 z-[150] flex items-center justify-center p-4">
-      <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} onClick={onClose} className="absolute inset-0 bg-black/90 backdrop-blur-xl" />
-      <motion.div 
-        initial={{ scale: 0.9, opacity: 0 }} animate={{ scale: 1, opacity: 1 }}
-        className="relative w-full max-w-4xl bg-zinc-950 border border-white/5 rounded-[3rem] overflow-hidden flex flex-col h-[80vh]"
-      >
-        <div className="p-10 border-b border-white/5 flex items-center justify-between">
-           <div>
-              <h3 className="text-2xl font-black text-white uppercase tracking-tight">GÖRÜNÜM</h3>
-              <p className="text-zinc-400 text-[10px] font-bold uppercase tracking-widest mt-1">Efektlerini düzenle</p>
-           </div>
-           <button aria-label="Profil düzenleme penceresini kapat" onClick={onClose} className="p-4 rounded-full bg-card-navy text-zinc-400 hover:text-white transition-all"><X size={24} /></button>
-        </div>
-
-        <div className="flex-1 overflow-y-auto p-10 space-y-12 no-scrollbar">
-           <div className="space-y-6">
-              <h4 className="text-xs font-black text-zinc-400 uppercase tracking-widest">PROFIL EFEKTI</h4>
-              <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-                 <button 
-                   onClick={() => setMixState(prev => ({ ...prev, profile_effect: 'none' }))}
-                   className={`p-4 rounded-2xl border transition-all ${mixState.profile_effect === 'none' ? 'bg-purple-600 border-transparent text-white' : 'bg-card-navy border-white/5 text-zinc-400'}`}
-                 >
-                    HİÇ BİRİ
-                 </button>
-                 {parts.aura.map(eff => (
-                   <button 
-                     key={eff.id}
-                     onClick={() => setMixState(prev => ({ ...prev, profile_effect: eff.id }))}
-                     className={`p-4 rounded-2xl border transition-all truncate text-[10px] font-bold ${mixState.profile_effect === eff.id ? 'bg-purple-600 border-transparent text-white' : 'bg-card-navy border-white/5 text-zinc-400'}`}
-                   >
-                      {eff.label}
-                   </button>
-                 ))}
-              </div>
-           </div>
-
-            {(['Baş Admin', 'Yönetici', 'Admin Yardımcısı'].includes(currentUser?.role) || currentUser?.active_plan_id === 'aethe') && (
-               <div className="space-y-6">
-                  <h4 className="text-xs font-black text-zinc-400 uppercase tracking-widest">YORUM KUTUSU RENGİ</h4>
-                  <div className="flex items-center gap-4">
-                     <button 
-                       onClick={() => setMixState(prev => ({ ...prev, commentColor: 'none' }))}
-                       className={`px-6 py-3 rounded-2xl border transition-all text-[10px] font-bold uppercase ${(!mixState.commentColor || mixState.commentColor === 'none') ? 'bg-purple-600 border-transparent text-white' : 'bg-card-navy border-white/5 text-zinc-400'}`}
-                     >
-                        VARSAYILAN
-                     </button>
-                     <div className="flex items-center gap-3">
-                        <label className="text-[10px] font-bold text-zinc-400 uppercase">ÖZEL RENK SEÇ:</label>
-                        <input 
-                           type="color" 
-                           value={mixState.commentColor && mixState.commentColor !== 'none' ? mixState.commentColor : '#000000'}
-                           onChange={(e) => setMixState(prev => ({ ...prev, commentColor: e.target.value }))}
-                           className="w-12 h-12 rounded-xl cursor-pointer bg-transparent border-0"
-                        />
-                     </div>
-                  </div>
-               </div>
-            )}
-
-           <div className="space-y-6">
-              <h4 className="text-xs font-black text-zinc-400 uppercase tracking-widest">AVATAR ÇERÇEVESİ</h4>
-              <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-                 <button 
-                   onClick={() => setMixState(prev => ({ ...prev, avatar: 'none' }))}
-                   className={`p-4 rounded-2xl border transition-all ${mixState.avatar === 'none' ? 'bg-purple-600 border-transparent text-white' : 'bg-card-navy border-white/5 text-zinc-400'}`}
-                 >
-                    HİÇ BİRİ
-                 </button>
-                 {parts.avatar.map(eff => (
-                   <button 
-                     key={eff.id}
-                     onClick={() => setMixState(prev => ({ ...prev, avatar: eff.id }))}
-                     className={`p-4 rounded-2xl border transition-all truncate text-[10px] font-bold ${mixState.avatar === eff.id ? 'bg-purple-600 border-transparent text-white' : 'bg-card-navy border-white/5 text-zinc-400'}`}
-                   >
-                      {eff.label}
-                   </button>
-                 ))}
-              </div>
-           </div>
-
-           <div className="space-y-6">
-              <h4 className="text-xs font-black text-zinc-400 uppercase tracking-widest">İSİM EFEKTİ</h4>
-              <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-                 <button 
-                   onClick={() => setMixState(prev => ({ ...prev, nametag: 'none' }))}
-                   className={`p-4 rounded-2xl border transition-all ${mixState.nametag === 'none' ? 'bg-purple-600 border-transparent text-white' : 'bg-card-navy border-white/5 text-zinc-400'}`}
-                 >
-                    HİÇ BİRİ
-                 </button>
-                 {parts.nametag.map(eff => (
-                   <button 
-                     key={eff.id}
-                     onClick={() => setMixState(prev => ({ ...prev, nametag: eff.id }))}
-                     className={`p-4 rounded-2xl border transition-all truncate text-[10px] font-bold ${mixState.nametag === eff.id ? 'bg-purple-600 border-transparent text-white' : 'bg-card-navy border-white/5 text-zinc-400'}`}
-                   >
-                      {eff.label}
-                   </button>
-                 ))}
-              </div>
-           </div>
-
-           <div className="space-y-6">
-              <div className="flex items-center justify-between gap-4 flex-wrap">
-                <h4 className="text-xs font-black text-zinc-400 uppercase tracking-widest">ÖZEL YAZI TİPİ (FONT)</h4>
-                <label className="flex items-center gap-2 text-[10px] font-bold text-zinc-300 cursor-pointer">
-                  <input
-                    type="checkbox"
-                    checked={mixState.comment_font_enabled !== false}
-                    onChange={(e) => setMixState(prev => ({ ...prev, comment_font_enabled: e.target.checked }))}
-                    className="w-4 h-4 accent-purple-500 cursor-pointer"
-                  />
-                  Yorum metninde de kullan
-                </label>
-              </div>
-              <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-                 <button 
-                   onClick={() => setMixState(prev => ({ ...prev, name_font: 'none' }))}
-                   className={`p-4 rounded-2xl border transition-all ${(!mixState.name_font || mixState.name_font === 'none') ? 'bg-purple-600 border-transparent text-white' : 'bg-card-navy border-white/5 text-zinc-400'}`}
-                 >
-                    VARSAYILAN
-                 </button>
-                 {NAME_FONTS.filter(f => canUseEffect(f.id, currentUser)).map(font => (
-                   <button 
-                     key={font.id}
-                     onClick={() => setMixState(prev => ({ ...prev, name_font: font.id }))}
-                     className={`p-4 rounded-2xl border transition-all truncate text-xs font-bold ${mixState.name_font === font.id ? 'bg-purple-600 border-transparent text-white' : 'bg-card-navy border-white/5 text-zinc-300'} ${font.effectClass || ''}`}
-                     style={{ fontFamily: font.fontFamily }}
-                   >
-                      {font.label}
-                   </button>
-                 ))}
-              </div>
-           </div>
-
-         </div>
-
-        <div className="p-10 bg-card-navy/50 border-t border-white/5 flex gap-4">
-           <button onClick={onClose} className="flex-1 py-5 rounded-2xl bg-zinc-800 text-zinc-400 text-xs font-black uppercase">İPTAL</button>
-           <button 
-             onClick={() => { onSave(mixState); onClose(); }}
-             className="flex-[2] py-5 rounded-2xl bg-purple-600 text-white text-xs font-black uppercase shadow-xl shadow-purple-600/30"
-           >
-              AYARLARI KAYDET
-           </button>
+        <div className="flex gap-3 sm:gap-4">
+          <button onClick={onClose} className="flex-1 min-h-[48px] py-4 rounded-2xl sm:rounded-[2.5rem] bg-card-navy text-zinc-400 text-[10px] font-black uppercase tracking-widest hover:bg-zinc-800 transition-all">İPTAL</button>
+          <button onClick={() => { onSave(links.filter(l => l.platform && l.value)); onClose(); }} className="flex-[2] min-h-[48px] py-4 rounded-2xl sm:rounded-[2.5rem] bg-gradient-to-r from-purple-600 to-blue-600 text-white text-[10px] font-black uppercase tracking-widest shadow-[0_20px_50px_rgba(79,70,229,0.3)] hover:scale-105 active:scale-95 transition-all flex items-center justify-center gap-3">KAYDET <Sparkles size={18} /></button>
         </div>
       </motion.div>
     </div>

@@ -89,9 +89,10 @@
 
   <link rel="dns-prefetch" href="//pub-56389f4fc14f4af4b80a25136a28126e.r2.dev" />
 
-  <!-- Preconnect: yalnızca en kritik 2 kaynak (Lighthouse <= 4 preconnect kuralı) -->
+  <!-- Preconnect: yalnızca en kritik 3 kaynak (Lighthouse <= 4 preconnect kuralı) -->
   <link rel="preconnect" href="https://wsrv.nl" crossorigin />
   <link rel="preconnect" href="https://yrcrgkdikkaeccikdzvw.supabase.co" crossorigin />
+  <link rel="preconnect" href="https://media.mahorapeak.com.tr" crossorigin />
 
   <!-- LCP Hızlandırma: Yalnızca ana sayfada (/) Hero görselini ilk milisaniyede önyükle -->
   <script>
@@ -190,6 +191,10 @@
   box-shadow: 0 30px 90px rgba(0, 0, 0, .4), 0 0 70px rgba(126, 72, 186, .12), inset 0 1px rgba(255, 255, 255, .055);
   backdrop-filter: blur(18px);
   text-align: center;
+}
+@media (max-width: 768px) {
+  .mp-loader__card { backdrop-filter: blur(8px); }
+  .mp-loader__spark { animation: none; }
 }
 .mp-loader__card::before {
   position: absolute;

@@ -199,7 +199,8 @@
   display: inline-flex;
   align-items: center;
   gap: 7px;
-  padding: 8px 14px;
+  min-height: 44px;
+  padding: 8px 15px;
   border-radius: 999px;
   background: rgba(6, 6, 12, 0.78);
   border: 1px solid var(--mpa-border-strong);
@@ -450,7 +451,7 @@
   transition: border-color 0.2s ease, box-shadow 0.2s ease, background 0.2s ease;
 }
 
-.mpauth-input--pass { padding-right: 44px; }
+.mpauth-input--pass { padding-right: 52px; }
 
 .mpauth-input--otp {
   padding-left: 14px;
@@ -470,9 +471,12 @@
 
 .mpauth-eye {
   position: absolute;
-  right: 12px;
+  right: 4px;
+  width: 44px;
+  height: 44px;
+  display: inline-grid;
+  place-items: center;
   color: var(--mpa-muted);
-  padding: 4px;
 }
 .mpauth-eye:hover { color: #ffffff; }
 
@@ -515,17 +519,22 @@
   display: inline-flex;
   align-items: center;
   gap: 8px;
+  min-height: 44px;
   color: var(--mpa-body);
   cursor: pointer;
 }
 
 .mpauth-check input {
   accent-color: var(--mpa-accent);
-  width: 15px;
-  height: 15px;
+  width: 18px;
+  height: 18px;
 }
 
 .mpauth-link-btn {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding-inline: 2px;
   color: var(--mpa-accent-2);
   font-weight: 700;
   font-size: 12.5px;

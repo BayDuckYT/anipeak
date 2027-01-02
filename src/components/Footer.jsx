@@ -9,7 +9,7 @@ function DiscordIcon({ size = 16, className = '' }) {
   );
 }
 
-const linkCls = 'text-slate-400 hover:text-violet-300 transition-colors text-sm';
+const linkCls = 'text-slate-400 hover:text-violet-300 transition-colors text-sm max-sm:min-h-[44px] max-sm:flex max-sm:items-center';
 
 export default function Footer() {
   return (

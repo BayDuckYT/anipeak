@@ -189,7 +189,7 @@ export default function Header({ onAuthOpen }) {
       <div
         className={`pointer-events-auto transition-all duration-500 ease-out flex items-center justify-between ${
           scrolled
-            ? 'mt-2 sm:mt-3 md:mt-3.5 w-[96%] max-w-[1380px] h-[60px] sm:h-[72px] md:h-[76px] px-3 sm:px-7 md:px-8 rounded-full border border-white/12 bg-black/55 backdrop-blur-2xl shadow-[0_16px_45px_rgba(0,0,0,0.7)]'
+            ? 'mt-2 sm:mt-3 md:mt-3.5 w-[96%] max-w-[1380px] h-[64px] sm:h-[72px] md:h-[76px] px-3 sm:px-7 md:px-8 rounded-full border border-white/12 bg-[#080614]/90 sm:bg-black/55 backdrop-blur-md sm:backdrop-blur-2xl shadow-[0_16px_45px_rgba(0,0,0,0.7)]'
             : 'mt-0 w-full h-[72px] sm:h-24 px-3 sm:px-10 lg:px-12 rounded-none border-b border-transparent bg-transparent backdrop-blur-none shadow-none'
         }`}
       >
@@ -197,7 +197,7 @@ export default function Header({ onAuthOpen }) {
         <Link 
           to="/" 
           onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}
-          className="flex items-center group flex-shrink-0 relative mr-1 sm:mr-4 md:mr-8"
+          className="min-w-[44px] min-h-[44px] flex items-center justify-center sm:justify-start group flex-shrink-0 relative mr-1 sm:mr-4 md:mr-8"
           aria-label="Ana Sayfa"
         >
           <picture className="relative flex items-center">
@@ -260,7 +260,7 @@ export default function Header({ onAuthOpen }) {
           <div className="relative">
             <button
               onClick={() => setSearchOpen(true)}
-              className="w-9 h-9 sm:w-10 sm:h-10 rounded-full bg-white/8 hover:bg-white/15 border border-white/10 flex items-center justify-center text-slate-200 hover:text-white transition-all active:scale-95"
+              className="w-11 h-11 sm:w-10 sm:h-10 rounded-full bg-white/8 hover:bg-white/15 border border-white/10 flex items-center justify-center text-slate-200 hover:text-white transition-all active:scale-95"
               aria-label="Arama"
             >
               <Search size={17} />
@@ -290,18 +290,18 @@ export default function Header({ onAuthOpen }) {
             <button
               aria-label="Bildirimler"
               onClick={() => setNotifOpen(!notifOpen)}
-              className="relative w-9 h-9 sm:w-10 sm:h-10 rounded-full bg-white/8 hover:bg-white/15 border border-white/10 flex items-center justify-center text-slate-200 hover:text-white transition-all active:scale-95"
+              className="relative w-11 h-11 sm:w-10 sm:h-10 rounded-full bg-white/8 hover:bg-white/15 border border-white/10 flex items-center justify-center text-slate-200 hover:text-white transition-all active:scale-95"
             >
               <Bell size={17} />
               {user && unreadCount > 0 && (
-                <span className="absolute -top-0.5 -right-0.5 w-4 h-4 bg-red-600 rounded-full text-[9px] font-bold text-white flex items-center justify-center shadow-[0_0_8px_rgba(220,38,38,0.8)]">
+                <span className="absolute top-0.5 right-0.5 sm:-top-0.5 sm:-right-0.5 w-4 h-4 bg-red-600 rounded-full text-[9px] font-bold text-white flex items-center justify-center shadow-[0_0_8px_rgba(220,38,38,0.8)]">
                   {unreadCount}
                 </span>
               )}
             </button>
             {notifOpen && (
               <div
-                className="absolute right-0 top-full mt-3 z-50 shadow-2xl transition-all duration-150"
+                className="max-sm:fixed max-sm:left-3 max-sm:right-3 max-sm:top-[76px] sm:absolute sm:right-0 sm:top-full sm:mt-3 z-50 shadow-2xl transition-all duration-150"
               >
                 <Suspense fallback={null}>
                   <NotificationCenter
@@ -333,7 +333,7 @@ export default function Header({ onAuthOpen }) {
               <div className="relative" ref={profileRef}>
                 <button
                   onClick={() => setProfileOpen(!profileOpen)}
-                  className="flex items-center gap-1.5 p-1 pr-2 sm:pr-2.5 rounded-full hover:bg-white/10 border border-white/10 hover:border-purple-500/40 bg-white/5 transition-all active:scale-95 flex-shrink-0"
+                  className="min-h-[44px] flex items-center gap-1.5 p-1.5 sm:p-1 pr-2.5 rounded-full hover:bg-white/10 border border-white/10 hover:border-purple-500/40 bg-white/5 transition-all active:scale-95 flex-shrink-0"
                   aria-label="Profil menüsünü aç"
                 >
                   <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-full bg-gradient-to-br from-red-600 via-purple-600 to-indigo-600 flex items-center justify-center text-white text-xs sm:text-sm font-bold relative flex-shrink-0 shadow-md overflow-hidden">
@@ -356,7 +356,7 @@ export default function Header({ onAuthOpen }) {
 
                 {profileOpen && (
                     <div
-                      className="absolute right-0 top-full mt-3 w-64 sm:w-72 bg-[#0e0a1f] border border-purple-500/25 rounded-3xl overflow-hidden z-50 shadow-[0_20px_60px_rgba(0,0,0,0.95)]"
+                      className="absolute right-0 top-full mt-3 w-[min(18rem,calc(100vw-1.5rem))] sm:w-72 bg-[#0e0a1f] border border-purple-500/25 rounded-3xl overflow-hidden z-50 shadow-[0_20px_60px_rgba(0,0,0,0.95)]"
                     >
                       {/* User info header */}
                       <div className="relative px-4 py-3.5 border-b border-white/10 bg-gradient-to-r from-purple-950/60 via-[#140d2e] to-indigo-950/60 overflow-hidden">
@@ -524,7 +524,7 @@ export default function Header({ onAuthOpen }) {
 
           {/* Mobile hamburger button */}
           <button 
-            className="lg:hidden w-9 h-9 sm:w-10 sm:h-10 rounded-full bg-white/8 hover:bg-white/15 border border-white/10 text-slate-200 hover:text-white transition-all active:scale-95 flex items-center justify-center ml-0 sm:ml-1"
+            className="lg:hidden w-11 h-11 rounded-full bg-white/8 hover:bg-white/15 border border-white/10 text-slate-200 hover:text-white transition-all active:scale-95 flex items-center justify-center ml-0 sm:ml-1"
             onClick={() => setMobileOpen(!mobileOpen)}
             aria-label={mobileOpen ? 'Menüyü kapat' : 'Menüyü aç'}
             aria-expanded={mobileOpen}
@@ -537,7 +537,7 @@ export default function Header({ onAuthOpen }) {
       {/* Floating Mobile Menu Dropdown */}
       {mobileOpen && (
           <div
-            className="pointer-events-auto lg:hidden w-[95%] max-w-md mt-2 rounded-3xl bg-[#080614]/95 backdrop-blur-2xl border border-white/15 shadow-[0_20px_60px_rgba(0,0,0,0.9)] p-4 space-y-2 max-h-[80dvh] overflow-y-auto overscroll-contain touch-pan-y"
+            className="pointer-events-auto lg:hidden w-[95%] max-w-md mt-2 rounded-3xl bg-[#080614]/96 backdrop-blur-lg border border-white/15 shadow-[0_20px_60px_rgba(0,0,0,0.9)] p-4 space-y-2 max-h-[80dvh] overflow-y-auto overscroll-contain touch-pan-y"
           >
             {/* Mobile search */}
             <div className="relative mb-3">
@@ -548,7 +548,7 @@ export default function Header({ onAuthOpen }) {
                 onChange={(e) => setSearchQuery(e.target.value)}
                 placeholder="Manhwa ara..."
                 aria-label="Manhwa arama"
-                className="w-full bg-white/5 border border-white/10 rounded-xl pl-8 pr-3 py-2.5 text-sm text-white placeholder-slate-400 focus:outline-none focus:border-red-500 transition-all"
+                className="w-full min-h-[44px] bg-white/5 border border-white/10 rounded-xl pl-9 pr-3 py-2.5 text-sm text-white placeholder-slate-400 focus:outline-none focus:border-red-500 transition-all"
               />
               {searchResults.length > 0 && (
                 <div className="absolute top-full mt-1 left-0 right-0 glass-strong border border-white/10 rounded-xl overflow-hidden z-50">

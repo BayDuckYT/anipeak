@@ -32,7 +32,7 @@
   box-shadow: 0 0 0 36px #b38bff08, 0 0 0 86px #b38bff05;
 }
 .opcd-crumbs { display: flex; align-items: center; flex-wrap: wrap; gap: 9px; color: #88859b; font-size: 12px; }
-.opcd-crumbs a { color: #d4ceea; display: inline-flex; align-items: center; gap: 5px; transition: color .2s; }
+.opcd-crumbs a { color: #d4ceea; min-height: 44px; display: inline-flex; align-items: center; gap: 5px; transition: color .2s; }
 .opcd-crumbs a:hover { color: var(--opcd-cyan); }
 .opcd-hero-copy { max-width: 760px; padding: clamp(40px, 7vw, 82px) 0 0; }
 .opcd-kicker { display: inline-flex; align-items: center; gap: 8px; color: var(--opcd-cyan); font-size: 11px; font-weight: 850; letter-spacing: .11em; }
@@ -61,7 +61,7 @@
 .opcd-tool-heading > div:first-child span { color: var(--opcd-muted); font-size: 11px; }
 .opcd-mode-switch { display: flex; gap: 6px; flex-wrap: wrap; }
 .opcd-mode-switch button {
-  min-height: 36px;
+  min-height: 44px;
   padding: 0 14px;
   border: 1px solid #ffffff20;
   border-radius: 11px;

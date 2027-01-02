@@ -745,7 +745,7 @@ export default function Achievements() {
                   type="button"
                   aria-pressed={statusFilter === option.id}
                   onClick={() => setStatusFilter(option.id)}
-                  className={`rounded-lg px-3 py-1.5 text-[11px] font-bold transition ${
+                  className={`min-h-[44px] sm:min-h-0 rounded-lg px-3.5 sm:px-3 py-1.5 text-[11px] font-bold transition ${
                     statusFilter === option.id
                       ? 'bg-white/12 text-white'
                       : 'text-slate-400 hover:bg-white/[0.05] hover:text-slate-200'
@@ -761,7 +761,7 @@ export default function Achievements() {
               <button
                 type="button"
                 onClick={clearFilters}
-                className="rounded-lg px-3 py-1.5 text-[11px] font-bold text-[#f3d49b] transition hover:bg-[#e6b86a]/12"
+                className="min-h-[44px] sm:min-h-0 rounded-lg px-3 py-1.5 text-[11px] font-bold text-[#f3d49b] transition hover:bg-[#e6b86a]/12"
               >
                 Filtreleri sıfırla
               </button>
