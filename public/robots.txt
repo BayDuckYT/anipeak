@@ -11,11 +11,11 @@ Allow: /achievements
 Allow: /elite-upgrade
 Allow: /rehber
 Allow: /indir
+Allow: /cuzdan
 
 Disallow: /admin
 Disallow: /admin-login
 Disallow: /settings
-Disallow: /cuzdan
 Disallow: /reset-password
 Disallow: /bakim
 
@@ -28,7 +28,6 @@ Allow: /
 Disallow: /admin
 Disallow: /admin-login
 Disallow: /settings
-Disallow: /cuzdan
 Disallow: /reset-password
 Crawl-delay: 1
 
@@ -37,7 +36,6 @@ Allow: /
 Disallow: /admin
 Disallow: /admin-login
 Disallow: /settings
-Disallow: /cuzdan
 Disallow: /reset-password
 Crawl-delay: 2
 

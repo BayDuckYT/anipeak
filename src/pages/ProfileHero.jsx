@@ -1,7 +1,8 @@
 import React, { useEffect, useState } from 'react';
-import { BookOpen, Star, Users, Sparkles, Pencil, SlidersHorizontal, CircleUserRound, Image, Type, Layers, Orbit, CaseSensitive } from 'lucide-react';
+import { BookOpen, Star, Users, Sparkles, CircleUserRound, Image, Type, Layers, Orbit, CaseSensitive } from 'lucide-react';
 import AnimeAvatar from '../components/AnimeAvatar';
 import effects from '../data/effects.json';
+import marketThumbs from '../data/marketThumbs.json';
 import { getNameFontStyle } from '../data/nameFonts.js';
 
 export default function ProfileHero({ user, canvasRef, avatarEffect, own, onCustomize, onSettings, stats, lowPerformance, following, onFollow, onMessage }) {
@@ -32,23 +33,32 @@ export default function ProfileHero({ user, canvasRef, avatarEffect, own, onCust
     return () => window.clearTimeout(t);
   }, []);
   const effectUrl = effects.find(e => e.id === mix.profile_effect)?.url;
+  const isMobileViewport = typeof window !== 'undefined' && window.innerWidth <= 768;
+  // Mobilde / düşük performans modunda 4-16 MB animasyonlu efekti yerine 20-55 KB optimize edilmiş WebP önizlemesini sun
+  const resolvedEffectUrl = (quiet || isMobileViewport) && marketThumbs[mix.profile_effect]
+    ? marketThumbs[mix.profile_effect]
+    : effectUrl;
   const nameUrl = effects.find(e => e.id === mix.nametag)?.url;
   const nameFont = getNameFontStyle(mix, nameUrl ? {
     backgroundImage: `url("${nameUrl}")`,
     filter: `hue-rotate(${Number(mix.nametagHue) || 0}deg)`
   } : {});
+  const resolvedAvatarEffect =
+    avatarEffect && isMobileViewport && marketThumbs[avatarEffect.id]
+      ? { ...avatarEffect, url: marketThumbs[avatarEffect.id] }
+      : avatarEffect;
   const banner = user.appearance_settings?.custom_banner_url;
   return (
     <section className="profile-vitrine" aria-label="Profil vitrini">
       <div className="profile-vitrine-art" style={banner ? { backgroundImage: `url("${banner}")` } : undefined} />
-      {deferredEffectReady && effectUrl && <img key={effectUrl} className={`profile-vitrine-effect ${portrait ? 'portrait' : ''}`} src={effectUrl} alt="" loading="lazy" decoding="async"
+      {deferredEffectReady && resolvedEffectUrl && <img key={resolvedEffectUrl} className={`profile-vitrine-effect ${portrait ? 'portrait' : ''}`} src={resolvedEffectUrl} alt="" loading="lazy" decoding="async"
         onLoad={e => setPortrait(e.currentTarget.naturalHeight > e.currentTarget.naturalWidth)}
         style={{ filter: `hue-rotate(${Number(mix.hue) || 0}deg)` }} />}
       <canvas ref={canvasRef} className="profile-vitrine-canvas" aria-hidden="true" />
       <div className="profile-vitrine-shade" />
       <div className="profile-vitrine-content">
         <div className="profile-vitrine-avatar">
-          <AnimeAvatar src={user.avatar_url} effect={quiet ? null : avatarEffect} size="w-28 h-28 sm:w-36 sm:h-36" className="rounded-full" eager />
+          <AnimeAvatar src={user.avatar_url} effect={quiet ? null : resolvedAvatarEffect} size="w-28 h-28 sm:w-36 sm:h-36" className="rounded-full" eager />
         </div>
         <div className="profile-vitrine-identity">
           <div className="profile-vitrine-kicker"><Sparkles size={14} /> MahoraPeak profili</div>
@@ -67,7 +77,7 @@ export default function ProfileHero({ user, canvasRef, avatarEffect, own, onCust
         </div>
       </div>
       <div className="profile-vitrine-stats">
-        {[{ label: 'Okunan', value: stats[0], icon: BookOpen }, { label: 'Favori', value: stats[1], icon: Star }, { label: 'Takipçi', value: stats[2], icon: Users }].map(({label,value,icon:Icon}) =>
+        {[{ label: 'Okunan', value: stats[0], icon: BookOpen }, { label: 'Favori', value: stats[1], icon: Star }, { label: 'Takipçi', value: stats[2], icon: Users }].map(({ label, value, icon: Icon }) =>
           <div key={label}><Icon size={16} /><strong>{value}</strong><span>{label}</span></div>
         )}
       </div>

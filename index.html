@@ -89,10 +89,16 @@
 
   <link rel="dns-prefetch" href="//pub-56389f4fc14f4af4b80a25136a28126e.r2.dev" />
 
-  <!-- Preconnect: yalnızca en kritik 3 kaynak (Lighthouse <= 4 preconnect kuralı) -->
+  <!-- Preconnect: yalnızca en kritik 4 kaynak (Lighthouse <= 4 preconnect kuralı) -->
   <link rel="preconnect" href="https://wsrv.nl" crossorigin />
   <link rel="preconnect" href="https://yrcrgkdikkaeccikdzvw.supabase.co" crossorigin />
-  <link rel="preconnect" href="https://media.mahorapeak.com.tr" crossorigin />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link rel="dns-prefetch" href="https://media.mahorapeak.com.tr" />
+
+  <!-- Web Fontlar: display=swap + non-blocking stylesheet (0ms render-block, erken yüklenerek font-swap CLS'yi en aza indirir) -->
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@600;700&family=Cinzel:wght@600;700&display=swap" media="print" onload="this.media='all'" />
+  <noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@600;700&family=Cinzel:wght@600;700&display=swap" /></noscript>
 
   <!-- LCP Hızlandırma: Yalnızca ana sayfada (/) Hero görselini ilk milisaniyede önyükle -->
   <script>
@@ -104,11 +110,11 @@
       l.href = window.innerWidth <= 768 ? '/welcome/one-piece-960.webp' : '/featured/one-piece.webp';
       document.head.appendChild(l);
     }
-    // Kozmetik özel yazı tipleri ilk boyamadan sonra boşta yüklenir (0ms render-block)
+    // Dekoratif/kozmetik yazı tipleri ilk boyamadan sonra boşta yüklenir (0ms render-block)
     (window.requestIdleCallback || function (cb) { setTimeout(cb, 1800); })(function () {
       var f = document.createElement('link');
       f.rel = 'stylesheet';
-      f.href = 'https://fonts.googleapis.com/css2?family=Bangers&family=Caveat:wght@600;700&family=Chakra+Petch:wght@600;700&family=Cinzel:wght@600;700&family=Cinzel+Decorative:wght@700;900&family=Grenze+Gotisch:wght@600;800&family=Marck+Script&family=Orbitron:wght@700;900&family=Rubik+Glitch&family=Rubik+Wet+Paint&family=Silkscreen:wght@400;700&family=Syncopate:wght@700&display=swap';
+      f.href = 'https://fonts.googleapis.com/css2?family=Bangers&family=Caveat:wght@600;700&family=Cinzel+Decorative:wght@700;900&family=Grenze+Gotisch:wght@600;800&family=Marck+Script&family=Orbitron:wght@700;900&family=Rubik+Glitch&family=Rubik+Wet+Paint&family=Silkscreen:wght@400;700&family=Syncopate:wght@700&display=swap';
       document.head.appendChild(f);
     });
   </script>

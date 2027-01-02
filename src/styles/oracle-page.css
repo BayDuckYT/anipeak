@@ -112,6 +112,7 @@
   position: relative;
   isolation: isolate;
   overflow: hidden;
+  min-height: clamp(680px, 90svh, 960px);
   padding: clamp(114px, 11vw, 142px) 0 clamp(56px, 6vw, 84px);
   border-bottom: 1px solid var(--mpo-gold-line);
 }
@@ -193,6 +194,7 @@
   font-weight: 700;
   line-height: 1.08;
   letter-spacing: 0.02em;
+  min-height: 2.16em;
   margin: 0 0 14px;
   color: var(--mpo-ink);
   text-wrap: balance;
@@ -284,6 +286,7 @@
   justify-content: center;
   align-items: center;
   gap: clamp(14px, 2.6vw, 32px);
+  min-height: 360px;
   margin: 0 auto;
   max-width: 900px;
 }
@@ -964,6 +967,13 @@
     transform: none;
   }
   .mpo-arcana-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+@media (max-width: 768px) {
+  .mpo-gold-shimmer { animation: none; background-position: 50% 50%; }
+  .mpo-ring-outer,
+  .mpo-ring-mid,
+  .mpo-ring-inner { animation: none; }
 }
 
 @media (max-width: 580px) {

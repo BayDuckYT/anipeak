@@ -58,11 +58,11 @@ const LibraryPosterCard = memo(function LibraryPosterCard({ item, idx, chapterCo
     <Link to={`/manga/${item.slug}`} className="mpl-card">
       <div className="mpl-card-art">
         <img
-          src={getOptimizedImage(item.cover, 360)}
+          src={getOptimizedImage(item.cover, 240)}
           alt={item.title}
           width="240"
           height="360"
-          loading={idx < 6 ? 'eager' : 'lazy'}
+          loading={idx < 4 ? 'eager' : 'lazy'}
           decoding="async"
           onError={handleImageError}
         />
@@ -96,7 +96,7 @@ const LibraryPosterCard = memo(function LibraryPosterCard({ item, idx, chapterCo
 const LibrarySplitCard = memo(function LibrarySplitCard({ item, idx, chapterCount }) {
   const genres = genresOf(item);
   const rating = fmtRating(item.rating);
-  const bgSrc = FEATURED_BG[item.slug] || getOptimizedImage(item.hero_bg || item.cover, 480);
+  const bgSrc = FEATURED_BG[item.slug] || getOptimizedImage(item.hero_bg || item.cover, 360);
 
   return (
     <Link to={`/manga/${item.slug}`} className="mpl-split-card">
@@ -440,8 +440,9 @@ export default function AllSeries() {
               alt=""
               width="960"
               height="540"
+              loading="eager"
               fetchPriority="high"
-              decoding="async"
+              decoding="sync"
               onError={handleImageError}
             />
           </picture>

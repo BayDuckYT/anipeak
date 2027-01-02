@@ -114,6 +114,7 @@
    1. FLAGSHIP HERO STAGE + LIVE 3D DEVICE MOCKUP
    ════════════════════════════════════════════════════════════════════════ */
 .mpa-hero {
+  min-height: clamp(560px, 78svh, 760px);
   padding: clamp(112px, 11vw, 142px) 0 clamp(48px, 5vw, 72px);
   border-bottom: 1px solid var(--mpa-border);
 }
@@ -156,6 +157,7 @@
   font-weight: 900;
   line-height: 1.02;
   letter-spacing: -0.04em;
+  min-height: 2.04em;
   margin: 0 0 16px;
   color: #ffffff;
   text-wrap: balance;
@@ -1031,6 +1033,11 @@
   .mpa-bento-card--half { grid-column: span 12; }
   .mpa-matrix,
   .mpa-steps-grid { grid-template-columns: 1fr; }
+}
+
+@media (max-width: 768px) {
+  .mpa-title-accent { animation: none; background-position: 50% 50%; }
+  .mpa-status-dot { animation: none; }
 }
 
 @media (max-width: 600px) {

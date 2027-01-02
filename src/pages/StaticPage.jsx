@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react';
 import { useParams, Link, useLocation } from 'react-router-dom';
+import '../styles/legal-prose.css';
 import { motion } from 'framer-motion';
 import { supabase } from '../lib/supabaseClient';
 import DOMPurify from 'dompurify';

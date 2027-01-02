@@ -34,17 +34,17 @@ export default function UserBadges({ user, showCrown = false, showGem = true, cl
     );
     if (planId === 'shadow') return (
        <div className="flex items-center justify-center shrink-0" style={{ width: badgeSize + 5, height: badgeSize + 5 }}>
-          <img src="/badges/shadow.png" alt="Shadow" className="w-full h-full object-contain drop-shadow-[0_0_7px_rgba(168,85,247,0.55)]" />
+          <img src="/plans/shadow.webp" alt="Shadow" width={badgeSize + 5} height={badgeSize + 5} loading="lazy" decoding="async" className="w-full h-full object-contain drop-shadow-[0_0_7px_rgba(168,85,247,0.55)]" />
        </div>
     );
     if (planId === 'ruler') return (
        <div className="flex items-center justify-center shrink-0" style={{ width: badgeSize + 5, height: badgeSize + 5 }}>
-          <img src="/hükümdaricon.png" alt="Ruler" className="w-full h-full object-contain drop-shadow-[0_0_7px_rgba(251,191,36,0.55)]" />
+          <img src="/plans/ruler.webp" alt="Ruler" width={badgeSize + 5} height={badgeSize + 5} loading="lazy" decoding="async" className="w-full h-full object-contain drop-shadow-[0_0_7px_rgba(251,191,36,0.55)]" />
        </div>
     );
     if (planId === 'pro') return (
        <div className="flex items-center justify-center shrink-0" style={{ width: badgeSize + 5, height: badgeSize + 5 }}>
-          <img src="/badges/pro.png" alt="Pro" className="w-full h-full object-contain drop-shadow-[0_0_7px_rgba(34,211,238,0.55)]" />
+          <img src="/plans/pro.webp" alt="Pro" width={badgeSize + 5} height={badgeSize + 5} loading="lazy" decoding="async" className="w-full h-full object-contain drop-shadow-[0_0_7px_rgba(34,211,238,0.55)]" />
        </div>
     );
     return <Crown size={badgeSize} className="text-amber-400 drop-shadow-[0_0_7px_rgba(251,191,36,0.55)]" />;
@@ -93,7 +93,7 @@ export default function UserBadges({ user, showCrown = false, showGem = true, cl
           tabIndex={0}
         >
           <div className="flex items-center justify-center shrink-0" style={{ width: badgeSize + 3, height: badgeSize + 3 }}>
-             <img src="/basadminicon.png" alt="Yönetici" className="w-full h-full object-contain drop-shadow-[0_0_7px_rgba(167,139,250,0.55)] mix-blend-screen" />
+             <img src="/basadminicon.webp" alt="Yönetici" width={badgeSize + 3} height={badgeSize + 3} loading="lazy" decoding="async" className="w-full h-full object-contain drop-shadow-[0_0_7px_rgba(167,139,250,0.55)] mix-blend-screen" />
           </div>
           {hoveredBadge === 'admin' && (
             <span className="pointer-events-none absolute left-1/2 top-[calc(100%+6px)] z-[100] -translate-x-1/2 whitespace-nowrap rounded-lg border border-violet-300/30 bg-[#171323] px-2.5 py-1.5 text-[10px] font-extrabold uppercase tracking-wide text-violet-100 shadow-xl">

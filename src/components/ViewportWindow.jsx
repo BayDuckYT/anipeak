@@ -42,26 +42,23 @@ export default function ViewportWindow({
     return () => window.removeEventListener('hashchange', onHash);
   }, [id]);
 
-  // Görünürken gerçek yüksekliği ölç ki unmount olduğunda kaydırma konumu 1px bile oynamasın
+  // Görünürken gerçek yüksekliği ResizeObserver'ın contentRect'inden oku (Forced Reflow = 0)
   useEffect(() => {
-    if (!inView || !hostRef.current) return undefined;
+    if (!inView || !hostRef.current || typeof ResizeObserver === 'undefined') return undefined;
     const el = hostRef.current;
 
-    const recordHeight = () => {
-      const h = Math.round(el.getBoundingClientRect().height);
+    const ro = new ResizeObserver((entries) => {
+      const rect = entries[0]?.contentRect;
+      const h = Math.round(rect?.height || 0);
       if (h > 40) {
         measuredHeightRef.current = h;
       }
-    };
-
-    recordHeight();
-    if (typeof ResizeObserver === 'undefined') return undefined;
-    const ro = new ResizeObserver(recordHeight);
+    });
     ro.observe(el);
     return () => ro.disconnect();
   }, [inView]);
 
-  // Çift yönlü IntersectionObserver: yaklaşınca aç, uzaklaşınca temizle
+  // Çift yönlü IntersectionObserver: yaklaşınca aç, uzaklaşınca temizle (entry.boundingClientRect ile 0 forced reflow)
   useEffect(() => {
     if (eager) {
       setInView(true);
@@ -83,8 +80,7 @@ export default function ViewportWindow({
         if (entry.isIntersecting) {
           setInView(true);
         } else if (recycle) {
-          // Unmount etmeden önce son gerçek yüksekliği kilitle
-          const h = Math.round(el.getBoundingClientRect().height);
+          const h = Math.round(entry.boundingClientRect?.height || 0);
           if (h > 40) {
             measuredHeightRef.current = h;
             setLockedHeight(h);

@@ -796,7 +796,24 @@ export default function ProfileShowcase() {
   }, []);
 
   if (loadingProfile) {
-    return <Loader fullScreen={false} text="Profil Yükleniyor..." />;
+    return (
+      <div className="profile-page min-h-[100svh] text-zinc-100 font-sans pt-24 pb-12 bg-[#020203]" aria-busy="true" aria-label="Profil yükleniyor">
+        <div className="profile-layout flex flex-col lg:flex-row gap-6 lg:gap-8 items-start max-w-[1700px] mx-auto px-4 sm:px-6">
+          <aside className="w-full lg:w-[320px] shrink-0">
+            <div className="h-[520px] rounded-[2.5rem] bg-[#0e0c1b] border border-white/10" />
+          </aside>
+          <main className="flex-1 min-w-0 w-full space-y-6">
+            <div className="h-[400px] sm:h-[440px] rounded-[28px] bg-[#131122] border border-white/10" />
+            <div className="h-14 rounded-2xl bg-[#0e0c1b] border border-white/10" />
+            <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-6">
+              <div className="h-44 rounded-[2rem] bg-[#131122] border border-white/10" />
+              <div className="h-44 rounded-[2rem] bg-[#131122] border border-white/10" />
+              <div className="h-44 rounded-[2rem] bg-[#131122] border border-white/10" />
+            </div>
+          </main>
+        </div>
+      </div>
+    );
   }
 
   return (
@@ -829,12 +846,12 @@ export default function ProfileShowcase() {
                  </div>
                  <form onSubmit={handleCreateList} className="p-6 space-y-6">
                     <div className="space-y-2">
-                       <label className="text-[10px] font-black text-zinc-400 uppercase tracking-widest">LİSTE ADI (ZORUNLU)</label>
-                       <input type="text" value={newListName} onChange={(e) => setNewListName(e.target.value)} placeholder="Örn: Okunacak Şaheserler" className="w-full bg-white/5 border border-white/10 rounded-xl px-4 py-3 text-sm text-white placeholder-white/20 focus:outline-none focus:border-blue-500/50 transition-colors" required />
+                       <label htmlFor="profile-new-list-name" className="text-[10px] font-black text-zinc-400 uppercase tracking-widest">LİSTE ADI (ZORUNLU)</label>
+                       <input id="profile-new-list-name" type="text" value={newListName} onChange={(e) => setNewListName(e.target.value)} placeholder="Örn: Okunacak Şaheserler" className="w-full bg-white/5 border border-white/10 rounded-xl px-4 py-3 text-sm text-white placeholder-white/20 focus:outline-none focus:border-blue-500/50 transition-colors" required />
                     </div>
                     <div className="space-y-2">
-                       <label className="text-[10px] font-black text-zinc-400 uppercase tracking-widest">AÇIKLAMA (OPSİYONEL)</label>
-                       <textarea value={newListDesc} onChange={(e) => setNewListDesc(e.target.value)} placeholder="Bu liste ne hakkında?" rows={3} className="w-full bg-white/5 border border-white/10 rounded-xl px-4 py-3 text-sm text-white placeholder-white/20 focus:outline-none focus:border-blue-500/50 transition-colors resize-none" />
+                       <label htmlFor="profile-new-list-desc" className="text-[10px] font-black text-zinc-400 uppercase tracking-widest">AÇIKLAMA (OPSİYONEL)</label>
+                       <textarea id="profile-new-list-desc" value={newListDesc} onChange={(e) => setNewListDesc(e.target.value)} placeholder="Bu liste ne hakkında?" rows={3} className="w-full bg-white/5 border border-white/10 rounded-xl px-4 py-3 text-sm text-white placeholder-white/20 focus:outline-none focus:border-blue-500/50 transition-colors resize-none" />
                     </div>
                     <div className="flex items-center justify-between p-4 rounded-xl bg-white/5 border border-white/10">
                        <div className="flex items-center gap-3">
@@ -878,7 +895,7 @@ export default function ProfileShowcase() {
               <p className="text-xs font-black uppercase tracking-widest text-white truncate">{toast}</p>
               <p className="text-[10px] text-emerald-400/80 font-medium">Değişiklikler başarıyla kaydedildi.</p>
             </div>
-            <button aria-label="Bildirimi kapat" onClick={() => setToast(null)} className="w-9 h-9 shrink-0 rounded-full flex items-center justify-center text-zinc-400 hover:text-white hover:bg-white/10">
+            <button aria-label="Bildirimi kapat" onClick={() => setToast(null)} className="w-11 h-11 shrink-0 rounded-full flex items-center justify-center text-zinc-400 hover:text-white hover:bg-white/10">
               <X size={15} />
             </button>
           </motion.div>
@@ -909,7 +926,7 @@ export default function ProfileShowcase() {
             <div className="bg-[#070511]/85 border border-white/20 rounded-[2.5rem] overflow-hidden p-6 sm:p-8 flex flex-col items-center relative backdrop-blur-md lg:backdrop-blur-3xl shadow-[0_0_50px_rgba(0,0,0,0.8)]">
                {deferredEffectsReady && effectsData.find(e => e.id === displayUser.active_mix?.profile_effect)?.url && (
                  <img className="profile-sidebar-effect" alt="" aria-hidden="true" loading="lazy" decoding="async"
-                   src={effectsData.find(e => e.id === displayUser.active_mix.profile_effect).url}
+                   src={marketThumbs[displayUser.active_mix.profile_effect] || effectsData.find(e => e.id === displayUser.active_mix.profile_effect).url}
                    style={{ filter: 'hue-rotate(' + (Number(displayUser.active_mix?.hue) || 0) + 'deg)' }} />
                )}
                {/* SCREENSHOT 3 STYLE NAME AREA */}
@@ -1334,7 +1351,7 @@ export default function ProfileShowcase() {
                            ) : malList.length > 0 ? (
                              malList.map((item, idx) => (
                                <div key={idx} className="break-inside-avoid relative rounded-[2rem] overflow-hidden bg-zinc-900 border border-white/10 hover:border-indigo-500/50 transition-all shadow-xl group cursor-pointer">
-                                  <img src={getOptimizedImage(item.node?.main_picture?.medium, 400)} loading="lazy" className="w-full object-cover opacity-80 group-hover:scale-105 group-hover:opacity-100 transition-all duration-500" />
+                                  <img src={getOptimizedImage(item.node?.main_picture?.medium, 400)} alt={item.node?.title || 'Anime kapağı'} loading="lazy" decoding="async" className="w-full object-cover opacity-80 group-hover:scale-105 group-hover:opacity-100 transition-all duration-500" />
                                   <div className="absolute inset-0 bg-gradient-to-t from-black via-black/20 to-transparent opacity-80" />
                                   <div className="absolute top-3 right-3 px-2 py-1 rounded-lg bg-black/80 backdrop-blur-md border border-white/10 text-[9px] font-black text-yellow-400">
                                      {item.list_status?.score > 0 ? `★ ${item.list_status.score}` : 'PUANSIZ'}
@@ -1586,6 +1603,7 @@ export default function ProfileShowcase() {
                                     </div>
                                     <input
                                        type="range" min="0" max="360" value={mixState.hue || 0}
+                                       aria-label="Profil efekti renk tonu"
                                        onChange={(e) => {
                                           const val = parseInt(e.target.value, 10);
                                           const nextMix = { ...mixState, hue: val };
@@ -1611,6 +1629,7 @@ export default function ProfileShowcase() {
                                     </div>
                                     <input
                                        type="range" min="0" max="360" value={mixState.nameplateHue || 0}
+                                       aria-label="İsim plakası renk tonu"
                                        onChange={(e) => {
                                           const val = parseInt(e.target.value, 10);
                                           const nextMix = { ...mixState, nameplateHue: val };
@@ -1636,6 +1655,7 @@ export default function ProfileShowcase() {
                                     </div>
                                     <input
                                        type="range" min="0" max="360" value={mixState.nametagHue || 0}
+                                       aria-label="İsim efekti renk tonu"
                                        onChange={(e) => {
                                           const val = parseInt(e.target.value, 10);
                                           const nextMix = { ...mixState, nametagHue: val };

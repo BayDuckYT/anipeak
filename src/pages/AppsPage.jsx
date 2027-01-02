@@ -322,7 +322,7 @@ export default function AppsPage() {
                     </div>
                   </div>
                   <div className="mpa-win-viewport">
-                    <img src="/welcome/one-piece-960.webp" alt="" width="480" height="270" decoding="async" />
+                    <img src="/welcome/one-piece-960.webp" alt="" width="480" height="270" loading="eager" fetchPriority="high" decoding="sync" />
                     <div className="mpa-win-overlay">
                       <span className="mpa-screen-tag">4K AI Masaüstü Okuyucu</span>
                       <div>
@@ -347,8 +347,9 @@ export default function AppsPage() {
                         alt=""
                         width="320"
                         height="200"
+                        loading="eager"
                         fetchPriority="high"
-                        decoding="async"
+                        decoding="sync"
                       />
                       <div className="mpa-screen-hero-grad">
                         <span className="mpa-screen-tag">

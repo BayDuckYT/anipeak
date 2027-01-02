@@ -342,10 +342,6 @@ export default function SchedulePage() {
   const todayCount = upcomingWeek[0]?.items.length || 0;
   const hasFilters = Boolean(searchQuery.trim() || selectedCategory !== 'all' || filterTrackedOnly);
 
-  if (loading) {
-    return <Loader fullScreen={false} text="Yayın Takvimi Hazırlanıyor..." />;
-  }
-
   const clearFilters = () => {
     setSearchQuery('');
     setSelectedCategory('all');
@@ -353,7 +349,18 @@ export default function SchedulePage() {
   };
 
   const renderDayEntries = (day) =>
-    day.items.length > 0 ? (
+    loading ? (
+      <div className="mpt-entry-grid" aria-busy="true" aria-label="Yayın akışı yükleniyor">
+        {[0, 1, 2].map((idx) => (
+          <div
+            key={idx}
+            className="mpt-entry"
+            style={{ minHeight: 112, opacity: 0.45, pointerEvents: 'none' }}
+            aria-hidden="true"
+          />
+        ))}
+      </div>
+    ) : day.items.length > 0 ? (
       <div className="mpt-entry-grid">
         {day.items.map((item) => (
           <ScheduleEntryCard
@@ -401,8 +408,9 @@ export default function SchedulePage() {
             alt=""
             width="960"
             height="540"
+            loading="eager"
             fetchPriority="high"
-            decoding="async"
+            decoding="sync"
             onError={handleImageError}
           />
         </div>
@@ -510,7 +518,9 @@ export default function SchedulePage() {
                   </Link>
                 </div>
               </div>
-            ) : null}
+            ) : (
+              <div className="mpt-next-card" aria-hidden="true" style={{ minHeight: 204, opacity: 0.4 }} />
+            )}
           </div>
         </div>
       </section>

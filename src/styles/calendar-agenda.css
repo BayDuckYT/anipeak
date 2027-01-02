@@ -1059,6 +1059,15 @@
   .mpt-recent-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
 }
 
+@media (max-width: 768px) {
+  .mpt-text-shimmer,
+  .mpt-accent-text {
+    animation: none;
+    background-position: 50% 50%;
+  }
+  .mpt-live-dot { animation: none; }
+}
+
 @media (max-width: 600px) {
   .mpt-hero { padding: 92px 0 32px; }
   .mpt-next-card { grid-template-columns: 90px minmax(0, 1fr); gap: 12px; padding: 13px; }
